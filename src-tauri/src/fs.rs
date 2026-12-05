@@ -36,7 +36,8 @@ pub async fn list_dir(roots: State<'_, Roots>, path: String) -> Result<Vec<DirEn
         .map(|e| DirEntry {
             name: e.file_name().to_string_lossy().into_owned(),
             path: e.path().to_string_lossy().into_owned(),
-            is_dir: e.file_type().is_some_and(|t| t.is_dir()),
+            // `path().is_dir()` sigue symlinks (feedlot/backend → erp/feedlot-backend).
+            is_dir: e.path().is_dir(),
         })
         .collect();
     entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
@@ -61,4 +62,18 @@ pub async fn read_file(roots: State<'_, Roots>, path: String) -> Result<String, 
 pub async fn write_file(roots: State<'_, Roots>, path: String, text: String) -> Result<(), String> {
     let file = roots.check(&path)?;
     fs::write(&file, text).map_err(|e| format!("no pude guardar: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn symlinked_dirs_count_as_dirs() {
+        let base = std::env::temp_dir().join(format!("jig-fs-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("real")).unwrap();
+        symlink(base.join("real"), base.join("link")).unwrap();
+        assert!(base.join("link").is_dir());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }
