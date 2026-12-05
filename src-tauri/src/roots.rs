@@ -28,6 +28,11 @@ fn canonical_or_parent(path: &Path) -> Result<PathBuf, String> {
     if let Ok(p) = path.canonicalize() {
         return Ok(p);
     }
+    // Un symlink roto que apunta afuera pasaría validando solo la carpeta padre,
+    // y escribir en él crearía el archivo de destino fuera de los proyectos.
+    if path.symlink_metadata().is_ok() {
+        return Err(format!("symlink roto: {}", path.display()));
+    }
     // Archivo que todavía no existe (guardar uno nuevo): validar la carpeta padre.
     let parent = path.parent().ok_or("ruta inválida")?;
     let name = path.file_name().ok_or("ruta inválida")?;
@@ -87,20 +92,43 @@ fn find_symlinked_dirs(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Un symlink dentro de un repo no puede agrandar el límite a cualquier lado:
+/// su destino tiene que estar dentro de tu home (sin ser el home) y no puede
+/// contener a un proyecto (ej. `x -> ~/Documents` abriría todo).
+fn is_safe_alias_target(target: &Path, home: &Path, projects: &[PathBuf]) -> bool {
+    target.starts_with(home)
+        && target != home
+        && !projects.iter().any(|p| p != target && p.starts_with(target))
+}
+
 /// Arma raíces y alias para las carpetas de proyecto que existen.
-pub fn build(project_dirs: &[PathBuf]) -> PathSpace {
+pub fn build(project_dirs: &[PathBuf], home: &Path) -> PathSpace {
     let mut space = PathSpace::default();
-    for dir in project_dirs {
-        let Ok(canonical) = dir.canonicalize() else {
-            continue;
-        };
-        space.roots.push(canonical);
+    let canonical_projects: Vec<(PathBuf, PathBuf)> = project_dirs
+        .iter()
+        .filter_map(|dir| dir.canonicalize().ok().map(|c| (dir.clone(), c)))
+        .collect();
+    let all: Vec<PathBuf> = canonical_projects.iter().map(|(_, c)| c.clone()).collect();
+    for (dir, canonical) in &canonical_projects {
+        space.roots.push(canonical.clone());
+        // El proyecto mismo pasa por un symlink: la UI usa `dir`, FSEvents `canonical`.
+        if dir != canonical {
+            space.aliases.push((canonical.clone(), dir.clone()));
+        }
         let mut links = Vec::new();
         find_symlinked_dirs(dir, ALIAS_DEPTH, &mut links);
         for link in links {
-            if let Ok(target) = link.canonicalize() {
-                space.roots.push(target.clone());
-                space.aliases.push((target, link));
+            match link.canonicalize() {
+                Ok(target) if is_safe_alias_target(&target, home, &all) => {
+                    space.roots.push(target.clone());
+                    space.aliases.push((target, link));
+                }
+                Ok(target) => eprintln!(
+                    "[roots] ignoro el symlink {} → {}: apunta fuera de lo permitido",
+                    link.display(),
+                    target.display()
+                ),
+                Err(_) => {}
             }
         }
     }
@@ -139,7 +167,7 @@ mod tests {
     #[test]
     fn rejects_outside_and_relative_paths() {
         let dir = temp("check");
-        let roots = Roots(Mutex::new(build(std::slice::from_ref(&dir))));
+        let roots = Roots(Mutex::new(build(std::slice::from_ref(&dir), &std::env::temp_dir())));
         assert!(roots.check(dir.join("nuevo.txt").to_str().unwrap()).is_ok());
         assert!(roots.check("/etc/hosts").is_err());
         assert!(
@@ -160,7 +188,7 @@ mod tests {
         fs::create_dir_all(real.join("src")).unwrap();
         symlink(&real, project.join("backend")).unwrap();
 
-        let space = build(std::slice::from_ref(&project));
+        let space = build(std::slice::from_ref(&project), &base);
         assert!(space.roots.contains(&real));
         let roots = Roots(Mutex::new(space.clone()));
         // Se valida por la ruta real pero se devuelve la ruta visible.
@@ -168,6 +196,23 @@ mod tests {
         assert_eq!(roots.check(visible.to_str().unwrap()).unwrap(), visible);
         let mapped = with_aliases(&real.join("src/a.rs"), &space.aliases);
         assert_eq!(mapped, vec![real.join("src/a.rs"), visible]);
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn rejects_unsafe_alias_targets_and_dangling_links() {
+        let home = Path::new("/Users/x");
+        let projects = vec![PathBuf::from("/Users/x/Documents/api")];
+        assert!(!is_safe_alias_target(Path::new("/"), home, &projects));
+        assert!(!is_safe_alias_target(home, home, &projects));
+        assert!(!is_safe_alias_target(Path::new("/Users/x/Documents"), home, &projects));
+        assert!(!is_safe_alias_target(Path::new("/etc"), home, &projects));
+        assert!(is_safe_alias_target(Path::new("/Users/x/Documents/erp/back"), home, &projects));
+
+        let base = temp("dangling");
+        symlink("/no/existe/nunca", base.join("roto")).unwrap();
+        let roots = Roots(Mutex::new(build(std::slice::from_ref(&base), &base)));
+        assert!(roots.check(base.join("roto").to_str().unwrap()).is_err());
         fs::remove_dir_all(&base).unwrap();
     }
 }

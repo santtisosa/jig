@@ -39,7 +39,12 @@ fn is_relevant(path: &Path) -> bool {
         })
         .collect();
     match names.iter().position(|n| n == ".git") {
-        Some(i) => matches!(names.get(i + 1..).unwrap_or(&[]), [f] if f == "HEAD" || f == "index"),
+        // HEAD/index del repo, o de un worktree (`.git/worktrees/<nombre>/HEAD`).
+        Some(i) => match names.get(i + 1..).unwrap_or(&[]) {
+            [f] => f == "HEAD" || f == "index",
+            [w, _, f] => w == "worktrees" && (f == "HEAD" || f == "index"),
+            _ => false,
+        },
         None => !names.iter().any(|n| is_noise_dir(n)),
     }
 }
@@ -115,6 +120,7 @@ mod tests {
         assert!(is_relevant(Path::new("/p/.git/index")));
         assert!(is_relevant(Path::new("/p/.git/HEAD")));
         assert!(!is_relevant(Path::new("/p/.git/objects/ab/cd")));
+        assert!(is_relevant(Path::new("/p/.git/worktrees/ohig/HEAD")));
         assert!(!is_relevant(Path::new("/p/node_modules/x/index.js")));
     }
 

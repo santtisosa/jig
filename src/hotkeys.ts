@@ -1,8 +1,12 @@
 import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
 
 import { acknowledge } from "./agent";
 import { orderedProjects } from "./sidebar/Sidebar";
-import { useJig } from "./store";
+import { tabsOf, useJig } from "./store";
+
+/** Mismo nombre que `menu::MENU_EVENT` en Rust. */
+const MENU_EVENT = "jig://menu";
 
 /**
  * Atajos globales. Se escuchan en captura para ganarle a xterm y a Monaco:
@@ -23,8 +27,9 @@ export function useGlobalHotkeys(): void {
       };
 
       if (e.key === "Escape" && s.route === "settings" && !s.isPaletteOpen) {
-        // No robar el Esc a un input de Ajustes que lo esté usando.
-        if (!(e.target instanceof HTMLInputElement)) {
+        // No robar el Esc a un control de formulario (input, select, textarea).
+        const isFormControl = e.target instanceof Element && e.target.closest("input, select, textarea");
+        if (!isFormControl) {
           s.closeSettings();
           return handled();
         }
@@ -54,6 +59,13 @@ export function useGlobalHotkeys(): void {
         s.setLayout({ isCodeOpen: !s.layout.isCodeOpen });
         return handled();
       }
+      if (key === "w" && !e.shiftKey) {
+        // ⌘W cierra la pestaña del editor (la ventana no: ver menu.rs).
+        const project = s.activeProject;
+        const active = project ? tabsOf(s, project).active : null;
+        if (project && active && s.route === "workspace") s.closeTab(project, active);
+        return handled();
+      }
       if (key === ",") {
         s.openSettings();
         return handled();
@@ -65,6 +77,13 @@ export function useGlobalHotkeys(): void {
     };
     window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, []);
+
+  useEffect(() => {
+    const unlisten = listen<string>(MENU_EVENT, (event) => {
+      if (event.payload === "settings") useJig.getState().openSettings();
+    });
+    return () => void unlisten.then((stop) => stop()).catch(() => undefined);
   }, []);
 
   // Mirar un proyecto (o volver a la ventana sobre él) apaga su aviso de "te necesita".

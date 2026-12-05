@@ -226,28 +226,59 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
     })
 }
 
+/// `rev-parse --show-toplevel` devuelve la ruta real; si el proyecto se ve vía
+/// symlink, se traduce al mismo prefijo visible para que coincida con el árbol.
+fn visible_toplevel(dir: &Path, top: &Path) -> PathBuf {
+    let Ok(real_dir) = dir.canonicalize() else {
+        return top.to_path_buf();
+    };
+    match real_dir.strip_prefix(top) {
+        Ok(rel) if dir.ends_with(rel) => {
+            let levels = rel.components().count();
+            dir.ancestors().nth(levels).map_or_else(|| top.to_path_buf(), Path::to_path_buf)
+        }
+        _ => top.to_path_buf(),
+    }
+}
+
+fn status_of(dir: &Path) -> Result<Vec<RepoChanges>, String> {
+    // Proyecto dentro de un repo: solo los cambios bajo la carpeta del proyecto.
+    if let Some(top) = toplevel(dir) {
+        return Ok(vec![repo_changes(&visible_toplevel(dir, &top), dir)?]);
+    }
+    let mut repos = Vec::new();
+    scan_down(dir, SCAN_DEPTH, &mut repos);
+    repos.iter().map(|r| repo_changes(r, r)).collect()
+}
+
+/// Corre trabajo bloqueante (git, disco) fuera de los workers async de tokio.
+pub async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| format!("tarea interrumpida: {e}"))?
+}
+
 #[tauri::command]
 pub async fn git_status(roots: State<'_, Roots>, path: String) -> Result<Vec<RepoChanges>, String> {
     let dir = roots.check(&path)?;
-    // Proyecto dentro de un repo: solo los cambios bajo la carpeta del proyecto.
-    if let Some(top) = toplevel(&dir) {
-        return Ok(vec![repo_changes(&top, &dir)?]);
-    }
-    let mut repos = Vec::new();
-    scan_down(&dir, SCAN_DEPTH, &mut repos);
-    repos.iter().map(|r| repo_changes(r, r)).collect()
+    blocking(move || status_of(&dir)).await
 }
 
 /// Contenido del archivo en HEAD. Vacío si no hay HEAD o el archivo es nuevo.
 #[tauri::command]
 pub async fn git_head_file(roots: State<'_, Roots>, path: String) -> Result<String, String> {
     let file = roots.check(&path)?;
-    let dir = file.parent().ok_or("ruta inválida")?;
-    let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy();
-    // `HEAD:./x` resuelve relativo al -C, así no hace falta calcular la ruta al repo.
-    Ok(git(dir, &["show", &format!("HEAD:./{name}")])
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default())
+    blocking(move || {
+        let dir = file.parent().ok_or("ruta inválida")?;
+        let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy();
+        // `HEAD:./x` resuelve relativo al -C, así no hace falta calcular la ruta al repo.
+        Ok(git(dir, &["show", &format!("HEAD:./{name}")])
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default())
+    })
+    .await
 }
 
 #[cfg(test)]

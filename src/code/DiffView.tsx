@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import { FileWarning } from "lucide-react";
 
 import { errorText, gitHeadFile, readFile } from "../api";
 import { useJig } from "../store";
 import { EmptyState } from "../ui/primitives";
-import { editorOptions, JIG_THEME, languageOf } from "./monaco";
+import { editorOptions, JIG_THEME, languageOf, releaseDiffModels, type monaco } from "./monaco";
 import { useFsChange } from "./useFsChange";
 
 interface Sides {
@@ -22,6 +22,8 @@ export function DiffView({ path }: { path: string }) {
   const [error, setError] = useState<string | null>(null);
   const fontSize = useJig((s) => s.prefs.editorFontSize);
   const isSideBySide = useJig((s) => s.prefs.diffSideBySide);
+  const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
+  useEffect(() => () => releaseDiffModels(editorRef.current), []);
 
   const load = useCallback(() => {
     const disk = readFile(path).catch((e: unknown) => {
@@ -55,12 +57,9 @@ export function DiffView({ path }: { path: string }) {
       modified={sides.disk}
       language={languageOf(path)}
       theme={JIG_THEME}
-      // Evita "TextModel got disposed before DiffEditorWidget model got reset" al desmontar.
-      // Con rutas fijas los modelos se reusan por archivo en vez de acumularse.
       keepCurrentOriginalModel
       keepCurrentModifiedModel
-      originalModelPath={`jig-head://${path}`}
-      modifiedModelPath={`jig-disk://${path}`}
+      onMount={(editor) => (editorRef.current = editor)}
       options={{
         ...editorOptions(fontSize),
         readOnly: true,

@@ -102,6 +102,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ["⌘B", "Mostrar u ocultar la barra lateral"],
   ["⌘J", "Mostrar u ocultar el panel de código"],
   ["⌘S", "Guardar el archivo (en el editor)"],
+  ["⌘W", "Cerrar la pestaña del editor"],
   ["⌘,", "Abrir ajustes"],
   ["esc", "Cerrar la búsqueda o volver de ajustes"],
 ];

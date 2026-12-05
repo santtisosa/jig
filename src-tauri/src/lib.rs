@@ -1,13 +1,14 @@
 mod config;
 mod fs;
 mod git;
+mod menu;
 mod profile;
 mod pty;
 mod roots;
 mod warp_import;
 mod watch;
 
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -18,6 +19,16 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .manage(roots::Roots::default())
         .manage(watch::WatchState::default())
+        .setup(|app| Ok(menu::install(app)?))
+        .on_window_event(|window, event| {
+            // Cerrar la ventana = ocultarla: las terminales siguen vivas (ver menu.rs).
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                if let Err(e) = window.hide() {
+                    eprintln!("[jig] no pude ocultar la ventana: {e}");
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             config::load_config,
             config::save_config,
@@ -38,10 +49,11 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error al iniciar Jig")
-        .run(|app, event| {
+        .run(|app, event| match event {
+            // Clic en el Dock con la ventana oculta: volver a mostrarla.
+            RunEvent::Reopen { .. } => menu::show_main_window(app),
             // Sin esto, cerrar Jig deja `claude` y `factory` corriendo huérfanos.
-            if let RunEvent::Exit = event {
-                app.state::<pty::PtyState>().kill_all();
-            }
+            RunEvent::Exit => app.state::<pty::PtyState>().kill_all(),
+            _ => {}
         });
 }

@@ -277,15 +277,18 @@
 }
 .group-editor {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-2) var(--s-3);
 }
 .group-editor input {
-  width: 180px;
+  flex: 0 1 180px;
+  min-width: 120px;
 }
 
 .swatches {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .swatch {

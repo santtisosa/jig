@@ -40,15 +40,18 @@ fn claude_version(shell: &str) -> Option<String> {
 
 #[tauri::command]
 pub async fn get_profile() -> Result<Profile, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let home = dirs::home_dir().ok_or("no encuentro tu carpeta home")?;
-    Ok(Profile {
-        name: git_config("user.name"),
-        email: git_config("user.email"),
-        claude_version: claude_version(&shell),
-        shell,
-        home: home.to_string_lossy().into_owned(),
+    crate::git::blocking(|| {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let home = dirs::home_dir().ok_or("no encuentro tu carpeta home")?;
+        Ok(Profile {
+            name: git_config("user.name"),
+            email: git_config("user.email"),
+            claude_version: claude_version(&shell),
+            shell,
+            home: home.to_string_lossy().into_owned(),
+        })
     })
+    .await
 }
 
 /// Errores del webview → `~/Library/Logs/jig/frontend.log` (en el .app no hay consola).

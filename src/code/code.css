@@ -1,6 +1,6 @@
 .code-panel {
-  flex: none;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 360px;
   display: flex;
   flex-direction: column;
   background: var(--surface-1);
@@ -210,7 +210,8 @@
   opacity: 1;
 }
 /* El botón de editar ocupa el lugar de los +/− al pasar el mouse. */
-.change-row:hover .line-stats {
+.change-row:hover .line-stats,
+.change-row:focus-within .line-stats {
   visibility: hidden;
 }
 .row-action:hover {
@@ -508,6 +509,7 @@
 .notice-bar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
@@ -529,7 +531,7 @@
   color: var(--danger);
 }
 .notice-text {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 .notice-text strong {

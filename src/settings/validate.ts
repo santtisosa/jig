@@ -16,6 +16,7 @@ export function validateConfig(config: Config): ConfigErrors {
     seenGroups.add(g.name);
   }
   const seenNames = new Set<string>();
+  const seenPaths = new Set<string>();
   config.projects.forEach((p, i) => {
     const problem = !p.name.trim()
       ? "Ponele un nombre."
@@ -25,11 +26,16 @@ export function validateConfig(config: Config): ConfigErrors {
           ? "Elegí la carpeta del proyecto."
           : !p.path.startsWith("/")
             ? "La carpeta tiene que ser una ruta completa (empieza con /)."
-            : p.group && !seenGroups.has(p.group)
-              ? `El grupo "${p.group}" no existe.`
-              : null;
+            : seenPaths.has(p.path)
+              ? "Otro proyecto ya usa esta carpeta."
+              : p.group && !seenGroups.has(p.group)
+                ? `El grupo "${p.group}" no existe.`
+                : new Set(p.extra_panes ?? []).size !== (p.extra_panes ?? []).length
+                  ? "Hay dos terminales extra con el mismo comando."
+                  : null;
     if (problem) errors.byProject[i] = problem;
     seenNames.add(p.name);
+    seenPaths.add(p.path);
   });
   return errors;
 }

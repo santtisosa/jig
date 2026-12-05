@@ -18,7 +18,9 @@ interface ProjectTerminalsProps {
 /** Terminal principal (claude) + terminales extra (ej. ERP Factory) en un panel inferior. */
 function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
   const extras = project.extra_panes ?? [];
-  const [extraTab, setExtraTab] = useState(0);
+  const [selectedExtra, setExtraTab] = useState(0);
+  // Si se quitó una terminal extra en Ajustes, el índice no puede quedar afuera.
+  const extraTab = Math.min(selectedExtra, Math.max(0, extras.length - 1));
   const [isExtraOpen, setIsExtraOpen] = useState(true);
   const [extraRatio, setExtraRatio] = useState(0.34);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -32,6 +34,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
           startup={project.command ?? DEFAULT_COMMAND}
           isVisible={isActive}
           agentProject={project.name}
+          shouldAutoFocus
         />
       </div>
       {extras.length > 0 && (
@@ -57,7 +60,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
               <div className="term-tabs" role="tablist">
                 {extras.map((command, i) => (
                   <button
-                    key={command}
+                    key={`${i}:${command}`}
                     type="button"
                     role="tab"
                     aria-selected={i === extraTab}
@@ -81,7 +84,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
               />
             </header>
             {extras.map((command, i) => (
-              <div key={command} className="term-extra-body" hidden={!isExtraOpen || i !== extraTab}>
+              <div key={`${i}:${command}`} className="term-extra-body" hidden={!isExtraOpen || i !== extraTab}>
                 <TerminalPane
                   cwd={project.path}
                   startup={command}
@@ -110,7 +113,8 @@ export function TerminalStack({ projects }: { projects: Project[] }) {
         .filter((p) => started.includes(p.name))
         .map((p) => (
           <ProjectTerminals
-            key={`${p.name}:${restarts[p.name] ?? 0}`}
+            // Clave por carpeta: renombrar no mata las terminales; cambiar la carpeta sí.
+            key={`${p.path}:${restarts[p.name] ?? 0}`}
             project={p}
             isActive={p.name === activeProject}
           />

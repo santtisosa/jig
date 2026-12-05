@@ -71,9 +71,23 @@ interface SplitterProps {
   label: string;
 }
 
-/** Divisor arrastrable (pointer capture: sigue andando si el mouse sale del borde). */
+/** Paso de las flechas del teclado al mover un divisor. */
+const KEY_STEP = 16;
+
+/**
+ * Divisor arrastrable (pointer capture: sigue andando si el mouse sale del borde).
+ * También se mueve con el teclado: foco + flechas.
+ */
 export function Splitter({ orientation, onDrag, onDragStart, label }: SplitterProps) {
   const origin = useRef<number | null>(null);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const back = orientation === "vertical" ? "ArrowLeft" : "ArrowUp";
+    const forward = orientation === "vertical" ? "ArrowRight" : "ArrowDown";
+    if (e.key !== back && e.key !== forward) return;
+    e.preventDefault();
+    onDragStart();
+    onDrag(e.key === forward ? KEY_STEP : -KEY_STEP);
+  };
   const axis = (e: React.PointerEvent) => (orientation === "vertical" ? e.clientX : e.clientY);
   return (
     <div
@@ -81,6 +95,8 @@ export function Splitter({ orientation, onDrag, onDragStart, label }: SplitterPr
       role="separator"
       aria-orientation={orientation}
       aria-label={label}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         origin.current = axis(e);

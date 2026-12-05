@@ -38,19 +38,25 @@ interface Item {
 const FILE_CACHE_MS = 15_000;
 const fileCache = new Map<string, { at: number; files: string[] }>();
 
-function useProjectFiles(project: Project | undefined): { files: string[]; error: string | null } {
-  const [state, setState] = useState<{ files: string[]; error: string | null }>({ files: [], error: null });
+interface FilesState {
+  files: string[];
+  error: string | null;
+  isLoading: boolean;
+}
+
+function useProjectFiles(project: Project | undefined): FilesState {
+  const [state, setState] = useState<FilesState>({ files: [], error: null, isLoading: true });
   useEffect(() => {
-    if (!project) return;
+    if (!project) return setState({ files: [], error: null, isLoading: false });
     const cached = fileCache.get(project.path);
-    if (cached) setState({ files: cached.files, error: null });
+    if (cached) setState({ files: cached.files, error: null, isLoading: false });
     if (cached && Date.now() - cached.at < FILE_CACHE_MS) return;
     listFiles(project.path)
       .then((files) => {
         fileCache.set(project.path, { at: Date.now(), files });
-        setState({ files, error: null });
+        setState({ files, error: null, isLoading: false });
       })
-      .catch((e: unknown) => setState({ files: [], error: errorText(e) }));
+      .catch((e: unknown) => setState({ files: [], error: errorText(e), isLoading: false }));
   }, [project]);
   return state;
 }
@@ -110,7 +116,12 @@ function PaletteDialog() {
   const [selected, setSelected] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const active = config?.projects.find((p) => p.name === activeName);
-  const { files, error } = useProjectFiles(active);
+  const { files, error, isLoading } = useProjectFiles(active);
+  // Al cerrar, el foco vuelve a donde estaba (ej. la terminal de Claude).
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    return () => previous?.focus?.();
+  }, []);
 
   const items = useMemo<Item[]>(() => {
     if (!config) return [];
@@ -188,6 +199,9 @@ function PaletteDialog() {
     } else if (e.key === "Escape") {
       e.preventDefault();
       close();
+    } else if (e.key === "Tab") {
+      // aria-modal: el foco no se escapa detrás del fondo.
+      e.preventDefault();
     }
   };
 
@@ -227,7 +241,15 @@ function PaletteDialog() {
         <div className="palette-results" id="palette-results" role="listbox" ref={listRef}>
           {results.length === 0 && (
             <p className="palette-empty">
-              {error ? `No pude listar los archivos: ${error}` : "Nada coincide con tu búsqueda."}
+              {error
+                ? `No pude listar los archivos: ${error}`
+                : isLoading
+                  ? "Buscando archivos…"
+                  : !active
+                    ? "Elegí un proyecto primero."
+                    : query.trim()
+                      ? "Nada coincide con tu búsqueda."
+                      : "Este proyecto no tiene archivos para mostrar."}
             </p>
           )}
           {results.map(({ item, indices }, index) => {

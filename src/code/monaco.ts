@@ -82,4 +82,19 @@ export function editorOptions(fontSize: number) {
   };
 }
 
+/**
+ * @monaco-editor/react desecha los modelos antes de resetear el DiffEditor y
+ * loguea "TextModel got disposed before DiffEditorWidget model got reset".
+ * Con `keepCurrent*Model` la librería no los toca y acá se sueltan en orden:
+ * primero el editor deja de usarlos, después se desechan. Modelos nuevos en cada
+ * montaje = nunca muestran contenido viejo.
+ */
+export function releaseDiffModels(editor: monaco.editor.IStandaloneDiffEditor | null): void {
+  if (!editor) return;
+  const model = editor.getModel();
+  editor.setModel(null);
+  model?.original.dispose();
+  model?.modified.dispose();
+}
+
 export { monaco };

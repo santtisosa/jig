@@ -112,6 +112,8 @@ fn read_or_import(home: &Path) -> Result<Config, String> {
         )
     })?;
     let config = warp_import::import(&yaml)?;
+    // Validar antes de persistir: un TOML inválido escrito fallaría en cada arranque.
+    validate(&config)?;
     write_new(&toml_path, &config)?;
     Ok(config)
 }
@@ -128,7 +130,7 @@ fn activate(mut config: Config, home: &Path, roots: &Roots) -> Result<Config, St
         .iter()
         .map(|p| PathBuf::from(&p.path))
         .collect();
-    roots.replace(roots::build(&dirs))?;
+    roots.replace(roots::build(&dirs, home))?;
     Ok(config)
 }
 

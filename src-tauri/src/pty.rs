@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
@@ -34,11 +34,21 @@ impl PtyState {
             eprintln!("[pty] lock envenenado al salir; no se pudieron matar las sesiones");
             return;
         };
-        for (id, mut session) in sessions.drain() {
-            if let Err(e) = session.child.kill() {
-                eprintln!("[pty] no se pudo matar la sesión {id}: {e}");
-            }
+        // En paralelo: cada kill puede esperar ~250 ms a que el proceso salga.
+        let handles: Vec<_> = sessions
+            .drain()
+            .map(|(id, session)| thread::spawn(move || kill_session(id, session)))
+            .collect();
+        for handle in handles {
+            let _ = handle.join();
         }
+    }
+}
+
+/// `Child::kill` manda SIGHUP y espera hasta ~250 ms antes de SIGKILL.
+fn kill_session(id: u32, mut session: PtySession) {
+    if let Err(e) = session.child.kill() {
+        eprintln!("[pty] no se pudo matar la sesión {id}: {e}");
     }
 }
 
@@ -69,11 +79,17 @@ fn claude_sessions_dir(home: &Path, cwd: &Path) -> std::path::PathBuf {
 /// `claude` → `claude --continue` si ya hay una conversación en esa carpeta.
 /// Sin conversación previa, `--continue` falla: por eso se mira antes.
 fn resolve_startup(command: &str, cwd: &Path) -> String {
-    let has_session = dirs::home_dir()
-        .and_then(|home| std::fs::read_dir(claude_sessions_dir(&home, cwd)).ok())
-        .is_some_and(|mut entries| {
+    // Claude guarda las sesiones bajo su cwd real (con symlinks resueltos);
+    // se mira también la ruta tal cual por si eso cambiara.
+    let real = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
+    let has_jsonl = |dir: PathBuf| {
+        std::fs::read_dir(dir).is_ok_and(|mut entries| {
             entries.any(|e| e.is_ok_and(|e| e.path().extension().is_some_and(|x| x == "jsonl")))
-        });
+        })
+    };
+    let has_session = dirs::home_dir().is_some_and(|home| {
+        has_jsonl(claude_sessions_dir(&home, &real)) || has_jsonl(claude_sessions_dir(&home, cwd))
+    });
     if command == "claude" && has_session {
         "claude --continue".into()
     } else {
@@ -90,11 +106,14 @@ fn login_shell(cwd: &Path, startup: Option<&str>) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(&shell);
     cmd.args(["-l", "-i"]);
     if let Some(command) = startup {
+        // Salto de línea, no `;`: un comando que termina en `&` o trae un `# comentario`
+        // rompería o se comería el `exec`. `$SHELL` evita citar la ruta del shell.
         cmd.args([
             "-c",
-            &format!("{}; exec '{shell}' -l -i", resolve_startup(command, cwd)),
+            &format!("{}\nexec \"$SHELL\" -l -i", resolve_startup(command, cwd)),
         ]);
     }
+    cmd.env("SHELL", &shell);
     cmd.cwd(cwd);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
@@ -188,10 +207,12 @@ pub fn pty_resize(state: State<'_, PtyState>, id: u32, cols: u16, rows: u16) -> 
 #[tauri::command]
 pub fn pty_kill(state: State<'_, PtyState>, id: u32) -> Result<(), String> {
     let removed = state.sessions.lock().map_err(to_err)?.remove(&id);
-    match removed {
-        Some(mut session) => session.child.kill().map_err(to_err),
-        None => Ok(()), // ya estaba cerrada: matar dos veces no es un error
+    // Fuera del hilo principal: esperar a que el proceso muera no congela la UI.
+    // Si ya estaba cerrada, matar dos veces no es un error.
+    if let Some(session) = removed {
+        thread::spawn(move || kill_session(id, session));
     }
+    Ok(())
 }
 
 #[cfg(test)]

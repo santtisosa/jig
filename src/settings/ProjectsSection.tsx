@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { create } from "zustand";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronRight, FolderOpen, Plus, Trash2, X } from "lucide-react";
 
@@ -201,10 +202,39 @@ function GroupsEditor({ draft, setDraft }: { draft: Config; setDraft: (c: Config
   );
 }
 
+/**
+ * Borrador de la sección, fuera del componente: salir de Ajustes (Esc, ⌘2,
+ * Volver) y volver no pierde lo que estabas editando. `keys` da identidad
+ * estable a cada fila aunque se borre o agregue una (el índice se corre).
+ */
+interface SettingsDraft {
+  draft: Config | null;
+  keys: number[];
+  nextKey: number;
+}
+
+const useSettingsDraft = create<SettingsDraft>()(() => ({ draft: null, keys: [], nextKey: 0 }));
+
+function resetDraft(config: Config | null): void {
+  const count = config?.projects.length ?? 0;
+  useSettingsDraft.setState({ draft: config, keys: Array.from({ length: count }, (_, i) => i), nextKey: count });
+}
+
 export function ProjectsSection() {
   const config = useJig((s) => s.config);
-  const [draft, setDraft] = useState<Config | null>(config);
-  const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const { draft, keys, nextKey } = useSettingsDraft();
+  const [status, setStatusState] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // Arrancar del config actual si no había nada empezado (o la config cambió por afuera).
+  useEffect(() => {
+    const current = useSettingsDraft.getState().draft;
+    if (!current || JSON.stringify(current) === JSON.stringify(config)) resetDraft(config);
+  }, [config]);
+  const setStatus = setStatusState;
+  const setDraft = (next: Config | null) => {
+    useSettingsDraft.setState({ draft: next });
+    // Un "Guardado" viejo no puede tapar que hay cambios nuevos.
+    setStatusState((s) => (s?.kind === "ok" ? null : s));
+  };
   const [isSaving, setIsSaving] = useState(false);
   const errors = useMemo(() => (draft ? validateConfig(draft) : { global: [], byProject: {} }), [draft]);
   const isDirty = JSON.stringify(draft) !== JSON.stringify(config);
@@ -218,7 +248,12 @@ export function ProjectsSection() {
   const addProject = async () => {
     const path = await pickFolder();
     if (!path) return;
+    useSettingsDraft.setState({ keys: [...keys, nextKey], nextKey: nextKey + 1 });
     setDraft({ ...draft, projects: [...draft.projects, { name: basename(path), path }] });
+  };
+  const removeProject = (index: number) => {
+    useSettingsDraft.setState({ keys: keys.filter((_, j) => j !== index) });
+    setDraft({ ...draft, projects: draft.projects.filter((_, j) => j !== index) });
   };
 
   const save = () => {
@@ -231,7 +266,7 @@ export function ProjectsSection() {
     saveConfig(clean)
       .then((saved) => {
         applyConfig(saved);
-        setDraft(saved);
+        resetDraft(saved);
         setStatus({ kind: "ok", text: "Guardado. La barra lateral ya está actualizada." });
       })
       .catch((e: unknown) => setStatus({ kind: "error", text: errorText(e) }))
@@ -256,12 +291,12 @@ export function ProjectsSection() {
       <ul className="project-editors">
         {draft.projects.map((p, i) => (
           <ProjectEditor
-            key={i}
+            key={keys[i] ?? `extra-${i}`}
             project={p}
             groups={draft.groups}
             error={errors.byProject[i]}
             onChange={(next) => updateProject(i, next)}
-            onRemove={() => setDraft({ ...draft, projects: draft.projects.filter((_, j) => j !== i) })}
+            onRemove={() => removeProject(i)}
           />
         ))}
       </ul>
@@ -275,7 +310,10 @@ export function ProjectsSection() {
         <span className={`save-status ${status?.kind === "error" ? "is-error" : ""}`}>
           {status?.text ?? (hasErrors ? "Corregí los campos marcados para guardar." : "Tenés cambios sin guardar.")}
         </span>
-        <button type="button" className="btn btn-ghost" disabled={!isDirty || isSaving} onClick={() => { setDraft(config); setStatus(null); }}>
+        <button type="button" className="btn btn-ghost" disabled={!isDirty || isSaving} onClick={() => {
+            resetDraft(config);
+            setStatus(null);
+          }}>
           Descartar
         </button>
         <button type="button" className="btn btn-primary" disabled={!isDirty || hasErrors || isSaving} onClick={save}>

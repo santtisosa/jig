@@ -7,7 +7,7 @@ import { useJig } from "../store";
 import { EmptyState } from "../ui/primitives";
 import { resolveDiskChange } from "./conflict";
 import { useDrafts } from "./drafts";
-import { editorOptions, JIG_THEME, languageOf, monaco } from "./monaco";
+import { editorOptions, JIG_THEME, languageOf, monaco, releaseDiffModels } from "./monaco";
 import { useFsChange } from "./useFsChange";
 
 type Notice =
@@ -28,6 +28,16 @@ export function FileEditor({ path }: { path: string }) {
   // Los callbacks de Monaco y del watcher se registran una vez: leen el estado por ref.
   const latest = useRef({ saved, buffer });
   latest.current = { saved, buffer };
+  const compareRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
+  // Soltar los modelos del diff ANTES de desmontarlo (ver releaseDiffModels).
+  const setComparing = (isOn: boolean) => {
+    if (!isOn) {
+      releaseDiffModels(compareRef.current);
+      compareRef.current = null;
+    }
+    setIsComparing(isOn);
+  };
+  useEffect(() => () => releaseDiffModels(compareRef.current), []);
 
   useEffect(() => {
     readFile(path)
@@ -38,7 +48,14 @@ export function FileEditor({ path }: { path: string }) {
         // El disco cambió mientras el archivo estaba cerrado: no pisarlo en silencio.
         if (draft && draft.base !== disk) setNotice({ kind: "conflict", disk });
       })
-      .catch((e: unknown) => setLoadError(errorText(e)));
+      .catch((e: unknown) => {
+        // Sin archivo pero con borrador: se recupera el borrador (⌘S lo vuelve a crear).
+        const draft = useDrafts.getState().drafts[path];
+        if (!draft) return setLoadError(errorText(e));
+        setSaved(draft.base);
+        setBuffer(draft.text);
+        setNotice({ kind: "deleted" });
+      });
   }, [path]);
 
   const isDirty = saved !== null && buffer !== saved;
@@ -51,15 +68,18 @@ export function FileEditor({ path }: { path: string }) {
     setSaved(text);
     setBuffer(text);
     setNotice(null);
-    setIsComparing(false);
+    setComparing(false);
   };
 
   useFsChange((paths) => {
-    const { saved: savedNow, buffer: bufferNow } = latest.current;
-    if (!paths.includes(path) || savedNow === null) return;
+    if (!paths.includes(path) || latest.current.saved === null) return;
     readFile(path)
       .catch(() => null)
       .then((disk) => {
+        // Decidir con el estado de ahora, no el de cuando llegó el evento:
+        // si el usuario tecleó mientras se leía el disco, eso no se pisa.
+        const { saved: savedNow, buffer: bufferNow } = latest.current;
+        if (savedNow === null) return;
         const decision = resolveDiskChange(disk, savedNow, bufferNow);
         if (decision === "reload" && disk !== null) adopt(disk);
         if (decision === "conflict" && disk !== null) setNotice({ kind: "conflict", disk });
@@ -71,7 +91,7 @@ export function FileEditor({ path }: { path: string }) {
   const keepMine = (disk: string) => {
     setSaved(disk);
     setNotice(null);
-    setIsComparing(false);
+    setComparing(false);
   };
 
   const save = () => {
@@ -86,8 +106,18 @@ export function FileEditor({ path }: { path: string }) {
   const saveRef = useRef(save);
   saveRef.current = save;
 
+  // `addAction` queda atado a este editor (addCommand sería global y sobreviviría
+  // al desmontaje, guardando un buffer viejo desde otro editor).
+  const saveAction = useRef<{ dispose: () => void } | null>(null);
+  useEffect(() => () => saveAction.current?.dispose(), []);
   const onMount: OnMount = (editor) => {
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
+    saveAction.current?.dispose();
+    saveAction.current = editor.addAction({
+      id: "jig.save",
+      label: "Guardar",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+      run: () => saveRef.current(),
+    });
   };
 
   if (loadError) {
@@ -107,7 +137,7 @@ export function FileEditor({ path }: { path: string }) {
           <span className="notice-text">
             <strong>Claude modificó este archivo</strong> mientras tenías cambios sin guardar.
           </span>
-          <button type="button" className="btn btn-ghost" onClick={() => setIsComparing(!isComparing)}>
+          <button type="button" className="btn btn-ghost" onClick={() => setComparing(!isComparing)}>
             {isComparing ? "Volver al editor" : "Comparar"}
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => keepMine(notice.disk)}>
@@ -145,8 +175,7 @@ export function FileEditor({ path }: { path: string }) {
           theme={JIG_THEME}
           keepCurrentOriginalModel
           keepCurrentModifiedModel
-          originalModelPath={`jig-claude://${path}`}
-          modifiedModelPath={`jig-mine://${path}`}
+          onMount={(editor) => (compareRef.current = editor)}
           options={{ ...editorOptions(fontSize), readOnly: true }}
         />
       ) : (

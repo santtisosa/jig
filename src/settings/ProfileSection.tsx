@@ -25,6 +25,9 @@ export function ProfileSection() {
 
   const projects = config?.projects ?? [];
   const withChanges = projects.filter((p) => totals(byProject[p.name]?.repos ?? []).files > 0);
+  // "Todo commiteado" solo si se pudo leer git en al menos un proyecto y en ninguno falló.
+  const readRepos = projects.filter((p) => (byProject[p.name]?.repos?.length ?? 0) > 0).length;
+  const failed = projects.filter((p) => byProject[p.name]?.error).length;
   const pendingFiles = projects.reduce((sum, p) => sum + totals(byProject[p.name]?.repos ?? []).files, 0);
 
   return (
@@ -41,9 +44,12 @@ export function ProfileSection() {
       <p className="profile-summary">
         {projects.length} {projects.length === 1 ? "proyecto" : "proyectos"} en {config?.groups.length ?? 0}{" "}
         {config?.groups.length === 1 ? "grupo" : "grupos"}.{" "}
-        {withChanges.length === 0
-          ? "Todo commiteado."
-          : `${withChanges.length} con cambios sin commitear (${pendingFiles} ${pendingFiles === 1 ? "archivo" : "archivos"}).`}
+        {withChanges.length > 0
+          ? `${withChanges.length} con cambios sin commitear (${pendingFiles} ${pendingFiles === 1 ? "archivo" : "archivos"}).`
+          : readRepos > 0 && failed === 0
+            ? "Todo commiteado."
+            : ""}
+        {failed > 0 && ` En ${failed} no pude leer git.`}
       </p>
 
       <h3 className="settings-h3">Identidad y entorno</h3>

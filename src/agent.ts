@@ -82,3 +82,18 @@ export function acknowledge(project: string): void {
     useAgent.getState().setStatus(project, "idle");
   }
 }
+
+/** La terminal principal se cerró (relanzar, renombrar, quitar): sin avisos fantasma. */
+export function resetAgent(project: string): void {
+  clearTimeout(quietTimers.get(project));
+  quietTimers.delete(project);
+  workStarted.delete(project);
+  useAgent.getState().setStatus(project, "idle");
+}
+
+/** Proyecto renombrado en Ajustes: el estado sigue al nuevo nombre. */
+export function renameAgent(from: string, to: string): void {
+  const status = useAgent.getState().status[from];
+  resetAgent(from);
+  if (status) useAgent.getState().setStatus(to, status);
+}

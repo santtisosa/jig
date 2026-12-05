@@ -1,6 +1,8 @@
 .terminals {
   position: relative;
   flex: 1;
+  /* Con la ventana chica, el panel de código cede antes de aplastar a Claude. */
+  min-width: 320px;
   min-height: 0;
   background: var(--surface-0);
 }

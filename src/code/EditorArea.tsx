@@ -17,8 +17,7 @@ function Tab({ project, tab, isActive }: { project: Project; tab: OpenTab; isAct
   const name = basename(tab.path);
   return (
     <div
-      role="tab"
-      aria-selected={isActive}
+      role="presentation"
       className={`editor-tab ${isActive ? "is-active" : ""} ${isDirty ? "is-dirty" : ""}`}
       title={relative(tab.path, project.path)}
       onMouseDown={(e) => {
@@ -26,7 +25,13 @@ function Tab({ project, tab, isActive }: { project: Project; tab: OpenTab; isAct
         if (e.button === 1) closeTab(project.name, tab.path);
       }}
     >
-      <button type="button" className="editor-tab-main" onClick={() => focusTab(project.name, tab.path)}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={isActive}
+        className="editor-tab-main"
+        onClick={() => focusTab(project.name, tab.path)}
+      >
         <FileIcon name={name} size={14} />
         <span className="truncate">{name}</span>
         {tab.mode === "diff" && <span className="tab-mode">diff</span>}

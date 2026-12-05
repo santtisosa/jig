@@ -1,3 +1,4 @@
+import { renameAgent } from "./agent";
 import { errorText, loadConfig, watchStart, type Config } from "./api";
 import { useGit } from "./gitStore";
 import { useJig } from "./store";
@@ -8,11 +9,50 @@ export function forwardErrors(log: (level: string, message: string) => void): vo
   window.addEventListener("unhandledrejection", (e) => log("rejection", errorText(e.reason)));
 }
 
+/** Renombres entre dos configs: mismo proyecto = misma carpeta. */
+export function findRenames(before: Config | null, after: Config): Map<string, string> {
+  const renames = new Map<string, string>();
+  for (const project of after.projects) {
+    const old = before?.projects.find((p) => p.path === project.path);
+    if (old && old.name !== project.name) renames.set(old.name, project.name);
+  }
+  return renames;
+}
+
+function remapKeys<T>(record: Record<string, T>, renames: Map<string, string>, keep: Set<string>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(record)
+      .map(([key, value]) => [renames.get(key) ?? key, value] as const)
+      .filter(([key]) => keep.has(key)),
+  );
+}
+
+/**
+ * El estado por proyecto (terminales vivas, pestañas, carpetas abiertas) está
+ * indexado por nombre: al renombrar se mueve al nombre nuevo y lo de proyectos
+ * quitados se descarta, así no reaparece si se vuelve a crear uno igual.
+ */
+function migrateProjectState(before: Config | null, after: Config): void {
+  const renames = findRenames(before, after);
+  const keep = new Set(after.projects.map((p) => p.name));
+  const rename = (name: string) => renames.get(name) ?? name;
+  useJig.setState((s) => ({
+    activeProject: s.activeProject ? rename(s.activeProject) : null,
+    started: s.started.map(rename).filter((n) => keep.has(n)),
+    restarts: remapKeys(s.restarts, renames, keep),
+    tabs: remapKeys(s.tabs, renames, keep),
+    expandedDirs: remapKeys(s.expandedDirs, renames, keep),
+  }));
+  for (const [from, to] of renames) renameAgent(from, to);
+  useGit.setState((s) => ({ byProject: remapKeys(s.byProject, renames, keep) }));
+}
+
 /**
  * Aplica una config ya registrada en el backend: estado, watcher (usa las raíces
  * que el backend acaba de calcular) y cambios de git de todos los proyectos.
  */
 export function applyConfig(config: Config): void {
+  migrateProjectState(useJig.getState().config, config);
   const { setConfig, activate, activeProject, started, pushFsChanges } = useJig.getState();
   setConfig(config, null);
   // Sesión: vuelve la pestaña activa; si ya no existe (renombrada/borrada), la primera.

@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
-import { reportActivity, reportInput } from "../agent";
+import { reportActivity, reportInput, resetAgent } from "../agent";
 import { useJig } from "../store";
 import { terminalTheme, TERMINAL_FONT } from "./theme";
 
@@ -17,19 +17,24 @@ interface TerminalPaneProps {
   isVisible: boolean;
   /** Si está, la salida de esta terminal alimenta el estado del agente de ese proyecto. */
   agentProject?: string;
-  /** Sube cuando el usuario quiere el foco acá (ej. clic en la pestaña). */
-  focusSeq?: number;
+  /** Solo la terminal principal toma el foco al mostrarse (si no, gana la última montada). */
+  shouldAutoFocus?: boolean;
 }
 
 const EXIT_MESSAGE =
   "\r\n\x1b[38;2;180;161;252m●\x1b[0m \x1b[2mEl proceso terminó. Apretá Enter para relanzarlo.\x1b[0m\r\n";
 
-export function TerminalPane({ cwd, startup, isVisible, agentProject, focusSeq }: TerminalPaneProps) {
+export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAutoFocus = false }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const fontSize = useJig((s) => s.prefs.terminalFontSize);
   const initialFontSize = useRef(fontSize);
+  // Por ref: renombrar el proyecto no debe reiniciar la PTY (claude seguiría vivo).
+  const agentRef = useRef(agentProject);
+  agentRef.current = agentProject;
+  // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
+  const [instance, setInstance] = useState(0);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -61,7 +66,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, focusSeq }
       onData.onmessage = (chunk) => {
         if (chunk.byteLength > 0) {
           term.write(new Uint8Array(chunk));
-          if (agentProject) reportActivity(agentProject);
+          if (agentRef.current) reportActivity(agentRef.current);
           return;
         }
         // Chunk vacío = la PTY terminó (ver `pump_output` en pty.rs).
@@ -89,11 +94,12 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, focusSeq }
       term.open(host);
       if (host.clientWidth > 0) fit.fit();
       spawn();
+      setInstance((n) => n + 1);
     });
 
     const input = term.onData((data) => {
       if (hasExited && data === "\r") return spawn();
-      if (agentProject) reportInput(agentProject);
+      if (agentRef.current) reportInput(agentRef.current);
       if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
     });
     const resize = term.onResize(({ cols, rows }) => {
@@ -111,11 +117,12 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, focusSeq }
       input.dispose();
       resize.dispose();
       if (ptyId !== null) invoke("pty_kill", { id: ptyId }).catch(console.error);
+      if (agentRef.current) resetAgent(agentRef.current);
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
     };
-  }, [cwd, startup, agentProject]);
+  }, [cwd, startup]);
 
   useEffect(() => {
     const term = termRef.current;
@@ -125,19 +132,12 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, focusSeq }
   }, [fontSize, isVisible]);
 
   useEffect(() => {
-    if (isVisible && focusSeq) termRef.current?.focus();
-  }, [focusSeq, isVisible]);
-
-  useEffect(() => {
     const term = termRef.current;
-    if (!term || !isVisible) return;
+    if (!term || !term.element || !isVisible) return;
+    fitRef.current?.fit();
+    if (shouldAutoFocus) term.focus();
     let webgl: WebglAddon | null = null;
-    // `open()` espera a la fuente: WebGL se carga recién con la terminal montada.
-    const timer = setInterval(() => {
-      if (!term.element) return;
-      clearInterval(timer);
-      fitRef.current?.fit();
-      term.focus();
+    {
       try {
         webgl = new WebglAddon();
         webgl.onContextLoss(() => webgl?.dispose());
@@ -145,12 +145,9 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, focusSeq }
       } catch (e) {
         console.warn("[terminal] WebGL no disponible, uso el renderer DOM", e);
       }
-    }, 30);
-    return () => {
-      clearInterval(timer);
-      webgl?.dispose();
-    };
-  }, [isVisible]);
+    }
+    return () => webgl?.dispose();
+  }, [isVisible, instance, shouldAutoFocus]);
 
   return <div ref={hostRef} className="terminal-host" />;
 }

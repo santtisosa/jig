@@ -124,7 +124,8 @@
   inset: -4px;
 }
 .splitter:hover,
-.splitter:active {
+.splitter:active,
+.splitter:focus-visible {
   background: var(--accent);
   transition: background var(--t-fast) var(--ease-out) 120ms;
 }
@@ -146,4 +147,7 @@ mark.hl {
   background: none;
   color: var(--accent-text);
   font-weight: 600;
+}
+.splitter:focus-visible {
+  outline: none;
 }

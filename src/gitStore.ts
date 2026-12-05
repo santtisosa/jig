@@ -16,7 +16,8 @@ interface GitState {
 
 /** Una consulta en vuelo por proyecto; si llega otro pedido, se repite una vez al terminar. */
 const inFlight = new Map<string, Promise<void>>();
-const pending = new Set<string>();
+/** El pedido pendiente guarda el Project más nuevo (la carpeta pudo cambiar en Ajustes). */
+const pending = new Map<string, Project>();
 
 export const useGit = create<GitState>()((set, get) => ({
   byProject: {},
@@ -24,7 +25,7 @@ export const useGit = create<GitState>()((set, get) => ({
   refresh: (project) => {
     const key = project.name;
     if (inFlight.has(key)) {
-      pending.add(key);
+      pending.set(key, project);
       return;
     }
     const run = gitStatus(project.path)
@@ -34,7 +35,9 @@ export const useGit = create<GitState>()((set, get) => ({
       )
       .finally(() => {
         inFlight.delete(key);
-        if (pending.delete(key)) get().refresh(project);
+        const next = pending.get(key);
+        pending.delete(key);
+        if (next) get().refresh(next);
       });
     inFlight.set(key, run);
   },
