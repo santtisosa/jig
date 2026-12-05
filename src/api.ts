@@ -57,6 +57,38 @@ export interface Profile {
   home: string;
 }
 
+/** Espejo de `github.rs`. */
+export interface ContributionDay {
+  date: string;
+  count: number;
+  level: number;
+}
+
+export interface GithubSummary {
+  login: string;
+  name: string | null;
+  avatar_url: string;
+  url: string;
+  total_contributions: number;
+  weeks: ContributionDay[][];
+  prs_opened_week: number;
+  prs_merged_week: number;
+  reviews_week: number;
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+  state: "OPEN" | "MERGED" | "CLOSED";
+  is_draft: boolean;
+  review: string;
+  checks: "passing" | "failing" | "pending" | "none";
+}
+
+export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
+export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });
+
 export const loadConfig = () => invoke<Config>("load_config");
 export const saveConfig = (config: Config) => invoke<Config>("save_config", { config });
 export const configFilePath = () => invoke<string>("config_file_path");

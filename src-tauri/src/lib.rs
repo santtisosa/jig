@@ -1,6 +1,7 @@
 mod config;
 mod fs;
 mod git;
+mod github;
 mod menu;
 mod profile;
 mod pty;
@@ -41,6 +42,8 @@ pub fn run() {
             pty::pty_kill,
             git::git_status,
             git::git_head_file,
+            github::github_summary,
+            github::github_pr,
             watch::watch_start,
             fs::list_dir,
             fs::list_files,

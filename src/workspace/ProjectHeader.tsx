@@ -1,8 +1,24 @@
-import { ArrowDown, ArrowUp, FolderOpen, GitBranch, PanelLeftOpen, PanelRight, RotateCw } from "lucide-react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { useEffect } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  FolderOpen,
+  GitBranch,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestDraft,
+  PanelLeftOpen,
+  PanelRight,
+  RotateCw,
+} from "lucide-react";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import type { Project } from "../api";
 import { useGit } from "../gitStore";
+import { PR_TTL_MS, useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
 import { tildify } from "../lib/paths";
@@ -40,6 +56,54 @@ function BranchInfo({ project }: { project: Project }) {
         </span>
       )}
     </span>
+  );
+}
+
+const CHECKS = {
+  passing: { icon: CircleCheck, label: "Checks en verde", className: "is-ok" },
+  failing: { icon: CircleX, label: "Algún check falló", className: "is-bad" },
+  pending: { icon: CircleDashed, label: "Checks corriendo", className: "is-pending" },
+} as const;
+
+const REVIEW: Record<string, string> = {
+  APPROVED: "aprobado",
+  CHANGES_REQUESTED: "piden cambios",
+  REVIEW_REQUIRED: "falta review",
+};
+
+/** PR de la rama actual (vía `gh`): número, checks y review; clic lo abre en GitHub. */
+function PullRequestPill({ project }: { project: Project }) {
+  const repos = useGit((s) => s.byProject[project.name]?.repos);
+  const entry = useGithub((s) => s.prs[project.name]);
+  const loadPr = useGithub((s) => s.loadPr);
+  const repo = repos?.length === 1 ? repos[0] : null;
+  const branch = repo?.branch.head;
+
+  useEffect(() => {
+    if (!repo || !branch) return;
+    loadPr(project.name, repo.root, true);
+    const timer = setInterval(() => loadPr(project.name, repo.root), PR_TTL_MS);
+    return () => clearInterval(timer);
+    // `branch` en las deps: un checkout busca el PR de la rama nueva.
+  }, [project.name, repo?.root, branch, loadPr]);
+
+  const pr = entry?.pr;
+  if (!repo || !pr) return null;
+  const Icon = pr.state === "MERGED" ? GitMerge : pr.is_draft ? GitPullRequestDraft : GitPullRequest;
+  const check = pr.checks === "none" ? null : CHECKS[pr.checks];
+  const review = REVIEW[pr.review];
+  return (
+    <button
+      type="button"
+      className={`header-pill pr-pill state-${pr.state.toLowerCase()}`}
+      title={`${pr.title}${check ? ` · ${check.label}` : ""}${review ? ` · ${review}` : ""} — abrir en GitHub`}
+      onClick={() => void openUrl(pr.url).catch(console.error)}
+    >
+      <Icon size={13} strokeWidth={1.75} aria-hidden />
+      <span className="tabular">#{pr.number}</span>
+      {check && <check.icon size={13} strokeWidth={2} className={check.className} aria-label={check.label} />}
+      {review && <span className="pr-review">{review}</span>}
+    </button>
   );
 }
 
@@ -82,6 +146,7 @@ export function ProjectHeader({ project, groupColor }: { project: Project; group
         </span>
       </div>
       <BranchInfo project={project} />
+      <PullRequestPill project={project} />
       <DiffTotals project={project} />
       <div className="header-actions">
         <IconButton

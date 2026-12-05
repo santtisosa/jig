@@ -4,6 +4,8 @@ import { useGit } from "../gitStore";
 import { totals } from "../lib/gitStatus";
 import { useProfile } from "../profile";
 import { Avatar } from "../sidebar/ProfileButton";
+import { useGithub } from "../github";
+import { GithubCard } from "./GithubCard";
 import { useJig } from "../store";
 
 function Fact({ label, value, isMono = false }: { label: string; value: string | null; isMono?: boolean }) {
@@ -21,6 +23,7 @@ export function ProfileSection() {
   const load = useProfile((s) => s.load);
   const config = useJig((s) => s.config);
   const byProject = useGit((s) => s.byProject);
+  const github = useGithub((s) => s.summary);
   useEffect(load, [load]);
 
   const projects = config?.projects ?? [];
@@ -35,8 +38,10 @@ export function ProfileSection() {
       <div className="profile-hero">
         <Avatar size={64} />
         <div>
-          <h2>{profile?.name ?? "Sin nombre"}</h2>
-          <p className="muted">{profile?.email ?? "Sin email"}</p>
+          <h2>{github?.name ?? profile?.name ?? "Sin nombre"}</h2>
+          <p className="muted">
+            {[github && `@${github.login}`, profile?.email].filter(Boolean).join(" · ") || "Sin email"}
+          </p>
         </div>
       </div>
       {error && <p className="form-error">No pude leer tu perfil: {error}</p>}
@@ -51,6 +56,9 @@ export function ProfileSection() {
             : ""}
         {failed > 0 && ` En ${failed} no pude leer git.`}
       </p>
+
+      <h3 className="settings-h3">GitHub</h3>
+      <GithubCard />
 
       <h3 className="settings-h3">Identidad y entorno</h3>
       <dl className="facts">

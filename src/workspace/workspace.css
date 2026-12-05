@@ -110,3 +110,32 @@
   display: flex;
   gap: 2px;
 }
+
+.pr-pill {
+  transition: background var(--t-fast) var(--ease-out);
+}
+.pr-pill:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.pr-pill.state-open > svg:first-child {
+  color: var(--st-added);
+}
+.pr-pill.state-merged > svg:first-child {
+  color: var(--accent-text);
+}
+.pr-pill.state-closed > svg:first-child {
+  color: var(--st-deleted);
+}
+.pr-pill .is-ok {
+  color: var(--st-added);
+}
+.pr-pill .is-bad {
+  color: var(--st-deleted);
+}
+.pr-pill .is-pending {
+  color: var(--st-modified);
+}
+.pr-review {
+  color: var(--text-3);
+}

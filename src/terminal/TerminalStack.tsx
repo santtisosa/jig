@@ -5,6 +5,7 @@ import type { Project } from "../api";
 import { useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
 import { TerminalPane } from "./TerminalPane";
+import { terminalBackground } from "./theme";
 import "./terminal.css";
 
 const DEFAULT_COMMAND = "claude";
@@ -107,8 +108,10 @@ export function TerminalStack({ projects }: { projects: Project[] }) {
   const activeProject = useJig((s) => s.activeProject);
   const started = useJig((s) => s.started);
   const restarts = useJig((s) => s.restarts);
+  const theme = useJig((s) => s.prefs.terminalTheme);
   return (
-    <div className="terminals">
+    // El margen alrededor de la terminal toma el fondo del tema: sin costuras.
+    <div className="terminals" style={{ background: terminalBackground(theme) }}>
       {projects
         .filter((p) => started.includes(p.name))
         .map((p) => (

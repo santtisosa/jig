@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 import { reportActivity, reportInput, resetAgent } from "../agent";
-import { useJig } from "../store";
-import { terminalTheme, TERMINAL_FONT } from "./theme";
+import { useJig, type Prefs } from "../store";
+import { TERMINAL_FONTS, TERMINAL_THEMES } from "./theme";
+import { TerminalSearch } from "./TerminalSearch";
 
 interface TerminalPaneProps {
   cwd: string;
@@ -24,37 +29,69 @@ interface TerminalPaneProps {
 const EXIT_MESSAGE =
   "\r\n\x1b[38;2;180;161;252m●\x1b[0m \x1b[2mEl proceso terminó. Apretá Enter para relanzarlo.\x1b[0m\r\n";
 
+/** Opciones de xterm que salen de Ajustes → Apariencia (se aplican en vivo). */
+function formatOptions(prefs: Prefs) {
+  return {
+    fontFamily: TERMINAL_FONTS[prefs.terminalFont]?.family ?? TERMINAL_FONTS.jetbrains.family,
+    fontSize: prefs.terminalFontSize,
+    lineHeight: prefs.terminalLineHeight,
+    cursorStyle: prefs.cursorStyle,
+    cursorInactiveStyle: "outline" as const,
+    cursorBlink: prefs.cursorBlink,
+    theme: TERMINAL_THEMES[prefs.terminalTheme]?.theme ?? TERMINAL_THEMES.jig.theme,
+  };
+}
+
+/** xterm mide la celda con la fuente: hay que esperar a que cargue antes de medir. */
+function loadFont(prefs: Prefs): Promise<unknown> {
+  const font = TERMINAL_FONTS[prefs.terminalFont] ?? TERMINAL_FONTS.jetbrains;
+  return document.fonts.load(`${prefs.terminalFontSize}px '${font.loadName}'`).catch(() => undefined);
+}
+
 export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAutoFocus = false }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
-  const fontSize = useJig((s) => s.prefs.terminalFontSize);
-  const initialFontSize = useRef(fontSize);
+  const searchRef = useRef<SearchAddon | null>(null);
+  const prefs = useJig((s) => s.prefs);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   // Por ref: renombrar el proyecto no debe reiniciar la PTY (claude seguiría vivo).
   const agentRef = useRef(agentProject);
   agentRef.current = agentProject;
   // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
   const [instance, setInstance] = useState(0);
+  const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
     const term = new Terminal({
-      fontFamily: TERMINAL_FONT,
-      fontSize: initialFontSize.current,
-      lineHeight: 1.25,
-      cursorBlink: true,
-      cursorStyle: "bar",
+      ...formatOptions(prefsRef.current),
       macOptionIsMeta: true,
       allowProposedApi: true,
       scrollback: 10_000,
-      theme: terminalTheme,
     });
     const fit = new FitAddon();
+    const search = new SearchAddon();
     term.loadAddon(fit);
+    term.loadAddon(search);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = "11";
+    // Links (ej. el PR que abre Claude): clic abre el navegador.
+    term.loadAddon(new WebLinksAddon((_event, uri) => void openUrl(uri).catch(console.error)));
+    // ⌘F busca en la terminal en vez de llegar al shell.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && e.metaKey && e.key.toLowerCase() === "f") {
+        setIsSearching(true);
+        return false;
+      }
+      return true;
+    });
     termRef.current = term;
     fitRef.current = fit;
+    searchRef.current = search;
 
     let ptyId: number | null = null;
     let hasExited = false;
@@ -88,8 +125,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
         .catch((e) => term.writeln(`\r\n\x1b[31mNo se pudo abrir la terminal: ${e}\x1b[0m`));
     };
 
-    // xterm mide el ancho de la celda al abrir: con la fuente sin cargar mediría mal.
-    void document.fonts.load(`${initialFontSize.current}px 'JetBrains Mono Variable'`).finally(() => {
+    void loadFont(prefsRef.current).finally(() => {
       if (disposed) return;
       term.open(host);
       if (host.clientWidth > 0) fit.fit();
@@ -121,15 +157,24 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
+      searchRef.current = null;
     };
   }, [cwd, startup]);
 
+  // Formato en vivo: fuente, tamaño, interlineado, cursor y colores.
   useEffect(() => {
     const term = termRef.current;
     if (!term) return;
-    term.options.fontSize = fontSize;
-    if (term.element && isVisible) fitRef.current?.fit();
-  }, [fontSize, isVisible]);
+    let isCurrent = true;
+    void loadFont(prefs).then(() => {
+      if (!isCurrent || termRef.current !== term) return;
+      Object.assign(term.options, formatOptions(prefs));
+      if (term.element && isVisible) fitRef.current?.fit();
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [prefs, isVisible, instance]);
 
   useEffect(() => {
     const term = termRef.current;
@@ -137,17 +182,28 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
     fitRef.current?.fit();
     if (shouldAutoFocus) term.focus();
     let webgl: WebglAddon | null = null;
-    {
-      try {
-        webgl = new WebglAddon();
-        webgl.onContextLoss(() => webgl?.dispose());
-        term.loadAddon(webgl);
-      } catch (e) {
-        console.warn("[terminal] WebGL no disponible, uso el renderer DOM", e);
-      }
+    try {
+      webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl?.dispose());
+      term.loadAddon(webgl);
+    } catch (e) {
+      console.warn("[terminal] WebGL no disponible, uso el renderer DOM", e);
     }
     return () => webgl?.dispose();
   }, [isVisible, instance, shouldAutoFocus]);
 
-  return <div ref={hostRef} className="terminal-host" />;
+  return (
+    <div className="terminal-frame">
+      <div ref={hostRef} className="terminal-host" />
+      {isSearching && searchRef.current && (
+        <TerminalSearch
+          search={searchRef.current}
+          onClose={() => {
+            setIsSearching(false);
+            termRef.current?.focus();
+          }}
+        />
+      )}
+    </div>
+  );
 }

@@ -1,18 +1,29 @@
 import type { ITheme } from "@xterm/xterm";
 
-/** JetBrains Mono empaquetada (@fontsource-variable) — ver styles/base.css. */
-export const TERMINAL_FONT = "'JetBrains Mono Variable', ui-monospace, Menlo, monospace";
+export type TerminalThemeId = "jig" | "graphite" | "midnight" | "contrast";
+export type TerminalFontId = "jetbrains" | "geist" | "sf" | "menlo";
+export type CursorStyle = "bar" | "block" | "underline";
 
-/**
- * Paleta Jig para la terminal. Hex calculados desde los tokens OKLCH
- * (styles/tokens.css): fondo = --surface-0, texto = --text-1, cursor = acento.
- */
-export const terminalTheme: ITheme = {
-  background: "#0C0C0F",
-  foreground: "#F2F1F4",
-  cursor: "#B4A1FC",
-  cursorAccent: "#0C0C0F",
-  selectionBackground: "#36285C",
+/** Fuentes: las dos primeras vienen empaquetadas con Jig; las otras son de macOS. */
+export const TERMINAL_FONTS: Record<TerminalFontId, { label: string; family: string; loadName: string }> = {
+  jetbrains: {
+    label: "JetBrains Mono",
+    family: "'JetBrains Mono Variable', ui-monospace, Menlo, monospace",
+    loadName: "JetBrains Mono Variable",
+  },
+  geist: {
+    label: "Geist Mono",
+    family: "'Geist Mono Variable', ui-monospace, Menlo, monospace",
+    loadName: "Geist Mono Variable",
+  },
+  sf: { label: "SF Mono", family: "'SF Mono', ui-monospace, Menlo, monospace", loadName: "SF Mono" },
+  menlo: { label: "Menlo", family: "Menlo, monospace", loadName: "Menlo" },
+};
+
+/** Fondo de las terminales = --surface-0 (styles/tokens.css) para fundirse con la UI. */
+export const SURFACE_0 = "#0C0C0F";
+
+const ANSI_JIG = {
   black: "#212126",
   red: "#F75D59",
   green: "#5BCC80",
@@ -30,3 +41,62 @@ export const terminalTheme: ITheme = {
   brightCyan: "#85E3E8",
   brightWhite: "#F2F1F4",
 };
+
+/**
+ * Paletas de la terminal. Los 16 colores ANSI se comparten (calculados desde
+ * OKLCH con luminosidades parejas): cambiar de tema no rompe la salida de Claude.
+ */
+export const TERMINAL_THEMES: Record<TerminalThemeId, { label: string; theme: ITheme }> = {
+  jig: {
+    label: "Jig",
+    theme: {
+      background: SURFACE_0,
+      foreground: "#F2F1F4",
+      cursor: "#B4A1FC",
+      cursorAccent: SURFACE_0,
+      selectionBackground: "#36285C",
+      ...ANSI_JIG,
+    },
+  },
+  graphite: {
+    label: "Grafito",
+    theme: {
+      background: "#111111",
+      foreground: "#E8E8E8",
+      cursor: "#E8E8E8",
+      cursorAccent: "#111111",
+      selectionBackground: "#3A3A3A",
+      ...ANSI_JIG,
+    },
+  },
+  midnight: {
+    label: "Medianoche",
+    theme: {
+      background: "#0B1020",
+      foreground: "#E6EAF5",
+      cursor: "#7DC0FF",
+      cursorAccent: "#0B1020",
+      selectionBackground: "#22335C",
+      ...ANSI_JIG,
+      black: "#1B2236",
+    },
+  },
+  contrast: {
+    label: "Alto contraste",
+    theme: {
+      background: "#000000",
+      foreground: "#FFFFFF",
+      cursor: "#FFFFFF",
+      cursorAccent: "#000000",
+      selectionBackground: "#4A3A8A",
+      ...ANSI_JIG,
+      white: "#E6E6E6",
+      brightBlack: "#8A8A93",
+    },
+  },
+};
+
+/** Fondo del área que rodea a la terminal: igual al del tema, sin costuras. */
+export function terminalBackground(id: TerminalThemeId): string {
+  return TERMINAL_THEMES[id]?.theme.background ?? SURFACE_0;
+}

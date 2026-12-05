@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import type { Config } from "./api";
+import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/theme";
 
 export type CodeView = "changes" | "files";
 export type OpenMode = "diff" | "edit";
@@ -29,6 +30,11 @@ export interface Layout {
 
 export interface Prefs {
   terminalFontSize: number;
+  terminalFont: TerminalFontId;
+  terminalTheme: TerminalThemeId;
+  terminalLineHeight: number;
+  cursorStyle: CursorStyle;
+  cursorBlink: boolean;
   editorFontSize: number;
   diffSideBySide: boolean;
   notifyWhenDone: boolean;
@@ -39,6 +45,7 @@ export const LIMITS = {
   codeWidth: [360, 1100],
   listRatio: [0.18, 0.75],
   fontSize: [10, 20],
+  lineHeight: [1, 1.6],
 } as const;
 
 export const clamp = (value: number, [min, max]: readonly [number, number]) =>
@@ -105,7 +112,17 @@ export const useJig = create<JigState>()(
         isSidebarOpen: true,
         isCodeOpen: true,
       },
-      prefs: { terminalFontSize: 13, editorFontSize: 13, diffSideBySide: false, notifyWhenDone: true },
+      prefs: {
+        terminalFontSize: 13,
+        terminalFont: "jetbrains",
+        terminalTheme: "jig",
+        terminalLineHeight: 1.25,
+        cursorStyle: "bar",
+        cursorBlink: true,
+        editorFontSize: 13,
+        diffSideBySide: false,
+        notifyWhenDone: true,
+      },
       route: "workspace",
       settingsSection: "profile",
       isPaletteOpen: false,

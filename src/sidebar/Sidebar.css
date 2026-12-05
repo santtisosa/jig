@@ -201,6 +201,10 @@
   color: var(--text-3);
 }
 
+.avatar.is-photo {
+  object-fit: cover;
+  background: var(--surface-3);
+}
 .avatar {
   flex: none;
   display: grid;

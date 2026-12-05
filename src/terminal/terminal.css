@@ -24,10 +24,53 @@
   padding: var(--s-3) var(--s-2) var(--s-2) var(--s-4);
 }
 
+.terminal-frame {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
 .terminal-host {
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+
+.term-search {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--r-lg);
+  background: var(--surface-float);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow:
+    var(--shadow-float),
+    inset 0 0 0 1px oklch(1 0 0 / 0.1);
+  animation: notice-in var(--t-base) var(--ease-out);
+}
+.term-search input {
+  width: 200px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+.term-search input::placeholder {
+  color: var(--text-4);
+}
+.term-search-count {
+  min-width: 72px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  text-align: right;
 }
 
 .term-extra {
@@ -35,7 +78,6 @@
   min-height: 34px;
   display: flex;
   flex-direction: column;
-  background: var(--surface-0);
 }
 
 .term-extra-bar {

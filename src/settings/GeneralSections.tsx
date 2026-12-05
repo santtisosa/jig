@@ -8,20 +8,89 @@ import { configFilePath, errorText } from "../api";
 import { bootConfig } from "../boot";
 import { clamp, LIMITS, useJig } from "../store";
 import { Kbd } from "../ui/primitives";
+import {
+  TERMINAL_FONTS,
+  TERMINAL_THEMES,
+  type CursorStyle,
+  type TerminalFontId,
+  type TerminalThemeId,
+} from "../terminal/theme";
 
-function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  const set = (v: number) => onChange(clamp(v, LIMITS.fontSize));
+interface StepperProps {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  step?: number;
+  range?: readonly [number, number];
+  format?: (v: number) => string;
+}
+
+function Stepper({ label, value, onChange, step = 1, range = LIMITS.fontSize, format = (v) => `${v} px` }: StepperProps) {
+  // Redondeo: 1.25 + 0.05 no debe quedar en 1.3000000000000003.
+  const set = (v: number) => onChange(Math.round(clamp(v, range) * 100) / 100);
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" aria-label={`Achicar ${label}`} onClick={() => set(value - 1)} disabled={value <= LIMITS.fontSize[0]}>
+      <button type="button" aria-label={`Bajar ${label}`} onClick={() => set(value - step)} disabled={value <= range[0]}>
         <Minus size={13} strokeWidth={2} aria-hidden />
       </button>
       <span className="stepper-value tabular" aria-live="polite">
-        {value} px
+        {format(value)}
       </span>
-      <button type="button" aria-label={`Agrandar ${label}`} onClick={() => set(value + 1)} disabled={value >= LIMITS.fontSize[1]}>
+      <button type="button" aria-label={`Subir ${label}`} onClick={() => set(value + step)} disabled={value >= range[1]}>
         <Plus size={13} strokeWidth={2} aria-hidden />
       </button>
+    </div>
+  );
+}
+
+/** Muestra de la terminal con el formato elegido, antes de mirarla de verdad. */
+function TerminalPreview() {
+  const prefs = useJig((s) => s.prefs);
+  const theme = TERMINAL_THEMES[prefs.terminalTheme].theme;
+  return (
+    <div
+      className="term-preview"
+      aria-hidden
+      style={{
+        background: theme.background,
+        color: theme.foreground,
+        fontFamily: TERMINAL_FONTS[prefs.terminalFont].family,
+        fontSize: prefs.terminalFontSize,
+        lineHeight: prefs.terminalLineHeight,
+      }}
+    >
+      <div>
+        <span style={{ color: theme.magenta }}>●</span> Cambié <b>format.ts</b> para mostrar precios en pesos.
+      </div>
+      <div>
+        <span style={{ color: theme.green }}>+ export function</span> <span style={{ color: theme.blue }}>money</span>(value)
+      </div>
+      <div>
+        <span style={{ color: theme.red }}>- return</span> <span style={{ color: theme.yellow }}>"$"</span> + value
+      </div>
+      <div>
+        <span style={{ color: theme.brightBlack }}>&gt;</span>{" "}
+        <span className={`preview-cursor is-${prefs.cursorStyle}`} style={{ "--cursor": theme.cursor } as React.CSSProperties}>
+          &nbsp;
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ChoiceGroup<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: Array<[T, string]>;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map(([id, text]) => (
+        <button key={id} type="button" role="radio" aria-checked={value === id} className={value === id ? "is-on" : ""} onClick={() => onChange(id)}>
+          {text}
+        </button>
+      ))}
     </div>
   );
 }
@@ -68,12 +137,79 @@ export function AppearanceSection() {
   return (
     <div className="settings-page">
       <h2>Apariencia y comportamiento</h2>
+
+      <h3 className="settings-h3">Terminal</h3>
+      <TerminalPreview />
+      <div className="theme-cards" role="radiogroup" aria-label="Tema de la terminal">
+        {(Object.keys(TERMINAL_THEMES) as TerminalThemeId[]).map((id) => {
+          const { label, theme } = TERMINAL_THEMES[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={prefs.terminalTheme === id}
+              className={`theme-card ${prefs.terminalTheme === id ? "is-on" : ""}`}
+              onClick={() => setPrefs({ terminalTheme: id })}
+            >
+              <span className="theme-swatch" style={{ background: theme.background }}>
+                {[theme.red, theme.green, theme.yellow, theme.blue, theme.magenta].map((c) => (
+                  <i key={c} style={{ background: c }} />
+                ))}
+              </span>
+              {label}
+            </button>
+          );
+        })}
+      </div>
       <div className="setting-list">
-        <SettingRow title="Tamaño de la terminal">
-          <Stepper label="terminal" value={prefs.terminalFontSize} onChange={(v) => setPrefs({ terminalFontSize: v })} />
+        <SettingRow title="Fuente">
+          <select
+            value={prefs.terminalFont}
+            onChange={(e) => setPrefs({ terminalFont: e.target.value as TerminalFontId })}
+            aria-label="Fuente de la terminal"
+          >
+            {(Object.keys(TERMINAL_FONTS) as TerminalFontId[]).map((id) => (
+              <option key={id} value={id}>
+                {TERMINAL_FONTS[id].label}
+              </option>
+            ))}
+          </select>
         </SettingRow>
+        <SettingRow title="Tamaño">
+          <Stepper label="tamaño de la terminal" value={prefs.terminalFontSize} onChange={(v) => setPrefs({ terminalFontSize: v })} />
+        </SettingRow>
+        <SettingRow title="Interlineado">
+          <Stepper
+            label="interlineado"
+            value={prefs.terminalLineHeight}
+            step={0.05}
+            range={LIMITS.lineHeight}
+            format={(v) => v.toFixed(2)}
+            onChange={(v) => setPrefs({ terminalLineHeight: v })}
+          />
+        </SettingRow>
+        <SettingRow title="Cursor">
+          <ChoiceGroup<CursorStyle>
+            label="Forma del cursor"
+            value={prefs.cursorStyle}
+            options={[
+              ["bar", "Barra"],
+              ["block", "Bloque"],
+              ["underline", "Subrayado"],
+            ]}
+            onChange={(v) => setPrefs({ cursorStyle: v })}
+          />
+        </SettingRow>
+        <SettingRow title="Cursor parpadeante">
+          <Toggle label="Cursor parpadeante" isOn={prefs.cursorBlink} onChange={(v) => setPrefs({ cursorBlink: v })} />
+        </SettingRow>
+      </div>
+
+      <h3 className="settings-h3">Editor y avisos</h3>
+      <div className="setting-list">
         <SettingRow title="Tamaño del editor">
-          <Stepper label="editor" value={prefs.editorFontSize} onChange={(v) => setPrefs({ editorFontSize: v })} />
+          <Stepper label="tamaño del editor" value={prefs.editorFontSize} onChange={(v) => setPrefs({ editorFontSize: v })} />
         </SettingRow>
         <SettingRow title="Diffs lado a lado" help="Si el panel es angosto, se muestran en una columna igual.">
           <Toggle label="Diffs lado a lado" isOn={prefs.diffSideBySide} onChange={(v) => setPrefs({ diffSideBySide: v })} />

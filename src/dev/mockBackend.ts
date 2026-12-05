@@ -147,6 +147,27 @@ const BANNER = [
 
 let nextPty = 1;
 
+/** Calendario inventado: 53 semanas que terminan hoy, con un patrón determinístico. */
+function mockCalendar() {
+  const today = new Date();
+  const start = new Date(today);
+  start.setDate(today.getDate() - today.getDay() - 52 * 7);
+  const weeks = [];
+  for (let w = 0; w < 53; w++) {
+    const days = [];
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(start);
+      date.setDate(start.getDate() + w * 7 + d);
+      if (date > today) break;
+      const count = (w * 7 + d) % 11 === 0 || d === 0 ? 0 : ((w * 13 + d * 7) % 23) + (w > 30 ? 8 : 0);
+      const level = count === 0 ? 0 : Math.min(4, Math.ceil(count / 8));
+      days.push({ date: date.toISOString().slice(0, 10), count, level });
+    }
+    weeks.push(days);
+  }
+  return weeks;
+}
+
 function listFilesUnder(root: string): string[] {
   return Object.entries(TREE)
     .flatMap(([dir, kids]) => kids.filter(([, isDir]) => !isDir).map(([name]) => `${dir}/${name}`))
@@ -199,6 +220,22 @@ export function installMockBackend(): void {
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         return nextPty++;
       }
+      case "github_summary":
+        return {
+          login: "alexrivera",
+          name: "Alex Rivera",
+          avatar_url: "",
+          url: "https://github.com/",
+          total_contributions: 4213,
+          weeks: mockCalendar(),
+          prs_opened_week: 12,
+          prs_merged_week: 9,
+          reviews_week: 4,
+        };
+      case "github_pr":
+        return path === `${ROOT}/atlas`
+          ? { number: 32, title: "Precios en pesos", url: "https://github.com/", state: "OPEN", is_draft: false, review: "APPROVED", checks: "passing" }
+          : null;
       case "plugin:notification|is_permission_granted":
         return true;
       case "plugin:app|version":
