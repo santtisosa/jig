@@ -6,8 +6,11 @@ use ignore::WalkBuilder;
 use serde::Serialize;
 use tauri::State;
 
-use crate::config::Roots;
+use crate::roots::Roots;
 use crate::watch::is_noise_dir;
+
+/// Tope de archivos para el quick open (⌘P): repos enormes no congelan la UI.
+const MAX_LISTED_FILES: usize = 30_000;
 
 /// Monaco no abre archivos más grandes que esto (edge case del spec).
 const MAX_EDITABLE_BYTES: u64 = 1024 * 1024;
@@ -42,6 +45,24 @@ pub async fn list_dir(roots: State<'_, Roots>, path: String) -> Result<Vec<DirEn
         .collect();
     entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
     Ok(entries)
+}
+
+/// Todos los archivos del proyecto (respetando .gitignore y siguiendo symlinks),
+/// como rutas relativas, para el buscador de archivos.
+#[tauri::command]
+pub async fn list_files(roots: State<'_, Roots>, path: String) -> Result<Vec<String>, String> {
+    let dir = roots.check(&path)?;
+    let files = WalkBuilder::new(&dir)
+        .hidden(false)
+        .follow_links(true)
+        .filter_entry(|e| !is_noise_dir(&e.file_name().to_string_lossy()))
+        .build()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .filter_map(|e| e.path().strip_prefix(&dir).ok().map(|p| p.to_string_lossy().into_owned()))
+        .take(MAX_LISTED_FILES)
+        .collect();
+    Ok(files)
 }
 
 #[tauri::command]

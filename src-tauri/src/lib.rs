@@ -1,7 +1,9 @@
 mod config;
 mod fs;
 mod git;
+mod profile;
 mod pty;
+mod roots;
 mod warp_import;
 mod watch;
 
@@ -12,10 +14,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(pty::PtyState::default())
-        .manage(config::Roots::default())
+        .manage(roots::Roots::default())
         .manage(watch::WatchState::default())
         .invoke_handler(tauri::generate_handler![
             config::load_config,
+            config::save_config,
+            config::config_file_path,
+            profile::get_profile,
+            profile::log_frontend,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
@@ -24,6 +30,7 @@ pub fn run() {
             git::git_head_file,
             watch::watch_start,
             fs::list_dir,
+            fs::list_files,
             fs::read_file,
             fs::write_file
         ])

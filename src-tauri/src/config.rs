@@ -4,11 +4,11 @@ use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::roots::{self, Roots};
 use crate::warp_import;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -40,37 +40,21 @@ pub struct Project {
     pub extra_panes: Vec<String>,
 }
 
-/// Raíces canónicas de los proyectos: el límite de lo que `fs` y `git` pueden tocar.
-#[derive(Default)]
-pub struct Roots(pub Mutex<Vec<PathBuf>>);
-
-impl Roots {
-    /// `Ok(path canónico)` si `path` (o su carpeta padre, si todavía no existe)
-    /// cae dentro de alguna raíz.
-    pub fn check(&self, path: &str) -> Result<PathBuf, String> {
-        let path = Path::new(path);
-        let canonical = match path.canonicalize() {
-            Ok(p) => p,
-            Err(_) => {
-                let parent = path.parent().ok_or("ruta inválida")?;
-                let name = path.file_name().ok_or("ruta inválida")?;
-                parent
-                    .canonicalize()
-                    .map_err(|e| format!("ruta inválida: {e}"))?
-                    .join(name)
-            }
-        };
-        let roots = self.0.lock().map_err(|_| "estado de raíces corrupto")?;
-        if roots.iter().any(|r| canonical.starts_with(r)) {
-            Ok(canonical)
-        } else {
-            Err(format!("fuera de los proyectos: {}", canonical.display()))
-        }
-    }
-}
-
 fn home() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "no encuentro tu carpeta home".to_string())
+}
+
+fn config_path(home: &Path) -> PathBuf {
+    home.join(".config/jig/proyectos.toml")
+}
+
+/// Inversa de `expand_tilde`: el TOML guarda `~/…`, más legible y portable.
+fn contract_home(path: &str, home: &Path) -> String {
+    match Path::new(path).strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~/{}", rest.to_string_lossy()),
+        Err(_) => path.to_string(),
+    }
 }
 
 fn expand_tilde(path: &str, home: &Path) -> String {
@@ -115,7 +99,7 @@ fn write_new(path: &Path, config: &Config) -> Result<(), String> {
 }
 
 fn read_or_import(home: &Path) -> Result<Config, String> {
-    let toml_path = home.join(".config/jig/proyectos.toml");
+    let toml_path = config_path(home);
     if toml_path.exists() {
         let text = fs::read_to_string(&toml_path).map_err(|e| e.to_string())?;
         return toml::from_str(&text).map_err(|e| format!("{}: {e}", toml_path.display()));
@@ -128,24 +112,57 @@ fn read_or_import(home: &Path) -> Result<Config, String> {
     Ok(config)
 }
 
+/// Rutas expandidas + raíces y alias registrados para `fs`, `git` y el watcher.
+fn activate(mut config: Config, home: &Path, roots: &Roots) -> Result<Config, String> {
+    validate(&config)?;
+    for p in &mut config.projects {
+        p.path = expand_tilde(&p.path, home);
+    }
+    // Las carpetas inexistentes no son raíz; su pestaña muestra el error al abrir.
+    let dirs: Vec<PathBuf> = config.projects.iter().map(|p| PathBuf::from(&p.path)).collect();
+    roots.replace(roots::build(&dirs))?;
+    Ok(config)
+}
+
 // `async`: los comandos sincrónicos corren en el hilo principal, y el primer acceso
 // a ~/Documents puede quedar bloqueado esperando el permiso de macOS (TCC).
 #[tauri::command]
 pub async fn load_config(roots: State<'_, Roots>) -> Result<Config, String> {
     let home = home()?;
-    let mut config = read_or_import(&home)?;
+    activate(read_or_import(&home)?, &home, &roots)
+}
+
+/// Guarda desde Ajustes: valida, deja `proyectos.toml.bak` y escribe atómico
+/// (archivo temporal + rename), así un corte a mitad nunca deja el TOML roto.
+#[tauri::command]
+pub async fn save_config(roots: State<'_, Roots>, config: Config) -> Result<Config, String> {
     validate(&config)?;
-    for p in &mut config.projects {
-        p.path = expand_tilde(&p.path, &home);
+    for p in &config.projects {
+        if !Path::new(&p.path).is_absolute() {
+            return Err(format!("'{}': la carpeta tiene que ser una ruta absoluta", p.name));
+        }
     }
-    // Las carpetas inexistentes no son raíz; su pestaña muestra el error al abrir.
-    let canonical = config
-        .projects
-        .iter()
-        .filter_map(|p| Path::new(&p.path).canonicalize().ok())
-        .collect();
-    *roots.0.lock().map_err(|_| "estado de raíces corrupto")? = canonical;
-    Ok(config)
+    let home = home()?;
+    let path = config_path(&home);
+    let mut on_disk = config.clone();
+    for p in &mut on_disk.projects {
+        p.path = contract_home(&p.path, &home);
+    }
+    let text = toml::to_string_pretty(&on_disk).map_err(|e| e.to_string())?;
+    if path.exists() {
+        fs::copy(&path, path.with_extension("toml.bak"))
+            .map_err(|e| format!("no pude hacer la copia de seguridad: {e}"))?;
+    }
+    let tmp = path.with_extension("toml.tmp");
+    fs::write(&tmp, text).map_err(|e| format!("no pude escribir la config: {e}"))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("no pude reemplazar la config: {e}"))?;
+    activate(config, &home, &roots)
+}
+
+/// Ruta del TOML, para "Abrir en el editor" desde Ajustes.
+#[tauri::command]
+pub fn config_file_path() -> Result<String, String> {
+    Ok(config_path(&home()?).to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -182,11 +199,10 @@ path = "/tmp"
     }
 
     #[test]
-    fn roots_reject_paths_outside() {
-        let dir = std::env::temp_dir().canonicalize().unwrap();
-        let roots = Roots(Mutex::new(vec![dir.clone()]));
-        assert!(roots.check(dir.join("nuevo.txt").to_str().unwrap()).is_ok());
-        assert!(roots.check("/etc/hosts").is_err());
-        assert!(roots.check(dir.join("../../etc/hosts").to_str().unwrap()).is_err());
+    fn contracts_and_expands_home_symmetrically() {
+        let home = Path::new("/Users/x");
+        assert_eq!(contract_home("/Users/x/a b", home), "~/a b");
+        assert_eq!(contract_home("/otra/ruta", home), "/otra/ruta");
+        assert_eq!(expand_tilde(&contract_home("/Users/x/ñ", home), home), "/Users/x/ñ");
     }
 }

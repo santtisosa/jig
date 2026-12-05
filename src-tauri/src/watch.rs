@@ -11,7 +11,7 @@ use notify_debouncer_full::{
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::config::Roots;
+use crate::roots::{Roots, with_aliases};
 
 /// Criterio de aceptación: un cambio aparece en ≤ 1 s.
 const DEBOUNCE: Duration = Duration::from_millis(300);
@@ -62,7 +62,9 @@ pub async fn watch_start(
     roots: State<'_, Roots>,
     on_change: Channel<Vec<String>>,
 ) -> Result<(), String> {
-    let roots = dedupe(roots.0.lock().map_err(|_| "estado de raíces corrupto")?.clone());
+    let space = roots.snapshot()?;
+    let roots = dedupe(space.roots);
+    let aliases = space.aliases;
     let handler = move |result: DebounceEventResult| {
         let events = match result {
             Ok(events) => events,
@@ -72,6 +74,8 @@ pub async fn watch_start(
             .iter()
             .flat_map(|e| e.paths.iter())
             .filter(|p| is_relevant(p))
+            // FSEvents da la ruta real; la UI conoce también la ruta vía symlink.
+            .flat_map(|p| with_aliases(p, &aliases))
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
         paths.sort();

@@ -1,5 +1,6 @@
 //! Cambios vía el CLI `git` (respeta tu config y los worktrees sin hacer nada).
 //! Siempre con argumentos separados, nunca a través de un shell.
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -7,11 +8,15 @@ use std::process::Command;
 use serde::Serialize;
 use tauri::State;
 
-use crate::config::Roots;
+use crate::roots::Roots;
 use crate::watch::is_noise_dir;
 
 /// Hasta qué profundidad se buscan repos hijos (Entraste UY → repo/worktree).
 const SCAN_DEPTH: usize = 3;
+/// Árbol vacío de git: base del diff en un repo sin commits.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/// Archivos sin trackear más grandes que esto no cuentan líneas (+?).
+const MAX_COUNTED_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct FileChange {
@@ -19,11 +24,24 @@ pub struct FileChange {
     pub rel: String,
     /// M, A, D, R, U (conflicto) o ? (sin trackear).
     pub status: String,
+    /// Líneas agregadas/borradas; `None` en binarios o archivos enormes.
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Branch {
+    /// `None` con HEAD separado.
+    pub head: Option<String>,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
 }
 
 #[derive(Debug, Serialize)]
 pub struct RepoChanges {
     pub root: String,
+    pub branch: Branch,
     pub files: Vec<FileChange>,
 }
 
@@ -59,8 +77,8 @@ fn scan_down(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-        if is_dir && !is_noise_dir(&name.to_string_lossy()) {
+        // `path().is_dir()` sigue symlinks: feedlot/backend → erp/feedlot-backend.
+        if !is_noise_dir(&name.to_string_lossy()) && entry.path().is_dir() {
             scan_down(&entry.path(), depth - 1, found);
         }
     }
@@ -77,6 +95,62 @@ fn status_letter(xy: &str) -> String {
     }
 }
 
+/// Headers `# branch.*` de `git status --porcelain=v2 --branch -z`.
+fn parse_branch(raw: &[u8]) -> Branch {
+    let text = String::from_utf8_lossy(raw);
+    let mut branch = Branch::default();
+    for header in text.split('\0').filter_map(|t| t.strip_prefix("# branch.")) {
+        let (key, value) = header.split_once(' ').unwrap_or((header, ""));
+        match key {
+            "head" if value != "(detached)" => branch.head = Some(value.to_string()),
+            "upstream" => branch.upstream = Some(value.to_string()),
+            "ab" => {
+                let mut nums = value.split(' ').map(|n| n.trim_start_matches(['+', '-']));
+                branch.ahead = nums.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                branch.behind = nums.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+            }
+            _ => {}
+        }
+    }
+    branch
+}
+
+/// `git diff --numstat -z`: ruta → (agregadas, borradas). Binarios = `None`.
+fn parse_numstat(raw: &[u8]) -> HashMap<String, (Option<u32>, Option<u32>)> {
+    let text = String::from_utf8_lossy(raw);
+    let mut tokens = text.split('\0');
+    let mut out = HashMap::new();
+    while let Some(record) = tokens.next() {
+        let mut fields = record.splitn(3, '\t');
+        let (Some(a), Some(d), Some(path)) = (fields.next(), fields.next(), fields.next()) else {
+            continue;
+        };
+        // Rename: la ruta viene vacía y siguen dos tokens (origen, destino).
+        let path = if path.is_empty() {
+            tokens.next();
+            tokens.next().unwrap_or_default()
+        } else {
+            path
+        };
+        out.insert(path.to_string(), (a.parse().ok(), d.parse().ok()));
+    }
+    out
+}
+
+/// Líneas de un archivo sin trackear (todas cuentan como agregadas).
+fn count_lines(path: &Path) -> Option<u32> {
+    if fs::metadata(path).ok()?.len() > MAX_COUNTED_BYTES {
+        return None;
+    }
+    let bytes = fs::read(path).ok()?;
+    if bytes.contains(&0) {
+        return None;
+    }
+    let newlines = bytes.iter().filter(|b| **b == b'\n').count();
+    let unterminated = usize::from(bytes.last().is_some_and(|b| *b != b'\n'));
+    u32::try_from(newlines + unterminated).ok()
+}
+
 /// Parsea `git status --porcelain=v2 -z`. Devuelve (estado, ruta relativa al repo).
 fn parse_porcelain(raw: &[u8]) -> Vec<(String, String)> {
     let text = String::from_utf8_lossy(raw);
@@ -89,7 +163,7 @@ fn parse_porcelain(raw: &[u8]) -> Vec<(String, String)> {
             b'2' => (10, None),
             b'u' => (11, Some("U".to_string())),
             b'?' => (2, Some("?".to_string())),
-            _ => continue, // '!' (ignorados) y headers
+            _ => continue, // '!' (ignorados) y headers '#' 
         };
         let parts: Vec<&str> = record.splitn(fields, ' ').collect();
         let Some(path) = parts.last() else { continue };
@@ -106,17 +180,34 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
     let spec = pathspec.to_string_lossy();
     let raw = git(
         repo,
-        &["status", "--porcelain=v2", "-z", "--untracked-files=all", "--", &spec],
+        &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--", &spec],
     )?;
+    let base = if git(repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
+        "HEAD"
+    } else {
+        EMPTY_TREE
+    };
+    // Si numstat falla (raro), se muestran los cambios sin +/−.
+    let stats = git(repo, &["diff", base, "--numstat", "-z", "--", &spec])
+        .map(|raw| parse_numstat(&raw))
+        .unwrap_or_default();
     let files = parse_porcelain(&raw)
         .into_iter()
-        .map(|(status, rel)| FileChange {
-            path: repo.join(&rel).to_string_lossy().into_owned(),
-            rel,
-            status,
+        .map(|(status, rel)| {
+            let path = repo.join(&rel);
+            let (added, removed) = match stats.get(&rel) {
+                Some(stat) => *stat,
+                None if status == "?" => (count_lines(&path), Some(0)),
+                None => (None, None),
+            };
+            FileChange { path: path.to_string_lossy().into_owned(), rel, status, added, removed }
         })
         .collect();
-    Ok(RepoChanges { root: repo.to_string_lossy().into_owned(), files })
+    Ok(RepoChanges {
+        root: repo.to_string_lossy().into_owned(),
+        branch: parse_branch(&raw),
+        files,
+    })
 }
 
 #[tauri::command]
@@ -167,6 +258,21 @@ u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
     }
 
     #[test]
+    fn parses_branch_headers_and_numstat() {
+        let raw = b"# branch.oid abc\0# branch.head main\0# branch.upstream origin/main\0# branch.ab +2 -1\0";
+        let branch = parse_branch(raw);
+        assert_eq!(branch.head.as_deref(), Some("main"));
+        assert_eq!((branch.ahead, branch.behind), (2, 1));
+        assert_eq!(parse_branch(b"# branch.head (detached)\0").head, None);
+
+        let stats = parse_numstat(b"3\t1\tsrc/a.rs\0-\t-\tlogo.png\0" as &[u8]);
+        assert_eq!(stats["src/a.rs"], (Some(3), Some(1)));
+        assert_eq!(stats["logo.png"], (None, None));
+        let renamed = parse_numstat(b"0\t0\t\0viejo.rs\0nuevo.rs\0");
+        assert_eq!(renamed["nuevo.rs"], (Some(0), Some(0)));
+    }
+
+    #[test]
     fn finds_repos_below_and_reports_changes() {
         let base = std::env::temp_dir().join(format!("jig-git-{}", std::process::id()));
         let repo = base.join("hijo");
@@ -179,6 +285,8 @@ u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
         let changes = repo_changes(&repo, &repo).unwrap();
         assert_eq!(changes.files[0].rel, "nuevo.txt");
         assert_eq!(changes.files[0].status, "?");
+        assert_eq!(changes.files[0].added, Some(1));
+        assert_eq!(changes.branch.ahead, 0);
         fs::remove_dir_all(&base).unwrap();
     }
 }
