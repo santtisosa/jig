@@ -25,10 +25,20 @@ export interface FileChange {
   path: string;
   rel: string;
   status: string;
+  added: number | null;
+  removed: number | null;
+}
+
+export interface Branch {
+  head: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
 }
 
 export interface RepoChanges {
   root: string;
+  branch: Branch;
   files: FileChange[];
 }
 
@@ -38,15 +48,35 @@ export interface DirEntry {
   is_dir: boolean;
 }
 
+/** Espejo de `profile.rs`. */
+export interface Profile {
+  name: string | null;
+  email: string | null;
+  claude_version: string | null;
+  shell: string;
+  home: string;
+}
+
 export const loadConfig = () => invoke<Config>("load_config");
+export const saveConfig = (config: Config) => invoke<Config>("save_config", { config });
+export const configFilePath = () => invoke<string>("config_file_path");
+export const getProfile = () => invoke<Profile>("get_profile");
 export const gitStatus = (path: string) => invoke<RepoChanges[]>("git_status", { path });
 export const gitHeadFile = (path: string) => invoke<string>("git_head_file", { path });
 export const listDir = (path: string) => invoke<DirEntry[]>("list_dir", { path });
+export const listFiles = (path: string) => invoke<string[]>("list_files", { path });
 export const readFile = (path: string) => invoke<string>("read_file", { path });
 export const writeFile = (path: string, text: string) => invoke<void>("write_file", { path, text });
 
-export function watchStart(onChange: (paths: string[]) => void) {
+export function watchStart(onChange: (paths: string[]) => void): Promise<void> {
   const channel = new Channel<string[]>();
   channel.onmessage = onChange;
   return invoke<void>("watch_start", { onChange: channel });
+}
+
+/** Mensaje legible de un error de `invoke` (los comandos devuelven `String`). */
+export function errorText(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  return "Error inesperado";
 }

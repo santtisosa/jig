@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+
+import type { RepoChanges } from "../api";
+import { fuzzyMatch, fuzzyRank } from "./fuzzy";
+import { buildStatusIndex, totals } from "./gitStatus";
+import { relative, tildify } from "./paths";
+
+describe("fuzzy", () => {
+  it("exige las letras en orden", () => {
+    expect(fuzzyMatch("abc", "a/b/c")).not.toBeNull();
+    expect(fuzzyMatch("cba", "a/b/c")).toBeNull();
+  });
+
+  it("prefiere el nombre del archivo y los matches consecutivos", () => {
+    const ranked = fuzzyRank(["src/app/main.tsx", "docs/mapa.md", "src/main.rs"], "main", (s) => s);
+    expect(ranked[0].item).toBe("src/main.rs");
+    expect(ranked.map((r) => r.item)).not.toContain("docs/mapa.md");
+  });
+
+  it("no deja que una letra de la carpeta le gane al nombre", () => {
+    const ranked = fuzzyRank(["Ocultar barra lateral", "src/components/Table.tsx"], "tab", (s) => s);
+    expect(ranked[0].item).toBe("src/components/Table.tsx");
+    expect(ranked[0].match.indices).toEqual([15, 16, 17]);
+  });
+});
+
+describe("gitStatus", () => {
+  const repos: RepoChanges[] = [
+    {
+      root: "/p/api",
+      branch: { head: "main", upstream: null, ahead: 0, behind: 0 },
+      files: [
+        { path: "/p/api/src/a.rs", rel: "src/a.rs", status: "M", added: 3, removed: 1 },
+        { path: "/p/api/src/new.rs", rel: "src/new.rs", status: "?", added: 10, removed: 0 },
+        { path: "/p/api/x.png", rel: "x.png", status: "A", added: null, removed: null },
+      ],
+    },
+  ];
+
+  it("propaga el estado más importante a las carpetas", () => {
+    const index = buildStatusIndex(repos, "/p");
+    expect(index.files.get("/p/api/src/new.rs")).toBe("untracked");
+    expect(index.dirs.get("/p/api/src")).toEqual({ kind: "modified", count: 2 });
+    expect(index.dirs.get("/p")?.count).toBe(3);
+    expect(index.dirs.has("/")).toBe(false);
+  });
+
+  it("suma +/- ignorando binarios", () => {
+    expect(totals(repos)).toEqual({ files: 3, added: 13, removed: 1 });
+  });
+});
+
+describe("paths", () => {
+  it("relativiza y acorta el home", () => {
+    expect(relative("/a/b/c", "/a")).toBe("b/c");
+    expect(relative("/ab/c", "/a")).toBe("/ab/c");
+    expect(tildify("/Users/x/Documents", "/Users/x")).toBe("~/Documents");
+  });
+});

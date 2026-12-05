@@ -74,7 +74,9 @@ fn scan_down(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     if depth == 0 {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let name = entry.file_name();
         // `path().is_dir()` sigue symlinks: feedlot/backend → erp/feedlot-backend.
@@ -163,7 +165,7 @@ fn parse_porcelain(raw: &[u8]) -> Vec<(String, String)> {
             b'2' => (10, None),
             b'u' => (11, Some("U".to_string())),
             b'?' => (2, Some("?".to_string())),
-            _ => continue, // '!' (ignorados) y headers '#' 
+            _ => continue, // '!' (ignorados) y headers '#'
         };
         let parts: Vec<&str> = record.splitn(fields, ' ').collect();
         let Some(path) = parts.last() else { continue };
@@ -180,7 +182,15 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
     let spec = pathspec.to_string_lossy();
     let raw = git(
         repo,
-        &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--", &spec],
+        &[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "-z",
+            "--untracked-files=all",
+            "--",
+            &spec,
+        ],
     )?;
     let base = if git(repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
         "HEAD"
@@ -200,7 +210,13 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
                 None if status == "?" => (count_lines(&path), Some(0)),
                 None => (None, None),
             };
-            FileChange { path: path.to_string_lossy().into_owned(), rel, status, added, removed }
+            FileChange {
+                path: path.to_string_lossy().into_owned(),
+                rel,
+                status,
+                added,
+                removed,
+            }
         })
         .collect();
     Ok(RepoChanges {

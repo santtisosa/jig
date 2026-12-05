@@ -20,20 +20,35 @@ loader.config({ monaco });
 
 export const JIG_THEME = "jig";
 
+// Colores = tokens OKLCH convertidos a hex (Monaco no entiende oklch()).
 monaco.editor.defineTheme(JIG_THEME, {
   base: "vs-dark",
   inherit: true,
-  rules: [],
+  rules: [{ token: "comment", foreground: "86858D", fontStyle: "italic" }],
   colors: {
-    "editor.background": "#000000",
-    "editor.foreground": "#EDEDED",
-    "editorCursor.foreground": "#8041E6",
-    "editor.selectionBackground": "#2A1650",
-    "editor.lineHighlightBackground": "#0A0A0B",
-    "editorLineNumber.foreground": "#3A3A40",
-    "editorLineNumber.activeForeground": "#A57CF5",
-    "diffEditor.insertedTextBackground": "#3FB95026",
-    "diffEditor.removedTextBackground": "#F8514926",
+    "editor.background": "#0C0C0F",
+    "editor.foreground": "#F2F1F4",
+    "editorCursor.foreground": "#B4A1FC",
+    "editor.selectionBackground": "#36285C",
+    "editor.inactiveSelectionBackground": "#2A2340",
+    "editor.lineHighlightBackground": "#131216",
+    "editor.lineHighlightBorder": "#00000000",
+    "editorLineNumber.foreground": "#3E3D45",
+    "editorLineNumber.activeForeground": "#B4A1FC",
+    "editorIndentGuide.background1": "#1C1B20",
+    "editorIndentGuide.activeBackground1": "#36353D",
+    "editorWidget.background": "#131216",
+    "editorWidget.border": "#25242A",
+    "editorGutter.background": "#0C0C0F",
+    "scrollbarSlider.background": "#5D5D6433",
+    "scrollbarSlider.hoverBackground": "#5D5D6466",
+    "diffEditor.insertedTextBackground": "#5BCC801C",
+    "diffEditor.removedTextBackground": "#F75D591C",
+    "diffEditor.insertedLineBackground": "#5BCC800D",
+    "diffEditor.removedLineBackground": "#F75D590D",
+    "diffEditorGutter.insertedLineBackground": "#5BCC8016",
+    "diffEditorGutter.removedLineBackground": "#F75D5916",
+    "diffEditor.diagonalFill": "#25242A",
   },
 });
 
@@ -45,12 +60,26 @@ export function languageOf(path: string): string {
   return lang?.id ?? "plaintext";
 }
 
-export const EDITOR_OPTIONS = {
-  fontFamily: "'JetBrains Mono', Menlo, monospace",
-  fontSize: 13,
-  minimap: { enabled: false },
-  scrollBeyondLastLine: false,
-  automaticLayout: true,
-} as const;
+/** Opciones comunes de editor y diff (Monaco las acepta en ambos). */
+export function editorOptions(fontSize: number) {
+  return {
+    fontFamily: "'Geist Mono Variable', ui-monospace, Menlo, monospace",
+    fontSize,
+    lineHeight: Math.round(fontSize * 1.6),
+    fontLigatures: false,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    automaticLayout: true,
+    renderLineHighlight: "line" as const,
+    smoothScrolling: true,
+    cursorSmoothCaretAnimation: "on" as const,
+    padding: { top: 12, bottom: 12 },
+    stickyScroll: { enabled: true },
+    bracketPairColorization: { enabled: true },
+    guides: { indentation: true, bracketPairs: false },
+    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+    overviewRulerBorder: false,
+  };
+}
 
 export { monaco };

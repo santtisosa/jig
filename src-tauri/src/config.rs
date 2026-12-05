@@ -105,8 +105,12 @@ fn read_or_import(home: &Path) -> Result<Config, String> {
         return toml::from_str(&text).map_err(|e| format!("{}: {e}", toml_path.display()));
     }
     let yaml_path = home.join(".warp/launch_configurations/proyectos.yaml");
-    let yaml = fs::read_to_string(&yaml_path)
-        .map_err(|_| format!("creá {} (o el YAML de Warp para importar)", toml_path.display()))?;
+    let yaml = fs::read_to_string(&yaml_path).map_err(|_| {
+        format!(
+            "creá {} (o el YAML de Warp para importar)",
+            toml_path.display()
+        )
+    })?;
     let config = warp_import::import(&yaml)?;
     write_new(&toml_path, &config)?;
     Ok(config)
@@ -119,7 +123,11 @@ fn activate(mut config: Config, home: &Path, roots: &Roots) -> Result<Config, St
         p.path = expand_tilde(&p.path, home);
     }
     // Las carpetas inexistentes no son raíz; su pestaña muestra el error al abrir.
-    let dirs: Vec<PathBuf> = config.projects.iter().map(|p| PathBuf::from(&p.path)).collect();
+    let dirs: Vec<PathBuf> = config
+        .projects
+        .iter()
+        .map(|p| PathBuf::from(&p.path))
+        .collect();
     roots.replace(roots::build(&dirs))?;
     Ok(config)
 }
@@ -139,7 +147,10 @@ pub async fn save_config(roots: State<'_, Roots>, config: Config) -> Result<Conf
     validate(&config)?;
     for p in &config.projects {
         if !Path::new(&p.path).is_absolute() {
-            return Err(format!("'{}': la carpeta tiene que ser una ruta absoluta", p.name));
+            return Err(format!(
+                "'{}': la carpeta tiene que ser una ruta absoluta",
+                p.name
+            ));
         }
     }
     let home = home()?;
@@ -203,6 +214,9 @@ path = "/tmp"
         let home = Path::new("/Users/x");
         assert_eq!(contract_home("/Users/x/a b", home), "~/a b");
         assert_eq!(contract_home("/otra/ruta", home), "/otra/ruta");
-        assert_eq!(expand_tilde(&contract_home("/Users/x/ñ", home), home), "/Users/x/ñ");
+        assert_eq!(
+            expand_tilde(&contract_home("/Users/x/ñ", home), home),
+            "/Users/x/ñ"
+        );
     }
 }

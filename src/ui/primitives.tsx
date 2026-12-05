@@ -1,0 +1,119 @@
+import { useRef, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+
+import type { StatusKind } from "../lib/gitStatus";
+import { LABEL, LETTER } from "../lib/gitStatus";
+import "./primitives.css";
+
+interface IconButtonProps {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  shortcut?: string;
+  isActive?: boolean;
+  size?: number;
+}
+
+/** Botón de ícono con nombre accesible y tooltip nativo (incluye el atajo). */
+export function IconButton({ icon: Icon, label, onClick, shortcut, isActive, size = 16 }: IconButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`icon-btn ${isActive ? "is-active" : ""}`}
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={isActive}
+      title={shortcut ? `${label}  ${shortcut}` : label}
+    >
+      <Icon size={size} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
+}
+
+export function StatusLetter({ kind }: { kind: StatusKind }) {
+  return (
+    <span className={`status-letter st-${kind}`} title={LABEL[kind]} aria-label={LABEL[kind]}>
+      {LETTER[kind]}
+    </span>
+  );
+}
+
+export function Spinner({ size = 12 }: { size?: number }) {
+  return <span className="spinner" style={{ width: size, height: size }} role="status" aria-label="Trabajando" />;
+}
+
+interface EmptyStateProps {
+  icon: LucideIcon;
+  title: string;
+  children?: ReactNode;
+  tone?: "neutral" | "error";
+}
+
+export function EmptyState({ icon: Icon, title, children, tone = "neutral" }: EmptyStateProps) {
+  return (
+    <div className={`empty-state tone-${tone}`}>
+      <Icon size={22} strokeWidth={1.5} aria-hidden />
+      <p className="empty-title">{title}</p>
+      {children && <div className="empty-body">{children}</div>}
+    </div>
+  );
+}
+
+interface SplitterProps {
+  orientation: "vertical" | "horizontal";
+  /** Recibe el desplazamiento en px desde que empezó el arrastre. */
+  onDrag: (delta: number) => void;
+  onDragStart: () => void;
+  label: string;
+}
+
+/** Divisor arrastrable (pointer capture: sigue andando si el mouse sale del borde). */
+export function Splitter({ orientation, onDrag, onDragStart, label }: SplitterProps) {
+  const origin = useRef<number | null>(null);
+  const axis = (e: React.PointerEvent) => (orientation === "vertical" ? e.clientX : e.clientY);
+  return (
+    <div
+      className={`splitter splitter-${orientation}`}
+      role="separator"
+      aria-orientation={orientation}
+      aria-label={label}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        origin.current = axis(e);
+        onDragStart();
+        document.body.classList.add(`is-resizing-${orientation}`);
+      }}
+      onPointerMove={(e) => {
+        if (origin.current !== null) onDrag(axis(e) - origin.current);
+      }}
+      onPointerUp={(e) => {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+        origin.current = null;
+        document.body.classList.remove(`is-resizing-${orientation}`);
+      }}
+    />
+  );
+}
+
+/** Resalta en `text` los índices que matchearon en la búsqueda difusa. */
+export function Highlight({ text, indices, offset = 0 }: { text: string; indices: number[]; offset?: number }) {
+  if (indices.length === 0) return <>{text}</>;
+  const marked = new Set(indices.map((i) => i - offset));
+  return (
+    <>
+      {[...text].map((ch, i) =>
+        marked.has(i) ? (
+          <mark key={i} className="hl">
+            {ch}
+          </mark>
+        ) : (
+          ch
+        ),
+      )}
+    </>
+  );
+}

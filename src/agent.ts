@@ -1,0 +1,84 @@
+import { create } from "zustand";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
+
+import { useJig } from "./store";
+
+/**
+ * Estado del agente por proyecto, inferido de la salida de su terminal principal:
+ * Claude Code redibuja (spinner, tokens) mientras trabaja y queda en silencio
+ * cuando espera input. Silencio después de trabajar un rato = "te necesita".
+ */
+export type AgentStatus = "idle" | "working" | "attention";
+
+/** Sin salida por este tiempo = terminó o espera input. */
+const QUIET_MS = 2500;
+/** Ráfagas más cortas que esto (eco del teclado, redibujos) no cuentan como trabajo. */
+const MIN_WORK_MS = 4000;
+
+interface AgentState {
+  status: Record<string, AgentStatus>;
+  setStatus: (project: string, status: AgentStatus) => void;
+}
+
+export const useAgent = create<AgentState>()((set) => ({
+  status: {},
+  setStatus: (project, status) =>
+    set((s) => (s.status[project] === status ? s : { status: { ...s.status, [project]: status } })),
+}));
+
+/** Salida dentro de esta ventana después de teclear es eco/redibujo, no trabajo. */
+const ECHO_WINDOW_MS = 300;
+
+const lastInput = new Map<string, number>();
+const quietTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const workStarted = new Map<string, number>();
+
+async function notify(project: string): Promise<void> {
+  try {
+    const isGranted = (await isPermissionGranted()) || (await requestPermission()) === "granted";
+    if (isGranted) sendNotification({ title: project, body: "Claude terminó y está esperando." });
+  } catch (e) {
+    console.warn("[agent] no pude notificar", e);
+  }
+}
+
+function finish(project: string): void {
+  quietTimers.delete(project);
+  const startedAt = workStarted.get(project) ?? Date.now();
+  workStarted.delete(project);
+  const { activeProject, prefs } = useJig.getState();
+  const isWatching = activeProject === project && document.hasFocus();
+  const didRealWork = Date.now() - startedAt - QUIET_MS >= MIN_WORK_MS;
+  if (!didRealWork || isWatching) {
+    useAgent.getState().setStatus(project, "idle");
+    return;
+  }
+  useAgent.getState().setStatus(project, "attention");
+  if (prefs.notifyWhenDone) void notify(project);
+}
+
+/** El usuario tecleó en la terminal principal de `project`. */
+export function reportInput(project: string): void {
+  lastInput.set(project, Date.now());
+}
+
+/** La terminal principal de `project` recibió salida. */
+export function reportActivity(project: string): void {
+  const isEcho = Date.now() - (lastInput.get(project) ?? 0) < ECHO_WINDOW_MS;
+  if (isEcho && !workStarted.has(project)) return;
+  if (!workStarted.has(project)) workStarted.set(project, Date.now());
+  useAgent.getState().setStatus(project, "working");
+  clearTimeout(quietTimers.get(project));
+  quietTimers.set(project, setTimeout(() => finish(project), QUIET_MS));
+}
+
+/** Al mirar el proyecto, el aviso ya se vio. */
+export function acknowledge(project: string): void {
+  if (useAgent.getState().status[project] === "attention") {
+    useAgent.getState().setStatus(project, "idle");
+  }
+}

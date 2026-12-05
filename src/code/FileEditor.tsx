@@ -1,57 +1,51 @@
 import { useEffect, useRef, useState } from "react";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
+import { AlertTriangle, FileWarning, Trash2 } from "lucide-react";
 
-import { readFile, writeFile } from "../api";
+import { errorText, readFile, writeFile } from "../api";
+import { useJig } from "../store";
+import { EmptyState } from "../ui/primitives";
 import { resolveDiskChange } from "./conflict";
-import { EDITOR_OPTIONS, JIG_THEME, languageOf, monaco } from "./monaco";
+import { useDrafts } from "./drafts";
+import { editorOptions, JIG_THEME, languageOf, monaco } from "./monaco";
 import { useFsChange } from "./useFsChange";
 
-/**
- * Cambios sin guardar por ruta: sobreviven a cambiar de archivo o de vista.
- * `base` es lo que había en disco cuando empezaste a editar.
- */
-const drafts = new Map<string, { base: string; text: string }>();
-
-type Notice = { kind: "conflict"; disk: string } | { kind: "deleted" } | null;
-
-interface FileEditorProps {
-  path: string;
-  onDirtyChange: (isDirty: boolean) => void;
-}
+type Notice =
+  | { kind: "conflict"; disk: string }
+  | { kind: "deleted" }
+  | { kind: "save-error"; message: string }
+  | null;
 
 /** Editor con ⌘S. Si el disco cambia con cambios sin guardar, barra de conflicto. */
-export function FileEditor({ path, onDirtyChange }: FileEditorProps) {
+export function FileEditor({ path }: { path: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [buffer, setBuffer] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
   const [isComparing, setIsComparing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const fontSize = useJig((s) => s.prefs.editorFontSize);
+  const setDraft = useDrafts((s) => s.setDraft);
   // Los callbacks de Monaco y del watcher se registran una vez: leen el estado por ref.
   const latest = useRef({ saved, buffer });
   latest.current = { saved, buffer };
 
   useEffect(() => {
-    setSaved(null);
-    setNotice(null);
     readFile(path)
       .then((disk) => {
-        const draft = drafts.get(path);
+        const draft = useDrafts.getState().drafts[path];
         setSaved(draft?.base ?? disk);
         setBuffer(draft?.text ?? disk);
-        // El disco cambió mientras estabas en otro archivo: no pisarlo en silencio.
+        // El disco cambió mientras el archivo estaba cerrado: no pisarlo en silencio.
         if (draft && draft.base !== disk) setNotice({ kind: "conflict", disk });
-        setError(null);
       })
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setLoadError(errorText(e)));
   }, [path]);
 
   const isDirty = saved !== null && buffer !== saved;
-  useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
   useEffect(() => {
     if (saved === null) return;
-    if (isDirty) drafts.set(path, { base: saved, text: buffer });
-    else drafts.delete(path);
-  }, [path, buffer, saved, isDirty]);
+    setDraft(path, isDirty ? { base: saved, text: buffer } : null);
+  }, [path, buffer, saved, isDirty, setDraft]);
 
   const adopt = (text: string) => {
     setSaved(text);
@@ -87,7 +81,7 @@ export function FileEditor({ path, onDirtyChange }: FileEditorProps) {
         setSaved(text);
         setNotice(null);
       })
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setNotice({ kind: "save-error", message: errorText(e) }));
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -96,23 +90,51 @@ export function FileEditor({ path, onDirtyChange }: FileEditorProps) {
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
   };
 
-  if (error) return <p className="muted error">{error}</p>;
+  if (loadError) {
+    return (
+      <EmptyState icon={FileWarning} title="No se puede abrir en el editor">
+        {loadError}
+      </EmptyState>
+    );
+  }
   if (saved === null) return null;
+
   return (
     <div className="editor-wrap">
       {notice?.kind === "conflict" && (
-        <div className="conflict-bar">
-          <span>Claude modificó este archivo y tenés cambios sin guardar.</span>
-          <button onClick={() => adopt(notice.disk)}>Recargar</button>
-          <button onClick={() => setIsComparing(!isComparing)}>
-            {isComparing ? "Volver al editor" : "Ver diff"}
+        <div className="notice-bar" role="alert">
+          <AlertTriangle size={15} strokeWidth={1.75} aria-hidden />
+          <span className="notice-text">
+            <strong>Claude modificó este archivo</strong> mientras tenías cambios sin guardar.
+          </span>
+          <button type="button" className="btn btn-ghost" onClick={() => setIsComparing(!isComparing)}>
+            {isComparing ? "Volver al editor" : "Comparar"}
           </button>
-          <button onClick={() => keepMine(notice.disk)}>Mantener lo mío</button>
+          <button type="button" className="btn btn-ghost" onClick={() => keepMine(notice.disk)}>
+            Quedarme con lo mío
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => adopt(notice.disk)}>
+            Usar la versión de Claude
+          </button>
         </div>
       )}
       {notice?.kind === "deleted" && (
-        <div className="conflict-bar">
-          <span>El archivo se borró en disco. Tu buffer sigue acá; ⌘S lo vuelve a crear.</span>
+        <div className="notice-bar" role="alert">
+          <Trash2 size={15} strokeWidth={1.75} aria-hidden />
+          <span className="notice-text">
+            <strong>El archivo se borró del disco.</strong> Lo que ves sigue acá; ⌘S lo vuelve a crear.
+          </span>
+        </div>
+      )}
+      {notice?.kind === "save-error" && (
+        <div className="notice-bar is-error" role="alert">
+          <AlertTriangle size={15} strokeWidth={1.75} aria-hidden />
+          <span className="notice-text">
+            <strong>No se guardó.</strong> {notice.message}
+          </span>
+          <button type="button" className="btn btn-ghost" onClick={save}>
+            Reintentar
+          </button>
         </div>
       )}
       {isComparing && notice?.kind === "conflict" ? (
@@ -121,7 +143,11 @@ export function FileEditor({ path, onDirtyChange }: FileEditorProps) {
           modified={buffer}
           language={languageOf(path)}
           theme={JIG_THEME}
-          options={{ ...EDITOR_OPTIONS, readOnly: true }}
+          keepCurrentOriginalModel
+          keepCurrentModifiedModel
+          originalModelPath={`jig-claude://${path}`}
+          modifiedModelPath={`jig-mine://${path}`}
+          options={{ ...editorOptions(fontSize), readOnly: true }}
         />
       ) : (
         <Editor
@@ -129,7 +155,7 @@ export function FileEditor({ path, onDirtyChange }: FileEditorProps) {
           value={buffer}
           language={languageOf(path)}
           theme={JIG_THEME}
-          options={EDITOR_OPTIONS}
+          options={editorOptions(fontSize)}
           onChange={(v) => setBuffer(v ?? "")}
           onMount={onMount}
         />

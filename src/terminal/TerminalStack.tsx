@@ -1,49 +1,120 @@
+import { useRef, useState } from "react";
+import { ChevronDown, ChevronUp, SquareTerminal } from "lucide-react";
+
 import type { Project } from "../api";
 import { useJig } from "../store";
+import { IconButton, Splitter } from "../ui/primitives";
 import { TerminalPane } from "./TerminalPane";
+import "./terminal.css";
 
 const DEFAULT_COMMAND = "claude";
+const EXTRA_RATIO: readonly [number, number] = [0.15, 0.75];
 
 interface ProjectTerminalsProps {
   project: Project;
   isActive: boolean;
 }
 
-/** Terminal principal + extras (ej. ERP Factory) apiladas en columna. */
+/** Terminal principal (claude) + terminales extra (ej. ERP Factory) en un panel inferior. */
 function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
+  const extras = project.extra_panes ?? [];
+  const [extraTab, setExtraTab] = useState(0);
+  const [isExtraOpen, setIsExtraOpen] = useState(true);
+  const [extraRatio, setExtraRatio] = useState(0.34);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef(extraRatio);
+
   return (
-    <div className="project-terms" style={{ display: isActive ? "flex" : "none" }}>
-      <div className="pane pane-main">
+    <div ref={containerRef} className="project-terms" hidden={!isActive}>
+      <div className="term-main">
         <TerminalPane
           cwd={project.path}
           startup={project.command ?? DEFAULT_COMMAND}
           isVisible={isActive}
+          agentProject={project.name}
         />
       </div>
-      {(project.extra_panes ?? []).map((command) => (
-        <div className="pane pane-extra" key={command}>
-          <div className="pane-label">{command}</div>
-          <TerminalPane cwd={project.path} startup={command} isVisible={isActive} />
-        </div>
-      ))}
+      {extras.length > 0 && (
+        <>
+          {isExtraOpen && (
+            <Splitter
+              orientation="horizontal"
+              label="Alto de las terminales extra"
+              onDragStart={() => (dragStart.current = extraRatio)}
+              onDrag={(delta) => {
+                const height = containerRef.current?.clientHeight ?? 1;
+                const next = dragStart.current - delta / height;
+                setExtraRatio(Math.min(EXTRA_RATIO[1], Math.max(EXTRA_RATIO[0], next)));
+              }}
+            />
+          )}
+          <section
+            className="term-extra"
+            style={{ flexBasis: isExtraOpen ? `${extraRatio * 100}%` : undefined }}
+            aria-label="Terminales extra"
+          >
+            <header className="term-extra-bar">
+              <div className="term-tabs" role="tablist">
+                {extras.map((command, i) => (
+                  <button
+                    key={command}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === extraTab}
+                    className={`term-tab ${i === extraTab ? "is-active" : ""}`}
+                    onClick={() => {
+                      setExtraTab(i);
+                      setIsExtraOpen(true);
+                    }}
+                    title={command}
+                  >
+                    <SquareTerminal size={13} strokeWidth={1.75} aria-hidden />
+                    <span className="mono truncate">{command}</span>
+                  </button>
+                ))}
+              </div>
+              <IconButton
+                icon={isExtraOpen ? ChevronDown : ChevronUp}
+                label={isExtraOpen ? "Minimizar" : "Mostrar"}
+                onClick={() => setIsExtraOpen(!isExtraOpen)}
+                size={14}
+              />
+            </header>
+            {extras.map((command, i) => (
+              <div key={command} className="term-extra-body" hidden={!isExtraOpen || i !== extraTab}>
+                <TerminalPane
+                  cwd={project.path}
+                  startup={command}
+                  isVisible={isActive && isExtraOpen && i === extraTab}
+                />
+              </div>
+            ))}
+          </section>
+        </>
+      )}
     </div>
   );
 }
 
 /**
- * Arranque perezoso: una pestaña levanta sus PTYs la primera vez que se activa
- * y después queda montada (oculta) para no perder el scrollback.
+ * Arranque perezoso: un proyecto levanta sus PTYs la primera vez que se activa
+ * y después queda montado (oculto) para no perder el scrollback.
  */
 export function TerminalStack({ projects }: { projects: Project[] }) {
   const activeProject = useJig((s) => s.activeProject);
   const started = useJig((s) => s.started);
+  const restarts = useJig((s) => s.restarts);
   return (
-    <section className="terminals">
+    <div className="terminals">
       {projects
         .filter((p) => started.includes(p.name))
         .map((p) => (
-          <ProjectTerminals key={p.name} project={p} isActive={p.name === activeProject} />
+          <ProjectTerminals
+            key={`${p.name}:${restarts[p.name] ?? 0}`}
+            project={p}
+            isActive={p.name === activeProject}
+          />
         ))}
-    </section>
+    </div>
   );
 }

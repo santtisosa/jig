@@ -1,0 +1,79 @@
+/*
+ * Jig — tokens. OKLCH por roles (impeccable): neutrales apenas tintados hacia
+ * el violeta de la marca; el violeta se reserva para acción, selección y foco.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Superficies (de atrás hacia adelante). La ventana es vidrio: el canvas es transparente. */
+  --surface-0: oklch(0.155 0.006 290);
+  --surface-1: oklch(0.185 0.007 290);
+  --surface-2: oklch(0.225 0.009 290);
+  --surface-3: oklch(0.265 0.011 290);
+  --surface-float: oklch(0.2 0.008 290 / 0.8);
+
+  --line: oklch(0.34 0.01 290 / 0.5);
+  --line-strong: oklch(0.44 0.012 290 / 0.6);
+
+  --text-1: oklch(0.96 0.004 290);
+  --text-2: oklch(0.78 0.01 290);
+  --text-3: oklch(0.62 0.012 290);
+  --text-4: oklch(0.48 0.012 290);
+
+  /* Marca: Kiro violet #8041E6 para superficies; versión clara para texto chico. */
+  --accent: oklch(0.55 0.22 293);
+  --accent-hover: oklch(0.6 0.22 293);
+  --accent-text: oklch(0.76 0.13 293);
+  --accent-soft: oklch(0.55 0.22 293 / 0.22);
+  --accent-softer: oklch(0.55 0.22 293 / 0.12);
+  --focus-ring: oklch(0.7 0.17 293);
+
+  /* Estado git: color + letra, nunca solo color. */
+  --st-added: oklch(0.76 0.15 152);
+  --st-modified: oklch(0.82 0.13 82);
+  --st-deleted: oklch(0.68 0.19 25);
+  --st-renamed: oklch(0.74 0.12 235);
+  --st-conflict: oklch(0.72 0.17 340);
+
+  --danger: oklch(0.66 0.2 25);
+  --danger-soft: oklch(0.66 0.2 25 / 0.14);
+  --success: oklch(0.76 0.15 152);
+  --warning: oklch(0.82 0.13 82);
+
+  /* Geist para UI, Geist Mono para código/rutas/números, JetBrains Mono para la terminal. */
+  --font-ui: "Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  --font-term: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+
+  /* Espaciado base 4. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+
+  --r-sm: 5px;
+  --r-md: 7px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  --shadow-float: 0 24px 64px -16px oklch(0 0 0 / 0.6), 0 2px 10px oklch(0 0 0 / 0.3);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 120ms;
+  --t-base: 180ms;
+  --t-slow: 280ms;
+
+  --titlebar-h: 52px;
+  --row-h: 26px;
+}

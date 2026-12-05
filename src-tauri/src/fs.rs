@@ -59,7 +59,12 @@ pub async fn list_files(roots: State<'_, Roots>, path: String) -> Result<Vec<Str
         .build()
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
-        .filter_map(|e| e.path().strip_prefix(&dir).ok().map(|p| p.to_string_lossy().into_owned()))
+        .filter_map(|e| {
+            e.path()
+                .strip_prefix(&dir)
+                .ok()
+                .map(|p| p.to_string_lossy().into_owned())
+        })
         .take(MAX_LISTED_FILES)
         .collect();
     Ok(files)
@@ -68,7 +73,9 @@ pub async fn list_files(roots: State<'_, Roots>, path: String) -> Result<Vec<Str
 #[tauri::command]
 pub async fn read_file(roots: State<'_, Roots>, path: String) -> Result<String, String> {
     let file = roots.check(&path)?;
-    let size = fs::metadata(&file).map_err(|e| format!("no pude leer: {e}"))?.len();
+    let size = fs::metadata(&file)
+        .map_err(|e| format!("no pude leer: {e}"))?
+        .len();
     if size > MAX_EDITABLE_BYTES {
         return Err("el archivo pesa más de 1 MB: no se abre en el editor".into());
     }

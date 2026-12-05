@@ -16,15 +16,25 @@ pub struct Profile {
 }
 
 fn git_config(key: &str) -> Option<String> {
-    let out = Command::new("git").args(["config", "--global", key]).output().ok()?;
+    let out = Command::new("git")
+        .args(["config", "--global", key])
+        .output()
+        .ok()?;
     let value = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !value.is_empty()).then_some(value)
 }
 
 /// `claude` vive en el PATH del login shell, no en el de la app.
 fn claude_version(shell: &str) -> Option<String> {
-    let out = Command::new(shell).args(["-l", "-c", "claude --version"]).output().ok()?;
-    let line = String::from_utf8_lossy(&out.stdout).lines().next()?.trim().to_string();
+    let out = Command::new(shell)
+        .args(["-l", "-c", "claude --version"])
+        .output()
+        .ok()?;
+    let line = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .next()?
+        .trim()
+        .to_string();
     (out.status.success() && !line.is_empty()).then_some(line)
 }
 

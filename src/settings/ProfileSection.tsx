@@ -1,0 +1,63 @@
+import { useEffect } from "react";
+
+import { useGit } from "../gitStore";
+import { totals } from "../lib/gitStatus";
+import { useProfile } from "../profile";
+import { Avatar } from "../sidebar/ProfileButton";
+import { useJig } from "../store";
+
+function Fact({ label, value, isMono = false }: { label: string; value: string | null; isMono?: boolean }) {
+  return (
+    <div className="fact">
+      <dt>{label}</dt>
+      <dd className={isMono ? "mono" : undefined}>{value ?? <span className="muted">No configurado</span>}</dd>
+    </div>
+  );
+}
+
+export function ProfileSection() {
+  const profile = useProfile((s) => s.profile);
+  const error = useProfile((s) => s.error);
+  const load = useProfile((s) => s.load);
+  const config = useJig((s) => s.config);
+  const byProject = useGit((s) => s.byProject);
+  useEffect(load, [load]);
+
+  const projects = config?.projects ?? [];
+  const withChanges = projects.filter((p) => totals(byProject[p.name]?.repos ?? []).files > 0);
+  const pendingFiles = projects.reduce((sum, p) => sum + totals(byProject[p.name]?.repos ?? []).files, 0);
+
+  return (
+    <div className="settings-page">
+      <div className="profile-hero">
+        <Avatar size={64} />
+        <div>
+          <h2>{profile?.name ?? "Sin nombre"}</h2>
+          <p className="muted">{profile?.email ?? "Sin email"}</p>
+        </div>
+      </div>
+      {error && <p className="form-error">No pude leer tu perfil: {error}</p>}
+
+      <p className="profile-summary">
+        {projects.length} {projects.length === 1 ? "proyecto" : "proyectos"} en {config?.groups.length ?? 0}{" "}
+        {config?.groups.length === 1 ? "grupo" : "grupos"}.{" "}
+        {withChanges.length === 0
+          ? "Todo commiteado."
+          : `${withChanges.length} con cambios sin commitear (${pendingFiles} ${pendingFiles === 1 ? "archivo" : "archivos"}).`}
+      </p>
+
+      <h3 className="settings-h3">Identidad y entorno</h3>
+      <dl className="facts">
+        <Fact label="Nombre (git)" value={profile?.name ?? null} />
+        <Fact label="Email (git)" value={profile?.email ?? null} />
+        <Fact label="Claude Code" value={profile?.claude_version ?? null} isMono />
+        <Fact label="Shell" value={profile?.shell ?? null} isMono />
+        <Fact label="Carpeta personal" value={profile?.home ?? null} isMono />
+      </dl>
+      <p className="settings-help">
+        Jig no tiene cuentas: tu nombre y email salen de <code>git config --global user.name</code> y{" "}
+        <code>user.email</code>. Cambialos ahí y reabrí Jig.
+      </p>
+    </div>
+  );
+}

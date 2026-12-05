@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "jig",
+  "productName": "Jig",
   "version": "0.1.0",
   "identifier": "dev.jig.ide",
   "build": {
@@ -14,12 +14,30 @@
       {
         "title": "Jig",
         "width": 1440,
-        "height": 900
+        "height": 900,
+        "minWidth": 980,
+        "minHeight": 620,
+        "transparent": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 22
+        },
+        "theme": "Dark",
+        "windowEffects": {
+          "effects": [
+            "liquidGlassRegular",
+            "sidebar"
+          ],
+          "state": "active"
+        }
       }
     ],
     "security": {
       "csp": null
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

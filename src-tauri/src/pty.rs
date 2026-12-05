@@ -4,13 +4,13 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tauri::State;
+use tauri::ipc::{Channel, InvokeResponseBody};
 
 const READ_BUFFER_BYTES: usize = 8192;
 const FALLBACK_SHELL: &str = "/bin/zsh";
@@ -47,7 +47,12 @@ fn to_err(e: impl std::fmt::Display) -> String {
 }
 
 fn pty_size(cols: u16, rows: u16) -> PtySize {
-    PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }
+    PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    }
 }
 
 /// Carpeta donde Claude Code guarda las conversaciones de `cwd`: cada carácter
@@ -85,7 +90,10 @@ fn login_shell(cwd: &Path, startup: Option<&str>) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(&shell);
     cmd.args(["-l", "-i"]);
     if let Some(command) = startup {
-        cmd.args(["-c", &format!("{}; exec '{shell}' -l -i", resolve_startup(command, cwd))]);
+        cmd.args([
+            "-c",
+            &format!("{}; exec '{shell}' -l -i", resolve_startup(command, cwd)),
+        ]);
     }
     cmd.cwd(cwd);
     cmd.env("TERM", "xterm-256color");
@@ -133,7 +141,9 @@ pub async fn pty_spawn(
         return Err(format!("la carpeta no existe: {}", cwd.display()));
     }
 
-    let pair = native_pty_system().openpty(pty_size(cols, rows)).map_err(to_err)?;
+    let pair = native_pty_system()
+        .openpty(pty_size(cols, rows))
+        .map_err(to_err)?;
     let child = pair
         .slave
         .spawn_command(login_shell(cwd, startup.as_deref()))
@@ -147,7 +157,11 @@ pub async fn pty_spawn(
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     thread::spawn(move || pump_output(reader, on_data, id));
 
-    let session = PtySession { master: pair.master, writer, child };
+    let session = PtySession {
+        master: pair.master,
+        writer,
+        child,
+    };
     state.sessions.lock().map_err(to_err)?.insert(id, session);
     Ok(id)
 }
@@ -155,7 +169,9 @@ pub async fn pty_spawn(
 #[tauri::command]
 pub fn pty_write(state: State<'_, PtyState>, id: u32, data: String) -> Result<(), String> {
     let mut sessions = state.sessions.lock().map_err(to_err)?;
-    let session = sessions.get_mut(&id).ok_or(format!("sesión {id} inexistente"))?;
+    let session = sessions
+        .get_mut(&id)
+        .ok_or(format!("sesión {id} inexistente"))?;
     session.writer.write_all(data.as_bytes()).map_err(to_err)?;
     session.writer.flush().map_err(to_err)
 }
@@ -163,7 +179,9 @@ pub fn pty_write(state: State<'_, PtyState>, id: u32, data: String) -> Result<()
 #[tauri::command]
 pub fn pty_resize(state: State<'_, PtyState>, id: u32, cols: u16, rows: u16) -> Result<(), String> {
     let sessions = state.sessions.lock().map_err(to_err)?;
-    let session = sessions.get(&id).ok_or(format!("sesión {id} inexistente"))?;
+    let session = sessions
+        .get(&id)
+        .ok_or(format!("sesión {id} inexistente"))?;
     session.master.resize(pty_size(cols, rows)).map_err(to_err)
 }
 
@@ -183,12 +201,21 @@ mod tests {
     #[test]
     fn encodes_cwd_like_claude_code() {
         let dir = claude_sessions_dir(Path::new("/h"), Path::new("/Users/x/ORT/Diseño de app 2"));
-        assert_eq!(dir, Path::new("/h/.claude/projects/-Users-x-ORT-Dise-o-de-app-2"));
+        assert_eq!(
+            dir,
+            Path::new("/h/.claude/projects/-Users-x-ORT-Dise-o-de-app-2")
+        );
     }
 
     #[test]
     fn keeps_custom_commands_untouched() {
-        assert_eq!(resolve_startup("./factory run", Path::new("/nada")), "./factory run");
-        assert_eq!(resolve_startup("claude", Path::new("/no/existe/jig")), "claude");
+        assert_eq!(
+            resolve_startup("./factory run", Path::new("/nada")),
+            "./factory run"
+        );
+        assert_eq!(
+            resolve_startup("claude", Path::new("/no/existe/jig")),
+            "claude"
+        );
     }
 }

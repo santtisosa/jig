@@ -31,7 +31,10 @@ fn canonical_or_parent(path: &Path) -> Result<PathBuf, String> {
     // Archivo que todavía no existe (guardar uno nuevo): validar la carpeta padre.
     let parent = path.parent().ok_or("ruta inválida")?;
     let name = path.file_name().ok_or("ruta inválida")?;
-    Ok(parent.canonicalize().map_err(|e| format!("ruta inválida: {e}"))?.join(name))
+    Ok(parent
+        .canonicalize()
+        .map_err(|e| format!("ruta inválida: {e}"))?
+        .join(name))
 }
 
 impl Roots {
@@ -52,7 +55,11 @@ impl Roots {
     }
 
     pub fn snapshot(&self) -> Result<PathSpace, String> {
-        Ok(self.0.lock().map_err(|_| "estado de raíces corrupto")?.clone())
+        Ok(self
+            .0
+            .lock()
+            .map_err(|_| "estado de raíces corrupto")?
+            .clone())
     }
 
     pub fn replace(&self, space: PathSpace) -> Result<(), String> {
@@ -62,7 +69,9 @@ impl Roots {
 }
 
 fn find_symlinked_dirs(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name();
@@ -82,7 +91,9 @@ fn find_symlinked_dirs(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 pub fn build(project_dirs: &[PathBuf]) -> PathSpace {
     let mut space = PathSpace::default();
     for dir in project_dirs {
-        let Ok(canonical) = dir.canonicalize() else { continue };
+        let Ok(canonical) = dir.canonicalize() else {
+            continue;
+        };
         space.roots.push(canonical);
         let mut links = Vec::new();
         find_symlinked_dirs(dir, ALIAS_DEPTH, &mut links);
@@ -131,7 +142,11 @@ mod tests {
         let roots = Roots(Mutex::new(build(std::slice::from_ref(&dir))));
         assert!(roots.check(dir.join("nuevo.txt").to_str().unwrap()).is_ok());
         assert!(roots.check("/etc/hosts").is_err());
-        assert!(roots.check(dir.join("../../etc/hosts").to_str().unwrap()).is_err());
+        assert!(
+            roots
+                .check(dir.join("../../etc/hosts").to_str().unwrap())
+                .is_err()
+        );
         assert!(roots.check("relativo/x").is_err());
         fs::remove_dir_all(&dir).unwrap();
     }

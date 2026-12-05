@@ -1,0 +1,84 @@
+.terminals {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface-0);
+}
+
+.project-terms {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.project-terms[hidden] {
+  display: none;
+}
+
+.term-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: var(--s-3) var(--s-2) var(--s-2) var(--s-4);
+}
+
+.terminal-host {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.term-extra {
+  flex: none;
+  min-height: 34px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-0);
+}
+
+.term-extra-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 var(--s-2) 0 var(--s-3);
+  gap: var(--s-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.term-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+}
+
+.term-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 340px;
+  height: 24px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+.term-tab:hover,
+.term-tab.is-active {
+  color: var(--text-1);
+  background: var(--surface-2);
+}
+
+.term-extra-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+}
+.term-extra-body[hidden] {
+  display: none;
+}

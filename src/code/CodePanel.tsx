@@ -1,64 +1,74 @@
-import { useState } from "react";
+import { useRef } from "react";
+import { RefreshCw } from "lucide-react";
 
 import type { Project } from "../api";
-import { useJig } from "../store";
-import { ChangesList } from "./ChangesList";
-import { DiffView } from "./DiffView";
-import { FileEditor } from "./FileEditor";
+import { useGit } from "../gitStore";
+import { totals } from "../lib/gitStatus";
+import { clamp, LIMITS, useJig } from "../store";
+import { IconButton, Splitter } from "../ui/primitives";
+import { ChangesView } from "./ChangesView";
+import { EditorArea } from "./EditorArea";
 import { FileTree } from "./FileTree";
+import "./code.css";
 
-function relative(path: string, root: string): string {
-  return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+function ViewSwitch({ project }: { project: Project }) {
+  const view = useJig((s) => s.codeView);
+  const setView = useJig((s) => s.setCodeView);
+  const repos = useGit((s) => s.byProject[project.name]?.repos);
+  const count = repos ? totals(repos).files : 0;
+  return (
+    <div className="segmented is-large" role="tablist" aria-label="Vista">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "changes"}
+        className={view === "changes" ? "is-on" : ""}
+        onClick={() => setView("changes")}
+      >
+        Cambios
+        {count > 0 && <span className="seg-count tabular">{count}</span>}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "files"}
+        className={view === "files" ? "is-on" : ""}
+        onClick={() => setView("files")}
+      >
+        Archivos
+      </button>
+    </div>
+  );
 }
 
-/** Panel derecho: Cambios / Archivos arriba, diff o editor abajo. */
-export function CodePanel({ project }: { project: Project }) {
-  const view = useJig((s) => s.view);
-  const setView = useJig((s) => s.setView);
-  const file = useJig((s) => s.openFiles[project.name]);
-  const openFile = useJig((s) => s.openFile);
-  const [isDirty, setIsDirty] = useState(false);
+/** Panel derecho: lista (Cambios / Archivos) arriba y editor con pestañas abajo. */
+export function CodePanel({ project, width }: { project: Project; width: number }) {
+  const view = useJig((s) => s.codeView);
+  const listRatio = useJig((s) => s.layout.listRatio);
+  const setLayout = useJig((s) => s.setLayout);
+  const refresh = useGit((s) => s.refresh);
+  const panelRef = useRef<HTMLElement>(null);
+  const dragStart = useRef(listRatio);
 
   return (
-    <section className="code">
-      <header className="code-tabs">
-        <button className={view === "changes" ? "on" : ""} onClick={() => setView("changes")}>
-          CAMBIOS
-        </button>
-        <button className={view === "files" ? "on" : ""} onClick={() => setView("files")}>
-          ARCHIVOS
-        </button>
+    <aside ref={panelRef} className="code-panel" style={{ width }} aria-label="Código">
+      <header className="code-header">
+        <ViewSwitch project={project} />
+        <IconButton icon={RefreshCw} label="Actualizar cambios" size={14} onClick={() => refresh(project)} />
       </header>
-      <div className="code-list">
-        {view === "changes" ? <ChangesList project={project} /> : <FileTree project={project} />}
+      <div className="code-list" style={{ flexBasis: `${listRatio * 100}%` }}>
+        {view === "changes" ? <ChangesView project={project} /> : <FileTree project={project} />}
       </div>
-      {file ? (
-        <div className="code-editor">
-          <header className="editor-header">
-            <span className="editor-path">
-              {isDirty && file.mode === "edit" ? "● " : ""}
-              {relative(file.path, project.path)}
-            </span>
-            <button
-              onClick={() =>
-                openFile(project.name, { ...file, mode: file.mode === "diff" ? "edit" : "diff" })
-              }
-            >
-              {file.mode === "diff" ? "editar" : "ver diff"}
-            </button>
-            <button onClick={() => openFile(project.name, null)}>×</button>
-          </header>
-          {file.mode === "diff" ? (
-            <DiffView key={file.path} path={file.path} />
-          ) : (
-            // key: un archivo nuevo = editor nuevo; si no, el estado del anterior
-            // (buffer, borrador) se mezclaría con el del nuevo.
-            <FileEditor key={file.path} path={file.path} onDirtyChange={setIsDirty} />
-          )}
-        </div>
-      ) : (
-        <p className="muted code-empty">elegí un archivo</p>
-      )}
-    </section>
+      <Splitter
+        orientation="horizontal"
+        label="Alto de la lista"
+        onDragStart={() => (dragStart.current = listRatio)}
+        onDrag={(delta) => {
+          const height = panelRef.current?.clientHeight ?? 1;
+          setLayout({ listRatio: clamp(dragStart.current + delta / height, LIMITS.listRatio) });
+        }}
+      />
+      <EditorArea project={project} />
+    </aside>
   );
 }

@@ -22,7 +22,10 @@ pub struct WatchState(Mutex<Option<Debouncer<RecommendedWatcher, NoCache>>>);
 /// TODO(human): qué carpetas son ruido para el watcher, el árbol y la búsqueda de repos.
 /// Default: dependencias y salidas de build típicas de tus proyectos (JS, Rust, Next).
 pub fn is_noise_dir(name: &str) -> bool {
-    matches!(name, "node_modules" | "target" | "dist" | "build" | ".next" | ".turbo" | ".git")
+    matches!(
+        name,
+        "node_modules" | "target" | "dist" | "build" | ".next" | ".turbo" | ".git"
+    )
 }
 
 /// Dentro de `.git` solo importan HEAD e index: un commit o checkout cambia el

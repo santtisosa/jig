@@ -1,0 +1,266 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Columns2,
+  CornerDownLeft,
+  FileSearch,
+  FolderGit2,
+  Keyboard,
+  PanelLeft,
+  PanelRight,
+  RotateCw,
+  Search,
+  Settings,
+  User,
+  type LucideIcon,
+} from "lucide-react";
+
+import { errorText, listFiles, type Project } from "../api";
+import { colorOf } from "../lib/colors";
+import { FileIcon } from "../lib/fileIcons";
+import { fuzzyRank } from "../lib/fuzzy";
+import { orderedProjects } from "../sidebar/Sidebar";
+import { useJig } from "../store";
+import { Highlight, Kbd } from "../ui/primitives";
+import "./palette.css";
+
+interface Item {
+  id: string;
+  section: "Proyectos" | "Archivos" | "Acciones";
+  label: string;
+  /** Texto contra el que se busca; `label` es su final (nombre de archivo). */
+  haystack: string;
+  hint?: string;
+  shortcut?: string;
+  leading: ReactNode;
+  run: () => void;
+}
+
+const FILE_CACHE_MS = 15_000;
+const fileCache = new Map<string, { at: number; files: string[] }>();
+
+function useProjectFiles(project: Project | undefined): { files: string[]; error: string | null } {
+  const [state, setState] = useState<{ files: string[]; error: string | null }>({ files: [], error: null });
+  useEffect(() => {
+    if (!project) return;
+    const cached = fileCache.get(project.path);
+    if (cached) setState({ files: cached.files, error: null });
+    if (cached && Date.now() - cached.at < FILE_CACHE_MS) return;
+    listFiles(project.path)
+      .then((files) => {
+        fileCache.set(project.path, { at: Date.now(), files });
+        setState({ files, error: null });
+      })
+      .catch((e: unknown) => setState({ files: [], error: errorText(e) }));
+  }, [project]);
+  return state;
+}
+
+const iconNode = (Icon: LucideIcon) => <Icon size={15} strokeWidth={1.75} aria-hidden />;
+
+function buildActions(active: Project | undefined): Item[] {
+  const s = useJig.getState();
+  const actions: Array<Omit<Item, "section" | "haystack" | "leading"> & { icon: LucideIcon }> = [
+    { id: "a:settings", label: "Abrir ajustes", shortcut: "⌘,", icon: Settings, run: () => s.openSettings() },
+    { id: "a:profile", label: "Ver perfil", icon: User, run: () => s.openSettings("profile") },
+    { id: "a:projects", label: "Administrar proyectos", icon: FolderGit2, run: () => s.openSettings("projects") },
+    { id: "a:shortcuts", label: "Ver atajos de teclado", icon: Keyboard, run: () => s.openSettings("shortcuts") },
+    {
+      id: "a:sidebar",
+      label: s.layout.isSidebarOpen ? "Ocultar barra lateral" : "Mostrar barra lateral",
+      shortcut: "⌘B",
+      icon: PanelLeft,
+      run: () => s.setLayout({ isSidebarOpen: !s.layout.isSidebarOpen }),
+    },
+    {
+      id: "a:code",
+      label: s.layout.isCodeOpen ? "Ocultar panel de código" : "Mostrar panel de código",
+      shortcut: "⌘J",
+      icon: PanelRight,
+      run: () => s.setLayout({ isCodeOpen: !s.layout.isCodeOpen }),
+    },
+    {
+      id: "a:diff-layout",
+      label: s.prefs.diffSideBySide ? "Ver diffs en una columna" : "Ver diffs lado a lado",
+      icon: Columns2,
+      run: () => s.setPrefs({ diffSideBySide: !s.prefs.diffSideBySide }),
+    },
+  ];
+  if (active) {
+    actions.push({
+      id: "a:restart",
+      label: `Relanzar las terminales de ${active.name}`,
+      icon: RotateCw,
+      run: () => s.restartProject(active.name),
+    });
+  }
+  return actions.map(({ icon, ...a }) => ({ ...a, section: "Acciones", haystack: a.label, leading: iconNode(icon) }));
+}
+
+export function CommandPalette() {
+  const isOpen = useJig((s) => s.isPaletteOpen);
+  return isOpen ? <PaletteDialog /> : null;
+}
+
+function PaletteDialog() {
+  const config = useJig((s) => s.config);
+  const mode = useJig((s) => s.paletteMode);
+  const activeName = useJig((s) => s.activeProject);
+  const close = useJig((s) => s.closePalette);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const active = config?.projects.find((p) => p.name === activeName);
+  const { files, error } = useProjectFiles(active);
+
+  const items = useMemo<Item[]>(() => {
+    if (!config) return [];
+    const s = useJig.getState();
+    const projectItems: Item[] = orderedProjects(config).map((p, i) => ({
+      id: `p:${p.name}`,
+      section: "Proyectos",
+      label: p.name,
+      haystack: p.name,
+      hint: p.group,
+      shortcut: i < 9 ? `⌘${i + 1}` : undefined,
+      leading: (
+        <span
+          className="palette-dot"
+          style={{ background: colorOf(p.color ?? config.groups.find((g) => g.name === p.group)?.color) }}
+        />
+      ),
+      run: () => s.activate(p.name),
+    }));
+    const fileItems: Item[] = active
+      ? files.map((rel) => ({
+          id: `f:${rel}`,
+          section: "Archivos",
+          label: rel.slice(rel.lastIndexOf("/") + 1),
+          haystack: rel,
+          hint: rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : undefined,
+          leading: <FileIcon name={rel} />,
+          run: () => {
+            s.openTab(active.name, { path: `${active.path}/${rel}`, mode: "edit" });
+            s.setLayout({ isCodeOpen: true });
+          },
+        }))
+      : [];
+    if (mode === "files") return fileItems;
+    return [...projectItems, ...buildActions(active), ...fileItems];
+  }, [config, mode, active, files]);
+
+  const results = useMemo(() => {
+    const q = query.trim();
+    if (!q) {
+      // Sin búsqueda: proyectos y acciones (o los primeros archivos en modo ⌘P).
+      const base = mode === "files" ? items.slice(0, 40) : items.filter((i) => i.section !== "Archivos");
+      return base.map((item) => ({ item, indices: [] as number[] }));
+    }
+    const ranked = fuzzyRank(items, q, (i) => i.haystack, 60);
+    // Agrupar por sección (en el orden de su mejor resultado) para no repetir encabezados.
+    const sections = [...new Set(ranked.map((r) => r.item.section))];
+    return sections.flatMap((section) =>
+      ranked.filter((r) => r.item.section === section).map(({ item, match }) => ({ item, indices: match.indices })),
+    );
+  }, [items, query, mode]);
+
+  useEffect(() => setSelected(0), [query, mode]);
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  const runAt = (index: number) => {
+    const entry = results[index];
+    if (!entry) return;
+    close();
+    entry.item.run();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelected((i) => Math.min(results.length - 1, i + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelected((i) => Math.max(0, i - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      runAt(selected);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    }
+  };
+
+  let lastSection = "";
+  return (
+    <div className="palette-backdrop" onMouseDown={close}>
+      <div
+        className="palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Buscar"
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={onKeyDown}
+      >
+        <div className="palette-input">
+          {mode === "files" ? (
+            <FileSearch size={16} strokeWidth={1.75} aria-hidden />
+          ) : (
+            <Search size={16} strokeWidth={1.75} aria-hidden />
+          )}
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={
+              mode === "files"
+                ? `Buscar archivo en ${active?.name ?? "el proyecto"}`
+                : "Buscar proyectos, archivos o acciones"
+            }
+            aria-label="Buscar"
+            aria-controls="palette-results"
+            aria-activedescendant={results[selected] ? `palette-${selected}` : undefined}
+            spellCheck={false}
+          />
+          <Kbd>esc</Kbd>
+        </div>
+        <div className="palette-results" id="palette-results" role="listbox" ref={listRef}>
+          {results.length === 0 && (
+            <p className="palette-empty">
+              {error ? `No pude listar los archivos: ${error}` : "Nada coincide con tu búsqueda."}
+            </p>
+          )}
+          {results.map(({ item, indices }, index) => {
+            const header = item.section !== lastSection ? item.section : null;
+            lastSection = item.section;
+            const labelOffset = item.haystack.length - item.label.length;
+            return (
+              <div key={item.id}>
+                {header && <div className="palette-section">{header}</div>}
+                <div
+                  id={`palette-${index}`}
+                  role="option"
+                  aria-selected={index === selected}
+                  data-index={index}
+                  className={`palette-item ${index === selected ? "is-selected" : ""}`}
+                  onMouseMove={() => index !== selected && setSelected(index)}
+                  onClick={() => runAt(index)}
+                >
+                  <span className="palette-leading">{item.leading}</span>
+                  <span className="palette-label truncate">
+                    <Highlight text={item.label} indices={indices} offset={labelOffset} />
+                  </span>
+                  {item.hint && <span className="palette-hint truncate">{item.hint}</span>}
+                  {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
+                  {index === selected && !item.shortcut && (
+                    <CornerDownLeft size={13} strokeWidth={1.75} className="palette-enter" aria-hidden />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

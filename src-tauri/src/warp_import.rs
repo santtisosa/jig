@@ -93,7 +93,10 @@ fn tab_to_project(tab: &WarpTab, groups: &[WarpGroup]) -> Result<Project, String
     let command = command_of(main);
     Ok(Project {
         name: tab.title.clone(),
-        group: tab.group.and_then(|i| groups.get(i)).map(|g| g.name.clone()),
+        group: tab
+            .group
+            .and_then(|i| groups.get(i))
+            .map(|g| g.name.clone()),
         path,
         color: tab.color.clone(),
         command: (!command.is_empty() && command != "claude").then_some(command),
@@ -106,12 +109,16 @@ pub fn import(yaml: &str) -> Result<Config, String> {
         serde_yaml::from_str(yaml).map_err(|e| format!("YAML de Warp inválido: {e}"))?;
     let mut config = Config::default();
     for window in &warp.windows {
-        config.groups.extend(window.tab_groups.iter().map(|g| Group {
-            name: g.name.clone(),
-            color: g.color.clone(),
-        }));
+        config
+            .groups
+            .extend(window.tab_groups.iter().map(|g| Group {
+                name: g.name.clone(),
+                color: g.color.clone(),
+            }));
         for tab in &window.tabs {
-            config.projects.push(tab_to_project(tab, &window.tab_groups)?);
+            config
+                .projects
+                .push(tab_to_project(tab, &window.tab_groups)?);
         }
     }
     Ok(config)
