@@ -588,3 +588,43 @@
   opacity: 0.45;
   pointer-events: none;
 }
+
+/* ── buscar en archivos ─────────────────────────── */
+.search-summary {
+  margin: 0;
+  padding: 2px var(--s-3) var(--s-1);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.search-file-head {
+  gap: 6px;
+  padding-left: var(--s-3);
+}
+.search-file-head .file-name {
+  color: var(--text-1);
+}
+.search-match {
+  gap: var(--s-2);
+  padding-left: 30px;
+  height: 22px;
+}
+.match-line {
+  width: 30px;
+  flex: none;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+.match-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.match-text mark.hl {
+  background: var(--accent-soft);
+  color: var(--text-1);
+  border-radius: 2px;
+}

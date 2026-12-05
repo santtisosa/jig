@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   isPermissionGranted,
   requestPermission,
@@ -96,4 +97,18 @@ export function renameAgent(from: string, to: string): void {
   const status = useAgent.getState().status[from];
   resetAgent(from);
   if (status) useAgent.getState().setStatus(to, status);
+}
+
+/** Dock: cuántos proyectos te están esperando (sin número si ninguno). */
+export function syncDockBadge(): () => void {
+  if (!("__TAURI_INTERNALS__" in window)) return () => {};
+  let last = 0;
+  return useAgent.subscribe((s) => {
+    const waiting = Object.values(s.status).filter((st) => st === "attention").length;
+    if (waiting === last) return;
+    last = waiting;
+    void getCurrentWindow()
+      .setBadgeCount(waiting > 0 ? waiting : undefined)
+      .catch((e: unknown) => console.warn("[agent] badge", e));
+  });
 }

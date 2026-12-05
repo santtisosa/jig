@@ -1,4 +1,4 @@
-import { ChevronRight, FileDiff, FilePen, LocateFixed, MousePointerClick, X } from "lucide-react";
+import { AtSign, ChevronRight, FileDiff, FilePen, LocateFixed, MousePointerClick, X } from "lucide-react";
 
 import type { Project } from "../api";
 import { useGit } from "../gitStore";
@@ -9,6 +9,7 @@ import { EmptyState, IconButton, Kbd } from "../ui/primitives";
 import { DiffView } from "./DiffView";
 import { useDrafts } from "./drafts";
 import { FileEditor } from "./FileEditor";
+import { mentionInClaude } from "./mention";
 
 function Tab({ project, tab, isActive }: { project: Project; tab: OpenTab; isActive: boolean }) {
   const isDirty = useDrafts((s) => tab.path in s.drafts);
@@ -114,6 +115,13 @@ export function EditorArea({ project }: { project: Project }) {
           </button>
         </div>
         <IconButton
+          icon={AtSign}
+          label="Mencionar en Claude (seleccioná líneas para citarlas)"
+          shortcut="⌘I"
+          size={14}
+          onClick={() => mentionInClaude(current.path)}
+        />
+        <IconButton
           icon={LocateFixed}
           label="Mostrar en el árbol"
           size={14}
@@ -125,7 +133,7 @@ export function EditorArea({ project }: { project: Project }) {
           <DiffView key={current.path} path={current.path} />
         ) : (
           // key: archivo nuevo = editor nuevo; el estado del anterior no se mezcla.
-          <FileEditor key={current.path} path={current.path} />
+          <FileEditor key={current.path} path={current.path} line={current.line} />
         )}
       </div>
     </div>

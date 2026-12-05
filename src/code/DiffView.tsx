@@ -6,6 +6,7 @@ import { errorText, gitHeadFile, readFile } from "../api";
 import { useJig } from "../store";
 import { EmptyState } from "../ui/primitives";
 import { editorOptions, JIG_THEME, languageOf, releaseDiffModels, type monaco } from "./monaco";
+import { addMentionAction } from "./mention";
 import { useFsChange } from "./useFsChange";
 
 interface Sides {
@@ -23,7 +24,14 @@ export function DiffView({ path }: { path: string }) {
   const fontSize = useJig((s) => s.prefs.editorFontSize);
   const isSideBySide = useJig((s) => s.prefs.diffSideBySide);
   const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
-  useEffect(() => () => releaseDiffModels(editorRef.current), []);
+  const mentionRef = useRef<monaco.IDisposable | null>(null);
+  useEffect(
+    () => () => {
+      mentionRef.current?.dispose();
+      releaseDiffModels(editorRef.current);
+    },
+    [],
+  );
 
   const load = useCallback(() => {
     const disk = readFile(path).catch((e: unknown) => {
@@ -59,7 +67,11 @@ export function DiffView({ path }: { path: string }) {
       theme={JIG_THEME}
       keepCurrentOriginalModel
       keepCurrentModifiedModel
-      onMount={(editor) => (editorRef.current = editor)}
+      onMount={(editor) => {
+        editorRef.current = editor;
+        // Mencionar desde el lado nuevo del diff (las líneas de hoy, no las de HEAD).
+        mentionRef.current = addMentionAction(editor.getModifiedEditor(), path);
+      }}
       options={{
         ...editorOptions(fontSize),
         readOnly: true,

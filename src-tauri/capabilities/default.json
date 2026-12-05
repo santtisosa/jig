@@ -11,6 +11,7 @@
     "dialog:default",
     "notification:default",
     "core:window:allow-start-dragging",
+    "core:window:allow-set-badge-count",
     {
       "identifier": "opener:allow-open-path",
       "allow": [

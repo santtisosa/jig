@@ -6,6 +6,7 @@ mod menu;
 mod profile;
 mod pty;
 mod roots;
+mod search;
 mod warp_import;
 mod watch;
 
@@ -47,6 +48,7 @@ pub fn run() {
             watch::watch_start,
             fs::list_dir,
             fs::list_files,
+            search::search_text,
             fs::read_file,
             fs::write_file
         ])

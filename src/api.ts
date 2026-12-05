@@ -86,6 +86,27 @@ export interface PullRequest {
   checks: "passing" | "failing" | "pending" | "none";
 }
 
+/** Espejo de `search.rs`. */
+export interface LineMatch {
+  line: number;
+  text: string;
+  column: number;
+}
+
+export interface FileMatches {
+  path: string;
+  rel: string;
+  matches: LineMatch[];
+}
+
+export interface SearchResult {
+  files: FileMatches[];
+  is_truncated: boolean;
+}
+
+export const searchText = (path: string, query: string, isCaseSensitive: boolean) =>
+  invoke<SearchResult>("search_text", { path, query, isCaseSensitive });
+
 export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
 export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });
 

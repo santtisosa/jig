@@ -6,7 +6,12 @@ import { useJig } from "./store";
 /** Errores del webview → log en disco (en el .app no hay consola a mano). */
 export function forwardErrors(log: (level: string, message: string) => void): void {
   window.addEventListener("error", (e) => log("error", `${e.message} @ ${e.filename}:${e.lineno}`));
-  window.addEventListener("unhandledrejection", (e) => log("rejection", errorText(e.reason)));
+  window.addEventListener("unhandledrejection", (e) => {
+    const message = errorText(e.reason);
+    // Monaco cancela promesas internas al cerrar editores ("Canceled"): no es un error.
+    if (message === "Canceled" || (e.reason instanceof Error && e.reason.name === "Canceled")) return;
+    log("rejection", message);
+  });
 }
 
 /** Renombres entre dos configs: mismo proyecto = misma carpeta. */

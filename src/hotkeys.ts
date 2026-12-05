@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { acknowledge } from "./agent";
+import { acknowledge, syncDockBadge } from "./agent";
 import { orderedProjects } from "./sidebar/Sidebar";
 import { tabsOf, useJig } from "./store";
 
@@ -47,6 +47,10 @@ export function useGlobalHotkeys(): void {
         else s.openPalette("all");
         return handled();
       }
+      if (key === "f" && e.shiftKey) {
+        s.openSearch();
+        return handled();
+      }
       if (key === "p" && !e.shiftKey) {
         s.openPalette("files");
         return handled();
@@ -78,6 +82,8 @@ export function useGlobalHotkeys(): void {
     window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   }, []);
+
+  useEffect(syncDockBadge, []);
 
   useEffect(() => {
     const unlisten = listen<string>(MENU_EVENT, (event) => {

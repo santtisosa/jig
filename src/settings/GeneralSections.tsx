@@ -233,12 +233,15 @@ export function AppearanceSection() {
 const SHORTCUTS: Array<[string, string]> = [
   ["⌘K", "Buscar proyectos, archivos y acciones"],
   ["⌘P", "Buscar un archivo del proyecto"],
+  ["⌘⇧F", "Buscar texto en todo el proyecto"],
   ["⌘1 … ⌘9", "Ir al proyecto N de la barra lateral"],
   ["⌃⇥  /  ⌃⇧⇥", "Proyecto siguiente / anterior"],
   ["⌘B", "Mostrar u ocultar la barra lateral"],
   ["⌘J", "Mostrar u ocultar el panel de código"],
   ["⌘S", "Guardar el archivo (en el editor)"],
   ["⌘W", "Cerrar la pestaña del editor"],
+  ["⌘I", "Mencionar el archivo o las líneas seleccionadas en Claude"],
+  ["⌘F", "Buscar en la terminal"],
   ["⌘,", "Abrir ajustes"],
   ["esc", "Cerrar la búsqueda o volver de ajustes"],
 ];

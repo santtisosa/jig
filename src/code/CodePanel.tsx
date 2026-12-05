@@ -9,6 +9,7 @@ import { IconButton, Splitter } from "../ui/primitives";
 import { ChangesView } from "./ChangesView";
 import { EditorArea } from "./EditorArea";
 import { FileTree } from "./FileTree";
+import { SearchView } from "./SearchView";
 import "./code.css";
 
 function ViewSwitch({ project }: { project: Project }) {
@@ -37,6 +38,16 @@ function ViewSwitch({ project }: { project: Project }) {
       >
         Archivos
       </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "search"}
+        className={view === "search" ? "is-on" : ""}
+        onClick={() => setView("search")}
+        title="Buscar en el proyecto  ⌘⇧F"
+      >
+        Buscar
+      </button>
     </div>
   );
 }
@@ -57,7 +68,9 @@ export function CodePanel({ project, width }: { project: Project; width: number 
         <IconButton icon={RefreshCw} label="Actualizar cambios" size={14} onClick={() => refresh(project)} />
       </header>
       <div className="code-list" style={{ flexBasis: `${listRatio * 100}%` }}>
-        {view === "changes" ? <ChangesView project={project} /> : <FileTree project={project} />}
+        {view === "changes" && <ChangesView project={project} />}
+        {view === "files" && <FileTree project={project} />}
+        {view === "search" && <SearchView project={project} />}
       </div>
       <Splitter
         orientation="horizontal"

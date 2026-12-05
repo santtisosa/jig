@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 import type { Config } from "./api";
 import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/theme";
 
-export type CodeView = "changes" | "files";
+export type CodeView = "changes" | "files" | "search";
 export type OpenMode = "diff" | "edit";
 export type Route = "workspace" | "settings";
 export type SettingsSection = "profile" | "projects" | "appearance" | "shortcuts" | "about";
@@ -12,6 +12,8 @@ export type SettingsSection = "profile" | "projects" | "appearance" | "shortcuts
 export interface OpenTab {
   path: string;
   mode: OpenMode;
+  /** Línea a mostrar al abrir (resultado de búsqueda); se consume una vez. */
+  line?: number;
 }
 
 export interface ProjectTabs {
@@ -70,6 +72,9 @@ interface JigState {
   route: Route;
   settingsSection: SettingsSection;
   isPaletteOpen: boolean;
+  /** Sube con cada ⌘⇧F para enfocar el buscador aunque ya esté abierto. */
+  searchSeq: number;
+  openSearch: () => void;
   paletteMode: "all" | "files";
   /** Último lote del watcher; `fsSeq` sube en cada lote para disparar efectos. */
   fsSeq: number;
@@ -126,6 +131,14 @@ export const useJig = create<JigState>()(
       route: "workspace",
       settingsSection: "profile",
       isPaletteOpen: false,
+      searchSeq: 0,
+      openSearch: () =>
+        set((s) => ({
+          codeView: "search",
+          route: "workspace",
+          layout: { ...s.layout, isCodeOpen: true },
+          searchSeq: s.searchSeq + 1,
+        })),
       paletteMode: "all",
       fsSeq: 0,
       fsChanged: [],

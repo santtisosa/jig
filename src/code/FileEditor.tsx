@@ -7,6 +7,7 @@ import { useJig } from "../store";
 import { EmptyState } from "../ui/primitives";
 import { resolveDiskChange } from "./conflict";
 import { useDrafts } from "./drafts";
+import { addMentionAction } from "./mention";
 import { editorOptions, JIG_THEME, languageOf, monaco, releaseDiffModels } from "./monaco";
 import { useFsChange } from "./useFsChange";
 
@@ -16,8 +17,14 @@ type Notice =
   | { kind: "save-error"; message: string }
   | null;
 
+interface FileEditorProps {
+  path: string;
+  /** Línea a mostrar (viene de un resultado de búsqueda). */
+  line?: number;
+}
+
 /** Editor con ⌘S. Si el disco cambia con cambios sin guardar, barra de conflicto. */
-export function FileEditor({ path }: { path: string }) {
+export function FileEditor({ path, line }: FileEditorProps) {
   const [saved, setSaved] = useState<string | null>(null);
   const [buffer, setBuffer] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
@@ -108,9 +115,32 @@ export function FileEditor({ path }: { path: string }) {
 
   // `addAction` queda atado a este editor (addCommand sería global y sobreviviría
   // al desmontaje, guardando un buffer viejo desde otro editor).
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !line) return;
+    editor.revealLineInCenter(line);
+    editor.setPosition({ lineNumber: line, column: 1 });
+    editor.focus();
+  }, [line, saved === null]);
   const saveAction = useRef<{ dispose: () => void } | null>(null);
-  useEffect(() => () => saveAction.current?.dispose(), []);
+  const mentionAction = useRef<{ dispose: () => void } | null>(null);
+  useEffect(
+    () => () => {
+      saveAction.current?.dispose();
+      mentionAction.current?.dispose();
+    },
+    [],
+  );
   const onMount: OnMount = (editor) => {
+    editorRef.current = editor;
+    if (line) {
+      editor.revealLineInCenter(line);
+      editor.setPosition({ lineNumber: line, column: 1 });
+      editor.focus();
+    }
+    mentionAction.current?.dispose();
+    mentionAction.current = addMentionAction(editor, path);
     saveAction.current?.dispose();
     saveAction.current = editor.addAction({
       id: "jig.save",

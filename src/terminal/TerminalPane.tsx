@@ -11,6 +11,7 @@ import "@xterm/xterm/css/xterm.css";
 
 import { reportActivity, reportInput, resetAgent } from "../agent";
 import { useJig, type Prefs } from "../store";
+import { registerMainTerminal } from "./registry";
 import { TERMINAL_FONTS, TERMINAL_THEMES } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
 
@@ -96,6 +97,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
     let ptyId: number | null = null;
     let hasExited = false;
     let disposed = false;
+    let unregister = () => {};
 
     const spawn = () => {
       hasExited = false;
@@ -121,6 +123,15 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
           ptyId = id;
           // Un fit que pasó mientras esperábamos el id se perdió (ptyId era null).
           invoke("pty_resize", { id, cols: term.cols, rows: term.rows }).catch(console.error);
+          if (agentRef.current) {
+            unregister();
+            // Por carpeta, no por nombre: renombrar el proyecto no la desconecta.
+            unregister = registerMainTerminal(
+              cwd,
+              (text) => void invoke("pty_write", { id, data: text }).catch(console.error),
+              () => term.focus(),
+            );
+          }
         })
         .catch((e) => term.writeln(`\r\n\x1b[31mNo se pudo abrir la terminal: ${e}\x1b[0m`));
     };
@@ -149,6 +160,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
 
     return () => {
       disposed = true;
+      unregister();
       observer.disconnect();
       input.dispose();
       resize.dispose();

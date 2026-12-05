@@ -220,6 +220,21 @@ export function installMockBackend(): void {
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         return nextPty++;
       }
+      case "search_text": {
+        const q = String(args.query).toLowerCase();
+        const files = Object.entries(FILES)
+          .filter(([file]) => file.startsWith(`${path}/`))
+          .map(([file, text]) => ({
+            path: file,
+            rel: file.slice(path.length + 1),
+            matches: text
+              .split("\n")
+              .map((line, i) => ({ line: i + 1, text: line, column: line.toLowerCase().indexOf(q) }))
+              .filter((m) => m.column >= 0),
+          }))
+          .filter((f) => f.matches.length > 0);
+        return { files, is_truncated: false };
+      }
       case "github_summary":
         return {
           login: "alexrivera",
