@@ -1,49 +1,27 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import { homeDir, join } from "@tauri-apps/api/path";
+
+import { TerminalPane } from "./terminal/TerminalPane";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+// Spike (tarea 0): una sola terminal con claude. Las pestañas llegan en la tarea 2.
+const SPIKE_STARTUP = "claude";
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+function App() {
+  const [cwd, setCwd] = useState<string | null>(null);
+
+  useEffect(() => {
+    homeDir()
+      .then((home) => join(home, "Documents", "jig"))
+      .then(setCwd)
+      .catch((e: unknown) => console.error("[jig] no se pudo resolver la carpeta home", e));
+  }, []);
+
+  if (!cwd) return null;
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
+    <main className="app">
+      <TerminalPane cwd={cwd} startup={SPIKE_STARTUP} />
     </main>
   );
 }

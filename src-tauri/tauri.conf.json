@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "jig",
   "version": "0.1.0",
-  "identifier": "dev.jig.app",
+  "identifier": "dev.jig.ide",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,9 +12,9 @@
   "app": {
     "windows": [
       {
-        "title": "jig",
-        "width": 800,
-        "height": 600
+        "title": "Jig",
+        "width": 1440,
+        "height": 900
       }
     ],
     "security": {
