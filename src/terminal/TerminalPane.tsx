@@ -63,6 +63,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
   // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
   const [instance, setInstance] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchFocusSeq, setSearchFocusSeq] = useState(0);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -86,6 +87,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
     term.attachCustomKeyEventHandler((e) => {
       if (e.type === "keydown" && e.metaKey && e.key.toLowerCase() === "f") {
         setIsSearching(true);
+        setSearchFocusSeq((n) => n + 1);
         return false;
       }
       return true;
@@ -210,6 +212,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       {isSearching && searchRef.current && (
         <TerminalSearch
           search={searchRef.current}
+          focusSeq={searchFocusSeq}
           onClose={() => {
             setIsSearching(false);
             termRef.current?.focus();

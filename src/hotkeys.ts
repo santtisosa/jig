@@ -65,9 +65,13 @@ export function useGlobalHotkeys(): void {
       }
       if (key === "w" && !e.shiftKey) {
         // ⌘W cierra la pestaña del editor (la ventana no: ver menu.rs).
+        // Solo con el panel de código visible y el foco fuera de la terminal.
         const project = s.activeProject;
         const active = project ? tabsOf(s, project).active : null;
-        if (project && active && s.route === "workspace") s.closeTab(project, active);
+        const isInTerminal = document.activeElement?.closest(".xterm") != null;
+        if (project && active && s.route === "workspace" && s.layout.isCodeOpen && !isInTerminal) {
+          s.closeTab(project, active);
+        }
         return handled();
       }
       if (key === ",") {

@@ -33,6 +33,7 @@ function CopyCommand({ command }: { command: string }) {
 
 function NotConnected({ error }: { error: string }) {
   const loadSummary = useGithub((s) => s.loadSummary);
+  const isLoading = useGithub((s) => s.isLoading);
   const isMissing = error === "gh-missing";
   const isNoAuth = error === "gh-no-auth";
   return (
@@ -54,8 +55,8 @@ function NotConnected({ error }: { error: string }) {
           </li>
         </ol>
       )}
-      <button type="button" className="btn btn-primary" onClick={() => loadSummary(true)}>
-        Ya está, reintentar
+      <button type="button" className="btn btn-primary" disabled={isLoading} onClick={() => loadSummary(true)}>
+        {isLoading ? "Verificando…" : "Ya está, reintentar"}
       </button>
     </div>
   );
@@ -78,7 +79,7 @@ export function GithubCard() {
     [week.contributions, "contribuciones esta semana"],
     [summary.prs_opened_week, "PRs abiertos esta semana"],
     [summary.prs_merged_week, "PRs mergeados esta semana"],
-    [summary.reviews_week, "PRs revisados esta semana"],
+    [summary.reviews_week, "PRs que revisaste con actividad esta semana"],
     [streak, streak === 1 ? "día de racha" : "días de racha"],
   ];
 

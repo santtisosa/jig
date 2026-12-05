@@ -209,15 +209,22 @@ function GroupsEditor({ draft, setDraft }: { draft: Config; setDraft: (c: Config
  */
 interface SettingsDraft {
   draft: Config | null;
+  /** Config de la que partió el borrador: si no hay ediciones, se adopta la nueva. */
+  base: Config | null;
   keys: number[];
   nextKey: number;
 }
 
-const useSettingsDraft = create<SettingsDraft>()(() => ({ draft: null, keys: [], nextKey: 0 }));
+const useSettingsDraft = create<SettingsDraft>()(() => ({ draft: null, base: null, keys: [], nextKey: 0 }));
 
 function resetDraft(config: Config | null): void {
   const count = config?.projects.length ?? 0;
-  useSettingsDraft.setState({ draft: config, keys: Array.from({ length: count }, (_, i) => i), nextKey: count });
+  useSettingsDraft.setState({
+    draft: config,
+    base: config,
+    keys: Array.from({ length: count }, (_, i) => i),
+    nextKey: count,
+  });
 }
 
 export function ProjectsSection() {
@@ -226,8 +233,10 @@ export function ProjectsSection() {
   const [status, setStatusState] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   // Arrancar del config actual si no había nada empezado (o la config cambió por afuera).
   useEffect(() => {
-    const current = useSettingsDraft.getState().draft;
-    if (!current || JSON.stringify(current) === JSON.stringify(config)) resetDraft(config);
+    // Sin ediciones propias (borrador == su base), la config nueva manda: guardar
+    // nunca debe revertir un cambio hecho por afuera (TOML editado, recarga).
+    const { draft: current, base } = useSettingsDraft.getState();
+    if (!current || JSON.stringify(current) === JSON.stringify(base)) resetDraft(config);
   }, [config]);
   const setStatus = setStatusState;
   const setDraft = (next: Config | null) => {
@@ -237,7 +246,10 @@ export function ProjectsSection() {
   };
   const [isSaving, setIsSaving] = useState(false);
   const errors = useMemo(() => (draft ? validateConfig(draft) : { global: [], byProject: {} }), [draft]);
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(config);
+  const base = useSettingsDraft((s) => s.base);
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(base);
+  // Hay ediciones sin guardar y la config cambió por afuera desde que empezaste.
+  const isStale = isDirty && JSON.stringify(base) !== JSON.stringify(config);
   const hasErrors = errors.global.length > 0 || Object.keys(errors.byProject).length > 0;
 
   if (!draft) return null;
@@ -308,7 +320,12 @@ export function ProjectsSection() {
 
       <footer className={`save-bar ${isDirty || status ? "is-visible" : ""}`} aria-live="polite">
         <span className={`save-status ${status?.kind === "error" ? "is-error" : ""}`}>
-          {status?.text ?? (hasErrors ? "Corregí los campos marcados para guardar." : "Tenés cambios sin guardar.")}
+          {status?.text ??
+            (hasErrors
+              ? "Corregí los campos marcados para guardar."
+              : isStale
+                ? "La configuración cambió por afuera mientras editabas: guardar la reemplaza."
+                : "Tenés cambios sin guardar.")}
         </span>
         <button type="button" className="btn btn-ghost" disabled={!isDirty || isSaving} onClick={() => {
             resetDraft(config);

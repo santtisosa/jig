@@ -8,7 +8,9 @@ import { useJig } from "../store";
 export function Avatar({ size = 26 }: { size?: number }) {
   const profile = useProfile((s) => s.profile);
   const avatarUrl = useGithub((s) => s.summary?.avatar_url);
-  const [hasFailed, setHasFailed] = useState(false);
+  // Recuerda qué URL falló: una URL nueva (otra cuenta, otro tamaño) se vuelve a intentar.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const hasFailed = failedUrl === avatarUrl;
   const style = { width: size, height: size, fontSize: size * 0.4 };
   if (avatarUrl && !hasFailed) {
     return (
@@ -17,7 +19,7 @@ export function Avatar({ size = 26 }: { size?: number }) {
         style={style}
         src={`${avatarUrl}${avatarUrl.includes("?") ? "&" : "?"}s=${size * 2}`}
         alt=""
-        onError={() => setHasFailed(true)}
+        onError={() => setFailedUrl(avatarUrl)}
       />
     );
   }

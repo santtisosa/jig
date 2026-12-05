@@ -229,7 +229,7 @@ export function installMockBackend(): void {
             rel: file.slice(path.length + 1),
             matches: text
               .split("\n")
-              .map((line, i) => ({ line: i + 1, text: line, column: line.toLowerCase().indexOf(q) }))
+              .map((line, i) => ({ line: i + 1, text: line, column: line.toLowerCase().indexOf(q), length: q.length }))
               .filter((m) => m.column >= 0),
           }))
           .filter((f) => f.matches.length > 0);

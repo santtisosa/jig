@@ -92,13 +92,22 @@ fn find_symlinked_dirs(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Un symlink dentro de un repo no puede agrandar el límite a cualquier lado:
-/// su destino tiene que estar dentro de tu home (sin ser el home) y no puede
-/// contener a un proyecto (ej. `x -> ~/Documents` abriría todo).
+/// Un symlink dentro de un repo no puede agrandar el límite a cualquier lado.
+/// Se acepta si apunta dentro de otro proyecto configurado (feedlot/backend →
+/// customERP/erp/...). Si no, solo dentro del home, sin ser el home, sin
+/// contener proyectos y fuera de carpetas sensibles (`~/.ssh`, `~/Library`, …).
 fn is_safe_alias_target(target: &Path, home: &Path, projects: &[PathBuf]) -> bool {
-    target.starts_with(home)
-        && target != home
-        && !projects.iter().any(|p| p != target && p.starts_with(target))
+    if projects.iter().any(|p| target.starts_with(p)) {
+        return true;
+    }
+    let Ok(inside_home) = target.strip_prefix(home) else {
+        return false;
+    };
+    let is_sensitive = inside_home.components().any(|c| {
+        let name = c.as_os_str().to_string_lossy();
+        name.starts_with('.') || name == "Library"
+    });
+    target != home && !is_sensitive && !projects.iter().any(|p| p.starts_with(target))
 }
 
 /// Arma raíces y alias para las carpetas de proyecto que existen.
@@ -208,6 +217,10 @@ mod tests {
         assert!(!is_safe_alias_target(Path::new("/Users/x/Documents"), home, &projects));
         assert!(!is_safe_alias_target(Path::new("/etc"), home, &projects));
         assert!(is_safe_alias_target(Path::new("/Users/x/Documents/erp/back"), home, &projects));
+        assert!(!is_safe_alias_target(Path::new("/Users/x/.ssh"), home, &projects));
+        assert!(!is_safe_alias_target(Path::new("/Users/x/Library/Keychains"), home, &projects));
+        // Dentro de otro proyecto siempre vale (aunque tenga un punto en la ruta).
+        assert!(is_safe_alias_target(Path::new("/Users/x/Documents/api/.github"), home, &projects));
 
         let base = temp("dangling");
         symlink("/no/existe/nunca", base.join("roto")).unwrap();

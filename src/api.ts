@@ -90,7 +90,9 @@ export interface PullRequest {
 export interface LineMatch {
   line: number;
   text: string;
+  /** Unidades UTF-16 (como `String.slice`). */
   column: number;
+  length: number;
 }
 
 export interface FileMatches {

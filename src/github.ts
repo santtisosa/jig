@@ -14,9 +14,10 @@ interface GithubState {
   error: GithubError | null;
   isLoading: boolean;
   loadedAt: number;
-  prs: Record<string, { pr: PullRequest | null; at: number }>;
+  prs: Record<string, { pr: PullRequest | null; at: number; branch: string }>;
   loadSummary: (force?: boolean) => void;
-  loadPr: (key: string, path: string, force?: boolean) => void;
+  /** `branch`: si cambió desde el último pedido, se descarta el PR viejo y se pide ya. */
+  loadPr: (key: string, path: string, branch: string) => void;
 }
 
 /** Lunes de esta semana en tu zona horaria, `YYYY-MM-DD`. */
@@ -26,6 +27,9 @@ export function weekStart(today = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
 }
+
+/** Solo la respuesta del último pedido por proyecto vale (un checkout cambia la rama). */
+const prRequestSeq = new Map<string, number>();
 
 export const useGithub = create<GithubState>()((set, get) => ({
   summary: null,
@@ -44,13 +48,19 @@ export const useGithub = create<GithubState>()((set, get) => ({
       .finally(() => set({ isLoading: false }));
   },
 
-  loadPr: (key, path, force = false) => {
+  loadPr: (key, path, branch) => {
     const cached = get().prs[key];
+    const force = cached?.branch !== branch;
     if (!force && cached && Date.now() - cached.at < PR_TTL_MS) return;
-    // Se marca antes de pedir: dos montajes seguidos no disparan dos consultas.
-    set((s) => ({ prs: { ...s.prs, [key]: { pr: cached?.pr ?? null, at: Date.now() } } }));
+    const seq = (prRequestSeq.get(key) ?? 0) + 1;
+    prRequestSeq.set(key, seq);
+    // Forzado (cambio de rama): el PR viejo se borra ya, no queda mostrando otro.
+    // Normal: se marca antes de pedir para que dos montajes no dupliquen la consulta.
+    set((s) => ({ prs: { ...s.prs, [key]: { pr: force ? null : (cached?.pr ?? null), at: Date.now(), branch } } }));
     githubPr(path)
-      .then((pr) => set((s) => ({ prs: { ...s.prs, [key]: { pr, at: Date.now() } } })))
+      .then((pr) => {
+        if (prRequestSeq.get(key) === seq) set((s) => ({ prs: { ...s.prs, [key]: { pr, at: Date.now(), branch } } }));
+      })
       .catch((e: unknown) => console.warn("[github] PR", errorText(e)));
   },
 }));

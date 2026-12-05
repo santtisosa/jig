@@ -15,16 +15,22 @@ const DECORATIONS = {
 interface TerminalSearchProps {
   search: SearchAddon;
   onClose: () => void;
+  /** Sube con cada ⌘F: vuelve a enfocar y seleccionar el texto. */
+  focusSeq: number;
 }
 
 /** Barra de búsqueda flotante sobre la terminal (⌘F). Enter = siguiente, ⇧Enter = anterior. */
-export function TerminalSearch({ search, onClose }: TerminalSearchProps) {
+export function TerminalSearch({ search, onClose, focusSeq }: TerminalSearchProps) {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ index: number; count: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [focusSeq]);
+
+  useEffect(() => {
     const sub = search.onDidChangeResults(({ resultIndex, resultCount }) =>
       setResult({ index: resultIndex, count: resultCount }),
     );
@@ -34,13 +40,14 @@ export function TerminalSearch({ search, onClose }: TerminalSearchProps) {
     };
   }, [search]);
 
-  const find = (direction: "next" | "previous", text = query) => {
+  /** `isIncremental`: al tipear se refina la coincidencia actual en vez de saltar a la próxima. */
+  const find = (direction: "next" | "previous", text = query, isIncremental = false) => {
     if (!text) {
       search.clearDecorations();
       setResult(null);
       return;
     }
-    const options = { caseSensitive: false, decorations: DECORATIONS };
+    const options = { caseSensitive: false, decorations: DECORATIONS, incremental: isIncremental };
     if (direction === "next") search.findNext(text, options);
     else search.findPrevious(text, options);
   };
@@ -55,7 +62,7 @@ export function TerminalSearch({ search, onClose }: TerminalSearchProps) {
         spellCheck={false}
         onChange={(e) => {
           setQuery(e.target.value);
-          find("next", e.target.value);
+          find("next", e.target.value, true);
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") find(e.shiftKey ? "previous" : "next");

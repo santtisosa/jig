@@ -16,6 +16,23 @@ interface Hover {
   day: ContributionDay;
   x: number;
   y: number;
+  /** Dónde anclar el tooltip para que no se corte en los bordes del gráfico. */
+  align: "start" | "center" | "end";
+  isBelow: boolean;
+}
+
+/** Ancho aprox. del tooltip: cerca de los bordes se alinea hacia adentro. */
+const TOOLTIP_HALF = 90;
+
+/** Totales por mes, para lectores de pantalla (el calendario es solo visual). */
+function monthlyTotals(weeks: ContributionDay[][]): Array<[string, number]> {
+  const totals = new Map<string, number>();
+  for (const day of weeks.flat()) {
+    const d = parseDay(day.date);
+    const key = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    totals.set(key, (totals.get(key) ?? 0) + day.count);
+  }
+  return [...totals];
 }
 
 /** Calendario de contribuciones: una columna por semana, escala secuencial violeta. */
@@ -55,16 +72,24 @@ export function ContributionGraph({ weeks, total }: { weeks: ContributionDay[][]
                   <span
                     key={day.date}
                     className={`contrib-cell level-${day.level}`}
-                    onMouseEnter={(e) =>
-                      setHover({ day, x: e.currentTarget.offsetLeft, y: e.currentTarget.offsetTop })
-                    }
+                    onMouseEnter={(e) => {
+                      const cell = e.currentTarget;
+                      const width = cell.parentElement?.parentElement?.clientWidth ?? 0;
+                      const x = cell.offsetLeft;
+                      const align = x < TOOLTIP_HALF ? "start" : x > width - TOOLTIP_HALF ? "end" : "center";
+                      setHover({ day, x, y: cell.offsetTop, align, isBelow: cell.offsetTop < 50 });
+                    }}
                   />
                 ))}
               </div>
             ))}
           </div>
           {hover && (
-            <div className="contrib-tooltip" style={{ left: hover.x, top: hover.y }} role="tooltip">
+            <div
+              className={`contrib-tooltip align-${hover.align} ${hover.isBelow ? "is-below" : ""}`}
+              style={{ left: hover.x, top: hover.y }}
+              role="tooltip"
+            >
               <strong className="tabular">
                 {hover.day.count === 0
                   ? "Sin contribuciones"
@@ -75,6 +100,17 @@ export function ContributionGraph({ weeks, total }: { weeks: ContributionDay[][]
           )}
         </div>
       </div>
+      <table className="sr-only">
+        <caption>Contribuciones por mes</caption>
+        <tbody>
+          {monthlyTotals(weeks).map(([month, count]) => (
+            <tr key={month}>
+              <th scope="row">{month}</th>
+              <td>{count}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <figcaption className="contrib-legend">
         <span>Menos</span>
         {[0, 1, 2, 3, 4].map((level) => (

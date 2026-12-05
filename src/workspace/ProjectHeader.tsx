@@ -81,8 +81,8 @@ function PullRequestPill({ project }: { project: Project }) {
 
   useEffect(() => {
     if (!repo || !branch) return;
-    loadPr(project.name, repo.root, true);
-    const timer = setInterval(() => loadPr(project.name, repo.root), PR_TTL_MS);
+    loadPr(project.name, repo.root, branch);
+    const timer = setInterval(() => loadPr(project.name, repo.root, branch), PR_TTL_MS);
     return () => clearInterval(timer);
     // `branch` en las deps: un checkout busca el PR de la rama nueva.
   }, [project.name, repo?.root, branch, loadPr]);

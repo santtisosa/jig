@@ -20,7 +20,7 @@ function MatchLine({ text, column, length }: { text: string; column: number; len
   );
 }
 
-function FileGroup({ project, file, queryLength }: { project: Project; file: FileMatches; queryLength: number }) {
+function FileGroup({ project, file }: { project: Project; file: FileMatches }) {
   const openTab = useJig((s) => s.openTab);
   const [isOpen, setIsOpen] = useState(true);
   return (
@@ -41,7 +41,7 @@ function FileGroup({ project, file, queryLength }: { project: Project; file: Fil
             title={`Línea ${m.line}`}
           >
             <span className="match-line tabular">{m.line}</span>
-            <MatchLine text={m.text} column={m.column} length={queryLength} />
+            <MatchLine text={m.text} column={m.column} length={m.length} />
           </button>
         ))}
     </section>
@@ -130,7 +130,7 @@ export function SearchView({ project }: { project: Project }) {
           </EmptyState>
         )}
         {result?.files.map((f) => (
-          <FileGroup key={f.path} project={project} file={f} queryLength={query.length} />
+          <FileGroup key={f.path} project={project} file={f} />
         ))}
       </div>
     </div>

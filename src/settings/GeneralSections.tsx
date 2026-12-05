@@ -78,6 +78,21 @@ function TerminalPreview() {
   );
 }
 
+/** Flechas dentro de un grupo de radios: mueven la selección (patrón ARIA radiogroup). */
+function radioKeys<T>(options: readonly T[], value: T, onChange: (v: T) => void) {
+  return (e: React.KeyboardEvent<HTMLElement>) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = options[(options.indexOf(value) + step + options.length) % options.length];
+    onChange(next);
+    // El foco sigue a la opción elegida.
+    requestAnimationFrame(() =>
+      (e.currentTarget.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus(),
+    );
+  };
+}
+
 function ChoiceGroup<T extends string>({ label, value, options, onChange }: {
   label: string;
   value: T;
@@ -85,9 +100,22 @@ function ChoiceGroup<T extends string>({ label, value, options, onChange }: {
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <div
+      className="segmented"
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={radioKeys(options.map(([id]) => id), value, onChange)}
+    >
       {options.map(([id, text]) => (
-        <button key={id} type="button" role="radio" aria-checked={value === id} className={value === id ? "is-on" : ""} onClick={() => onChange(id)}>
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={value === id}
+          tabIndex={value === id ? 0 : -1}
+          className={value === id ? "is-on" : ""}
+          onClick={() => onChange(id)}
+        >
           {text}
         </button>
       ))}
@@ -140,7 +168,14 @@ export function AppearanceSection() {
 
       <h3 className="settings-h3">Terminal</h3>
       <TerminalPreview />
-      <div className="theme-cards" role="radiogroup" aria-label="Tema de la terminal">
+      <div
+        className="theme-cards"
+        role="radiogroup"
+        aria-label="Tema de la terminal"
+        onKeyDown={radioKeys(Object.keys(TERMINAL_THEMES) as TerminalThemeId[], prefs.terminalTheme, (id) =>
+          setPrefs({ terminalTheme: id }),
+        )}
+      >
         {(Object.keys(TERMINAL_THEMES) as TerminalThemeId[]).map((id) => {
           const { label, theme } = TERMINAL_THEMES[id];
           return (
@@ -149,6 +184,7 @@ export function AppearanceSection() {
               type="button"
               role="radio"
               aria-checked={prefs.terminalTheme === id}
+              tabIndex={prefs.terminalTheme === id ? 0 : -1}
               className={`theme-card ${prefs.terminalTheme === id ? "is-on" : ""}`}
               onClick={() => setPrefs({ terminalTheme: id })}
             >

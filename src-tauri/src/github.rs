@@ -49,15 +49,22 @@ pub struct GithubSummary {
     pub reviews_week: u32,
 }
 
+/// Se busca una sola vez por sesión: el respaldo levanta un shell de login.
 pub fn find_gh() -> Option<PathBuf> {
-    if let Some(found) = GH_CANDIDATES.iter().map(PathBuf::from).find(|p| p.is_file()) {
-        return Some(found);
-    }
-    // Último recurso: preguntarle al shell de login dónde está.
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let out = Command::new(shell).args(["-l", "-c", "command -v gh"]).output().ok()?;
-    let path = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-    path.is_file().then_some(path)
+    static GH: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    GH.get_or_init(|| {
+        if let Some(found) = GH_CANDIDATES.iter().map(PathBuf::from).find(|p| p.is_file()) {
+            return Some(found);
+        }
+        // Último recurso: el shell interactivo (mise/asdf agregan al PATH en .zshrc).
+        // Solo la última línea: un .zprofile que imprime texto no la contamina.
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let out = Command::new(shell).args(["-l", "-i", "-c", "command -v gh"]).output().ok()?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let path = PathBuf::from(stdout.lines().rev().find(|l| !l.trim().is_empty())?.trim());
+        path.is_file().then_some(path)
+    })
+    .clone()
 }
 
 /// `YYYY-MM-DD` estricto: va adentro de una consulta de búsqueda de GitHub.
@@ -174,8 +181,11 @@ fn checks_state(rollup: &[Value]) -> &'static str {
         let conclusion = c["conclusion"].as_str().or_else(|| c["state"].as_str()).unwrap_or("");
         let status = c["status"].as_str().unwrap_or("COMPLETED");
         match (status, conclusion) {
-            (_, "FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" | "ACTION_REQUIRED") => "failing",
-            ("COMPLETED", _) if conclusion != "PENDING" && conclusion != "EXPECTED" => "passing",
+            (_, "FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" | "ACTION_REQUIRED" | "STARTUP_FAILURE") => {
+                "failing"
+            }
+            (_, "STALE" | "PENDING" | "EXPECTED") => "pending",
+            ("COMPLETED", _) => "passing",
             _ => "pending",
         }
     };
@@ -260,5 +270,7 @@ mod tests {
         assert_eq!(checks_state(&[run("COMPLETED", "FAILURE"), run("IN_PROGRESS", "")]), "failing");
         assert_eq!(checks_state(&[ctx("PENDING")]), "pending");
         assert_eq!(checks_state(&[run("COMPLETED", "SKIPPED"), run("COMPLETED", "NEUTRAL")]), "passing");
+        assert_eq!(checks_state(&[run("COMPLETED", "STARTUP_FAILURE")]), "failing");
+        assert_eq!(checks_state(&[run("COMPLETED", "STALE")]), "pending");
     }
 }

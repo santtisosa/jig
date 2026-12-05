@@ -23,8 +23,14 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function flush(): void {
   flushTimer = null;
-  for (const [key, value] of pendingWrites) localStorage.setItem(key, value);
-  pendingWrites.clear();
+  try {
+    for (const [key, value] of pendingWrites) localStorage.setItem(key, value);
+  } catch (e) {
+    // Cuota llena: mejor perder la copia de respaldo que trabar jig-session.
+    console.warn("[drafts] no entran en localStorage; quedan solo en memoria", e);
+  } finally {
+    pendingWrites.clear();
+  }
 }
 
 const debouncedStorage: StateStorage = {
@@ -41,8 +47,11 @@ const debouncedStorage: StateStorage = {
 // Al cerrar la ventana no queda nada sin escribir.
 window.addEventListener("pagehide", flush);
 
-/** Tope de lo que se guarda en localStorage (los archivos editables pesan < 1 MB). */
-const MAX_PERSISTED_CHARS = 3_000_000;
+/**
+ * Tope de lo que se guarda en localStorage (~5 MB por origen, compartido con
+ * jig-session). Se mide lo serializado (JSON escapa \n y comillas).
+ */
+const MAX_PERSISTED_CHARS = 1_000_000;
 
 export const useDrafts = create<DraftsState>()(
   persist(
@@ -67,7 +76,7 @@ export const useDrafts = create<DraftsState>()(
         let budget = MAX_PERSISTED_CHARS;
         const kept: Record<string, Draft> = {};
         for (const [path, draft] of Object.entries(s.drafts)) {
-          budget -= draft.text.length + draft.base.length;
+          budget -= JSON.stringify(draft).length;
           if (budget < 0) break;
           kept[path] = draft;
         }

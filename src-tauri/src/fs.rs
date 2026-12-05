@@ -109,6 +109,12 @@ pub async fn read_file(roots: State<'_, Roots>, path: String) -> Result<String, 
     .await
 }
 
+fn tmp_counter() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// Guardado atómico: temporal en la misma carpeta + rename. Un disco lleno o un
 /// corte a mitad nunca deja el archivo truncado. Se escribe sobre el destino real
 /// (si es symlink, el link queda intacto) y se conservan sus permisos.
@@ -116,9 +122,11 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let target = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let dir = target.parent().ok_or("ruta inválida")?;
     let name = target.file_name().ok_or("ruta inválida")?.to_string_lossy();
-    let tmp = dir.join(format!(".{name}.jig-tmp"));
+    // Nombre único + create_new (O_EXCL): un symlink plantado con ese nombre en el
+    // repo no se sigue; si existe algo, falla en vez de escribir afuera.
+    let tmp = dir.join(format!(".{name}.{}-{}.jig-tmp", std::process::id(), tmp_counter()));
     let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         if let Ok(meta) = fs::metadata(&target) {
