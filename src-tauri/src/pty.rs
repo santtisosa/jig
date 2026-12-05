@@ -50,12 +50,43 @@ fn pty_size(cols: u16, rows: u16) -> PtySize {
     PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }
 }
 
+/// Carpeta donde Claude Code guarda las conversaciones de `cwd`: cada carácter
+/// no alfanumérico ASCII (incluida la ñ) pasa a `-`.
+fn claude_sessions_dir(home: &Path, cwd: &Path) -> std::path::PathBuf {
+    let encoded: String = cwd
+        .to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    home.join(".claude/projects").join(encoded)
+}
+
+/// `claude` → `claude --continue` si ya hay una conversación en esa carpeta.
+/// Sin conversación previa, `--continue` falla: por eso se mira antes.
+fn resolve_startup(command: &str, cwd: &Path) -> String {
+    let has_session = dirs::home_dir()
+        .and_then(|home| std::fs::read_dir(claude_sessions_dir(&home, cwd)).ok())
+        .is_some_and(|mut entries| {
+            entries.any(|e| e.is_ok_and(|e| e.path().extension().is_some_and(|x| x == "jsonl")))
+        });
+    if command == "claude" && has_session {
+        "claude --continue".into()
+    } else {
+        command.into()
+    }
+}
+
 /// Una app abierta desde el Dock no hereda el PATH de zsh: el shell de login
 /// interactivo (`-l -i`) carga .zprofile/.zshrc, y ahí vive `~/.local/bin`.
-fn login_shell(cwd: &Path) -> CommandBuilder {
+/// El comando de arranque va por `-c` (escribirlo en la TTY lo mostraba dos veces);
+/// cuando termina, `exec` deja un shell normal en su lugar, como en Warp.
+fn login_shell(cwd: &Path, startup: Option<&str>) -> CommandBuilder {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| FALLBACK_SHELL.to_string());
-    let mut cmd = CommandBuilder::new(shell);
+    let mut cmd = CommandBuilder::new(&shell);
     cmd.args(["-l", "-i"]);
+    if let Some(command) = startup {
+        cmd.args(["-c", &format!("{}; exec '{shell}' -l -i", resolve_startup(command, cwd))]);
+    }
     cmd.cwd(cwd);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
@@ -82,10 +113,14 @@ fn pump_output(mut reader: Box<dyn Read + Send>, on_data: Channel<InvokeResponse
             }
         }
     }
+    // Chunk vacío = el proceso terminó; el frontend ofrece relanzar.
+    if let Err(e) = on_data.send(InvokeResponseBody::Raw(Vec::new())) {
+        eprintln!("[pty {id}] no pude avisar el fin: {e}");
+    }
 }
 
 #[tauri::command]
-pub fn pty_spawn(
+pub async fn pty_spawn(
     state: State<'_, PtyState>,
     cwd: String,
     cols: u16,
@@ -99,16 +134,15 @@ pub fn pty_spawn(
     }
 
     let pair = native_pty_system().openpty(pty_size(cols, rows)).map_err(to_err)?;
-    let child = pair.slave.spawn_command(login_shell(cwd)).map_err(to_err)?;
+    let child = pair
+        .slave
+        .spawn_command(login_shell(cwd, startup.as_deref()))
+        .map_err(to_err)?;
     // El hijo tiene su copia del slave; soltar la nuestra hace que read() termine cuando el hijo sale.
     drop(pair.slave);
 
     let reader = pair.master.try_clone_reader().map_err(to_err)?;
-    let mut writer = pair.master.take_writer().map_err(to_err)?;
-    if let Some(command) = startup {
-        // La TTY guarda el input hasta que el shell termina de cargar.
-        writer.write_all(format!("{command}\r").as_bytes()).map_err(to_err)?;
-    }
+    let writer = pair.master.take_writer().map_err(to_err)?;
 
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     thread::spawn(move || pump_output(reader, on_data, id));
@@ -139,5 +173,22 @@ pub fn pty_kill(state: State<'_, PtyState>, id: u32) -> Result<(), String> {
     match removed {
         Some(mut session) => session.child.kill().map_err(to_err),
         None => Ok(()), // ya estaba cerrada: matar dos veces no es un error
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_cwd_like_claude_code() {
+        let dir = claude_sessions_dir(Path::new("/h"), Path::new("/Users/x/ORT/Diseño de app 2"));
+        assert_eq!(dir, Path::new("/h/.claude/projects/-Users-x-ORT-Dise-o-de-app-2"));
+    }
+
+    #[test]
+    fn keeps_custom_commands_untouched() {
+        assert_eq!(resolve_startup("./factory run", Path::new("/nada")), "./factory run");
+        assert_eq!(resolve_startup("claude", Path::new("/no/existe/jig")), "claude");
     }
 }

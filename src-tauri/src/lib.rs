@@ -1,4 +1,9 @@
+mod config;
+mod fs;
+mod git;
 mod pty;
+mod warp_import;
+mod watch;
 
 use tauri::{Manager, RunEvent};
 
@@ -7,11 +12,20 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(pty::PtyState::default())
+        .manage(config::Roots::default())
+        .manage(watch::WatchState::default())
         .invoke_handler(tauri::generate_handler![
+            config::load_config,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
-            pty::pty_kill
+            pty::pty_kill,
+            git::git_status,
+            git::git_head_file,
+            watch::watch_start,
+            fs::list_dir,
+            fs::read_file,
+            fs::write_file
         ])
         .build(tauri::generate_context!())
         .expect("error al iniciar Jig")
