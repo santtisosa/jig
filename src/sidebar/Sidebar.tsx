@@ -4,6 +4,7 @@ import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
 import { useGit, useStacks } from "../gitStore";
 import { useGithub } from "../github";
+import { colorOf } from "../lib/colors";
 import { FileIcon, FolderIcon } from "../lib/fileIcons";
 import { totals } from "../lib/gitStatus";
 import { relativeTime } from "../lib/time";
@@ -26,6 +27,15 @@ const LANGUAGE_ICON: Record<string, string> = {
 /** Ícono del stack del proyecto (Go, React, Next, Rust…) en lugar de un punto de color. */
 export function StackIcon({ project }: { project: Project }) {
   const marker = useStacks((s) => s.byPath[project.path]);
+  const kind = useJig((s) => s.prefs.projectMarker);
+  const groupColor = useJig((s) => s.config?.groups.find((g) => g.name === project.group)?.color);
+  if (kind === "dot") {
+    return (
+      <span className="row-icon is-dot">
+        <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
+      </span>
+    );
+  }
   if (project.path.includes("/.jig-worktrees/")) {
     return <GitFork size={16} strokeWidth={1.75} className="row-icon is-lucide" aria-hidden />;
   }

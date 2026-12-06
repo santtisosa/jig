@@ -52,7 +52,11 @@ export interface Prefs {
   editorFontSize: number;
   diffSideBySide: boolean;
   notifyWhenDone: boolean;
+  /** Qué identifica a cada proyecto en la sidebar: su color (Ajustes → Proyectos) o el ícono del stack. */
+  projectMarker: ProjectMarker;
 }
+
+export type ProjectMarker = "dot" | "stack";
 
 export const LIMITS = {
   sidebarWidth: [200, 360],
@@ -194,6 +198,7 @@ export const useJig = create<JigState>()(
         editorFontSize: 13,
         diffSideBySide: false,
         notifyWhenDone: true,
+        projectMarker: "dot",
       },
       route: "workspace",
       settingsSection: "profile",

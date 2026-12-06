@@ -6,7 +6,7 @@ import { Minus, Plus } from "lucide-react";
 
 import { configFilePath, errorText } from "../api";
 import { bootConfig } from "../boot";
-import { clamp, LIMITS, useJig } from "../store";
+import { clamp, LIMITS, useJig, type ProjectMarker } from "../store";
 import { Kbd } from "../ui/primitives";
 import {
   TERMINAL_FONTS,
@@ -239,6 +239,21 @@ export function AppearanceSection() {
         </SettingRow>
         <SettingRow title="Cursor parpadeante">
           <Toggle label="Cursor parpadeante" isOn={prefs.cursorBlink} onChange={(v) => setPrefs({ cursorBlink: v })} />
+        </SettingRow>
+      </div>
+
+      <h3 className="settings-h3">Barra lateral</h3>
+      <div className="setting-list">
+        <SettingRow title="Indicador de cada proyecto" help="Los colores se eligen en Proyectos.">
+          <ChoiceGroup<ProjectMarker>
+            label="Indicador de cada proyecto"
+            value={prefs.projectMarker}
+            options={[
+              ["dot", "Punto de color"],
+              ["stack", "Ícono del lenguaje"],
+            ]}
+            onChange={(v) => setPrefs({ projectMarker: v })}
+          />
         </SettingRow>
       </div>
 
