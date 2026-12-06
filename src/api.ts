@@ -365,3 +365,15 @@ export function claudeStats(onProgress: (done: number, total: number) => void): 
   channel.onmessage = (p) => onProgress(p.done, p.total);
   return invoke<ClaudeStats>("claude_stats", { onProgress: channel });
 }
+
+// ── Sesiones de Claude en segundo plano (claude agents --json) ───────────────
+export interface BackgroundAgent {
+  id: string;
+  name: string | null;
+  cwd: string | null;
+  kind: string | null;
+  state: string | null;
+  started_ms: number | null;
+  session_id: string | null;
+}
+export const claudeAgents = () => invoke<BackgroundAgent[]>("claude_agents");

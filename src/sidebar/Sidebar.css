@@ -340,3 +340,31 @@
   background: var(--accent);
   color: oklch(0.99 0.005 var(--accent-h));
 }
+
+/* Trabajando: un brillo que recorre el texto (se apaga con "Reducir animaciones"). */
+.row-detail.is-working .truncate {
+  background: linear-gradient(90deg, var(--accent-text) 0%, var(--accent-text) 40%, oklch(0.95 0.05 var(--accent-h)) 50%, var(--accent-text) 60%, var(--accent-text) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: row-shimmer 2.4s linear infinite;
+}
+@keyframes row-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-detail.is-working .truncate {
+    animation: none;
+  }
+}
+.row-subagents {
+  flex: none;
+  margin-left: 6px;
+  color: var(--text-3);
+}

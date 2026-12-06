@@ -49,6 +49,38 @@ case "$user" in ''|*jig/claude/statusline.sh*) exit 0 ;; esac
 printf '%s' "$input" | /bin/sh -c "$user"
 "#;
 
+const TOOL_SH: &str = r#"#!/bin/sh
+# Jig: qué herramienta usa Claude ahora y qué subagentes corren. Solo el nombre y
+# un objetivo recortado (ruta o comando), nunca el input completo. Sin jq, nada.
+case "$JIG_PTY" in ''|*[!0-9]*) cat >/dev/null; exit 0 ;; esac
+[ -n "$JIG_BRIDGE_DIR" ] || { cat >/dev/null; exit 0; }
+command -v jq >/dev/null 2>&1 || { cat >/dev/null; exit 0; }
+input=$(cat)
+d="$JIG_BRIDGE_DIR"
+now=$(date +%s)
+case "$1" in
+  pre)
+    out=$(printf '%s' "$input" | jq -c --argjson ts "$now" '{id: (.tool_use_id // ""), tool: (.tool_name // "?"), target: ((.tool_input.file_path // .tool_input.command // .tool_input.pattern // .tool_input.url // .tool_input.skill // .tool_input.description // "") | tostring | gsub("[\\n\\r\\t]"; " ") | .[0:120]), agent: (.agent_type // null), ts: $ts}' 2>/dev/null) || exit 0
+    tmp="$d/tool/.$JIG_PTY.$$"
+    printf '%s' "$out" > "$tmp" 2>/dev/null && mv -f "$tmp" "$d/tool/$JIG_PTY.json" 2>/dev/null ;;
+  post)
+    # Solo si terminó la misma herramienta que está anotada (puede haber otras en paralelo).
+    id=$(printf '%s' "$input" | jq -r '.tool_use_id // ""' 2>/dev/null)
+    cur=$(jq -r '.id // ""' "$d/tool/$JIG_PTY.json" 2>/dev/null)
+    [ -n "$id" ] && [ "$id" = "$cur" ] && rm -f "$d/tool/$JIG_PTY.json" ;;
+  substart|substop)
+    id=$(printf '%s' "$input" | jq -r '.agent_id // ""' 2>/dev/null)
+    case "$id" in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+    f="$d/sub/$JIG_PTY-$id.json"
+    if [ "$1" = substart ]; then
+      printf '%s' "$input" | jq -c --argjson ts "$now" '{type: (.agent_type // "agente"), ts: $ts}' > "$f" 2>/dev/null
+    else
+      rm -f "$f"
+    fi ;;
+esac
+exit 0
+"#;
+
 /// `~/.config/jig/claude`: scripts y settings (compartidos).
 pub fn bridge_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|h| h.join(".config/jig/claude"))
@@ -75,6 +107,13 @@ fn shell_quote(path: &Path) -> String {
 }
 
 fn settings_json(dir: &Path) -> Value {
+    let tool = |kind: &str| {
+        serde_json::json!([{ "hooks": [{
+            "type": "command",
+            "command": format!("/bin/sh {} {kind}", shell_quote(&dir.join("tool.sh"))),
+            "timeout": 5
+        }]}])
+    };
     let hook = |event: &str| {
         serde_json::json!([{ "hooks": [{
             "type": "command",
@@ -94,7 +133,11 @@ fn settings_json(dir: &Path) -> Value {
             // Turno cortado por un error de la API: también terminó.
             "StopFailure": hook("stop"),
             "Notification": hook("notification"),
-            "SessionEnd": hook("end")
+            "SessionEnd": hook("end"),
+            "PreToolUse": tool("pre"),
+            "PostToolUse": tool("post"),
+            "SubagentStart": tool("substart"),
+            "SubagentStop": tool("substop")
         }
     })
 }
@@ -112,7 +155,7 @@ pub fn install(dir: &Path) -> std::io::Result<()> {
 }
 
 fn install_at(dir: &Path, run: &Path) -> std::io::Result<()> {
-    for d in [dir.to_path_buf(), dir.join("run"), run.join("events"), run.join("status")] {
+    for d in [dir.to_path_buf(), dir.join("run"), run.join("events"), run.join("status"), run.join("tool"), run.join("sub")] {
         fs::create_dir_all(&d)?;
         fs::set_permissions(&d, fs::Permissions::from_mode(0o700))?;
     }
@@ -127,6 +170,7 @@ fn install_at(dir: &Path, run: &Path) -> std::io::Result<()> {
     let _ = fs::remove_dir_all(dir.join("status"));
     write_atomic(&dir.join("hook.sh"), HOOK_SH)?;
     write_atomic(&dir.join("statusline.sh"), STATUSLINE_SH)?;
+    write_atomic(&dir.join("tool.sh"), TOOL_SH)?;
     let settings = serde_json::to_string_pretty(&settings_json(dir)).map_err(std::io::Error::other)?;
     write_atomic(&dir.join("settings.json"), &settings)
 }
@@ -151,12 +195,30 @@ pub fn forget(pty: u32) {
     if let Some(dir) = run_dir() {
         let _ = fs::remove_file(dir.join("events").join(format!("{pty}.json")));
         let _ = fs::remove_file(dir.join("status").join(format!("{pty}.json")));
+        let _ = fs::remove_file(dir.join("tool").join(format!("{pty}.json")));
+        for entry in fs::read_dir(dir.join("sub")).into_iter().flatten().flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&format!("{pty}-")) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Subagent {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub since: u64,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum BridgeMsg {
+    /// Herramienta en curso (`tool: None` = ninguna).
+    Tool { pty: u32, tool: Option<String>, target: Option<String>, agent: Option<String>, since: u64 },
+    /// Subagentes corriendo ahora en esa terminal.
+    Subagents { pty: u32, list: Vec<Subagent> },
     /// start | prompt | stop | notification | end
     Event { pty: u32, event: String, ts: u64, message: Option<String> },
     #[serde(rename_all = "camelCase")]
@@ -215,9 +277,50 @@ fn parse_event(pty: u32, v: &Value) -> Option<BridgeMsg> {
     })
 }
 
+/// `tool/12.json`: si no existe, la herramienta terminó.
+fn read_tool(pty: u32, path: &Path) -> BridgeMsg {
+    let v: Option<Value> = fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let text = |v: &Value, k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(|s| s.chars().take(160).collect::<String>());
+    match v {
+        Some(v) => BridgeMsg::Tool {
+            pty,
+            tool: text(&v, "tool"),
+            target: text(&v, "target"),
+            agent: text(&v, "agent"),
+            since: v["ts"].as_u64().unwrap_or(0),
+        },
+        None => BridgeMsg::Tool { pty, tool: None, target: None, agent: None, since: 0 },
+    }
+}
+
+/// `sub/12-agent-x.json`: todos los subagentes vivos de esa terminal.
+fn read_subagents(pty: u32, dir: &Path) -> BridgeMsg {
+    let prefix = format!("{pty}-");
+    let mut list: Vec<Subagent> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let id = name.strip_prefix(&prefix)?.strip_suffix(".json")?.to_string();
+            let v: Value = serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
+            Some(Subagent { id, kind: v["type"].as_str().unwrap_or("agente").chars().take(60).collect(), since: v["ts"].as_u64().unwrap_or(0) })
+        })
+        .collect();
+    list.sort_by_key(|s| s.since);
+    BridgeMsg::Subagents { pty, list }
+}
+
 /// `…/events/12.json` o `…/status/12.json` → mensaje validado.
 pub fn read_msg(path: &Path) -> Option<BridgeMsg> {
-    let pty: u32 = path.file_stem()?.to_str()?.parse().ok()?;
+    let parent = path.parent()?;
+    let stem = path.file_stem()?.to_str()?;
+    match parent.file_name()?.to_str()? {
+        "tool" => return stem.parse().ok().map(|pty| read_tool(pty, path)),
+        "sub" => return stem.split('-').next()?.parse().ok().map(|pty| read_subagents(pty, parent)),
+        _ => {}
+    }
+    let pty: u32 = stem.parse().ok()?;
     if path.extension()? != "json" || fs::metadata(path).ok()?.len() > MAX_FILE_BYTES {
         return None;
     }
@@ -358,6 +461,15 @@ mod tests {
         assert_eq!((context_pct, five_hour_pct, seven_day_pct), (Some(42.5), Some(30.0), None));
         assert_eq!(five_hour_resets.as_deref(), Some("1796"));
         assert_eq!(read_msg(&dir.join("status/x.json")), None);
+        // Herramienta en curso y subagentes (y el temporal `.12.123` no cuenta).
+        fs::write(dir.join("tool/4.json"), r#"{"id":"t1","tool":"Bash","target":"npm test","agent":null,"ts":9}"#).unwrap();
+        assert!(matches!(read_msg(&dir.join("tool/4.json")), Some(BridgeMsg::Tool { tool: Some(ref t), since: 9, .. }) if t == "Bash"));
+        fs::remove_file(dir.join("tool/4.json")).unwrap();
+        assert!(matches!(read_msg(&dir.join("tool/4.json")), Some(BridgeMsg::Tool { tool: None, .. })));
+        fs::write(dir.join("sub/4-agent-a1.json"), r#"{"type":"Explore","ts":3}"#).unwrap();
+        fs::write(dir.join("sub/5-agent-b2.json"), r#"{"type":"Plan","ts":3}"#).unwrap();
+        let Some(BridgeMsg::Subagents { pty: 4, list }) = read_msg(&dir.join("sub/4-agent-a1.json")) else { panic!("subagentes") };
+        assert_eq!(list, vec![Subagent { id: "agent-a1".into(), kind: "Explore".into(), since: 3 }]);
         fs::remove_dir_all(&base).unwrap();
     }
 }

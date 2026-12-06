@@ -5,6 +5,7 @@ mod deps;
 mod issues;
 mod mcp;
 mod ports;
+mod claude_agents;
 mod claude_bridge;
 mod claude_stats;
 mod claude_assets;
@@ -91,6 +92,7 @@ pub fn run() {
             watch::watch_start,
             claude_bridge::claude_bridge_start,
             claude_stats::claude_stats,
+            claude_agents::claude_agents,
             ports::listening_ports,
             ports::kill_port,
             ci::ci_runs,

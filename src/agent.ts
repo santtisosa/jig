@@ -40,8 +40,27 @@ export interface ClaudeLimits {
   at: number;
 }
 
+/** Lo que Claude está haciendo ahora (hooks PreToolUse/PostToolUse). */
+export interface Activity {
+  tool: string;
+  target: string | null;
+  /** Tipo de subagente si la herramienta la usa un subagente. */
+  agent: string | null;
+  since: number;
+}
+
+export interface SubagentInfo {
+  id: string;
+  type: string;
+  since: number;
+}
+
 interface AgentState {
   status: Record<string, AgentStatus>;
+  activity: Record<string, Activity>;
+  subagents: Record<string, SubagentInfo[]>;
+  /** Cuándo empezó el turno en curso (ms). */
+  turnStart: Record<string, number>;
   /** Por qué te espera (ej. "Claude necesita permiso para usar Bash"), si Claude lo dijo. */
   reason: Record<string, string>;
   meter: Record<string, ClaudeMeter>;
@@ -53,6 +72,9 @@ interface AgentState {
 
 export const useAgent = create<AgentState>()((set) => ({
   status: {},
+  activity: {},
+  subagents: {},
+  turnStart: {},
   reason: {},
   meter: {},
   limits: null,
@@ -172,6 +194,7 @@ export function acknowledge(project: string): void {
 
 /** La terminal principal se cerró (relanzar, renombrar, quitar): sin avisos fantasma. */
 export function resetAgent(project: string): void {
+  clearTurn(project);
   hooked.delete(project);
   pendingWhileWatching.delete(project);
   clearTimeout(silenceTimers.get(project));
@@ -204,9 +227,14 @@ export function syncDockBadge(): () => void {
     const waiting = Object.values(s.status).filter((st) => st === "attention").length;
     if (waiting === last) return;
     last = waiting;
-    void getCurrentWindow()
-      .setBadgeCount(waiting > 0 ? waiting : undefined)
-      .catch((e: unknown) => console.warn("[agent] badge", e));
+    try {
+      void getCurrentWindow()
+        .setBadgeCount(waiting > 0 ? waiting : undefined)
+        .catch((e: unknown) => console.warn("[agent] badge", e));
+    } catch (e) {
+      // Sin ventana de Tauri (navegador de desarrollo): no hay Dock que actualizar.
+      console.warn("[agent] badge", e);
+    }
   });
 }
 
@@ -225,7 +253,23 @@ export function unbindAgentPty(pty: number): void {
   ptyProject.delete(pty);
 }
 
+/** Saca la clave `key` de un registro (inmutable). */
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _gone, ...rest } = record;
+  return rest;
+}
+
+function clearTurn(project: string): void {
+  useAgent.setState((s) => ({
+    activity: without(s.activity, project),
+    subagents: without(s.subagents, project),
+    turnStart: without(s.turnStart, project),
+  }));
+}
+
 export type BridgeMsg =
+  | { kind: "tool"; pty: number; tool: string | null; target: string | null; agent: string | null; since: number }
+  | { kind: "subagents"; pty: number; list: SubagentInfo[] }
   | {
       kind: "event";
       pty: number;
@@ -278,6 +322,7 @@ function onEvent(project: string, event: string, message: string | null): void {
   silenceTimers.delete(project);
   // Claude salió (/exit, Ctrl+D): se vuelve a la detección por actividad.
   if (event === "end") {
+    clearTurn(project);
     hooked.delete(project);
     workStarted.delete(project);
     setReason(project, null);
@@ -290,6 +335,7 @@ function onEvent(project: string, event: string, message: string | null): void {
   if (event === "start") return;
   if (event === "prompt") {
     workStarted.set(project, Date.now());
+    useAgent.setState((s) => ({ turnStart: { ...s.turnStart, [project]: Date.now() } }));
     setReason(project, null);
     useAgent.getState().setStatus(project, "working");
     return;
@@ -300,6 +346,7 @@ function onEvent(project: string, event: string, message: string | null): void {
   }
   // stop: el turno terminó de verdad (no hace falta adivinar con silencios).
   workStarted.delete(project);
+  clearTurn(project);
   setReason(project, null);
   useAgent.setState((s) => ({ lastTurnEnd: { ...s.lastTurnEnd, [project]: Date.now() } }));
   const { activeProject, prefs } = useJig.getState();
@@ -313,6 +360,22 @@ function onEvent(project: string, event: string, message: string | null): void {
 
 export function handleBridgeMsg(msg: BridgeMsg): void {
   const project = ptyProject.get(msg.pty);
+  if (msg.kind === "tool") {
+    if (!project) return;
+    useAgent.setState((s) => ({
+      activity: msg.tool
+        ? { ...s.activity, [project]: { tool: msg.tool, target: msg.target, agent: msg.agent, since: msg.since * 1000 } }
+        : without(s.activity, project),
+    }));
+    return;
+  }
+  if (msg.kind === "subagents") {
+    if (!project) return;
+    useAgent.setState((s) => ({
+      subagents: msg.list.length > 0 ? { ...s.subagents, [project]: msg.list } : without(s.subagents, project),
+    }));
+    return;
+  }
   if (msg.kind === "status") {
     if (msg.fiveHourPct != null || msg.sevenDayPct != null) {
       useAgent.setState({

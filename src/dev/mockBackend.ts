@@ -338,6 +338,11 @@ export function installMockBackend(): void {
           scanned: 0,
         };
       }
+      case "claude_agents":
+        return [
+          { id: "70a82c92", name: "Migrar tests a vitest 5", cwd: `${ROOT}/nimbus`, kind: "background", state: "running", started_ms: Date.now() - 1_800_000, session_id: "s1" },
+          { id: "9d38b064", name: "Revisar PR #41", cwd: `${ROOT}/atlas`, kind: "background", state: "blocked", started_ms: Date.now() - 86_400_000, session_id: "s2" },
+        ];
       case "pty_foreground":
         return "claude";
       case "claude_bridge_start": {

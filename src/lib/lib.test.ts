@@ -9,6 +9,7 @@ import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
 import { portsOf } from "../ports";
+import { describeActivity, elapsed } from "./activity";
 import { compact, dailyTotals, modelName, money, streak, weekGrid } from "../claude/aggregate";
 import { branchForIssue } from "../code/project/IssuesSection";
 import { isClaudeProcess, sanitizeForPaste } from "../terminal/registry";
@@ -196,5 +197,19 @@ describe("uso de Claude", () => {
     expect(compact(1_250_000)).toBe("1,3 M");
     expect(money(4335.2)).toBe("US$ 4.335");
     expect(money(1.5)).toBe("US$ 1,50");
+  });
+});
+
+describe("actividad del agente", () => {
+  it("describe la herramienta en curso", () => {
+    expect(describeActivity({ tool: "Bash", target: "npm test" })).toBe("$ npm test");
+    expect(describeActivity({ tool: "Edit", target: "/a/src/api.ts" })).toBe("✎ api.ts");
+    expect(describeActivity({ tool: "mcp__context7__query_docs", target: null })).toBe("context7 · query docs");
+    expect(describeActivity({ tool: "Raro", target: null })).toBe("Raro");
+  });
+  it("muestra el tiempo del turno", () => {
+    expect(elapsed(0, 42_000)).toBe("42 s");
+    expect(elapsed(0, 125_000)).toBe("2 min");
+    expect(elapsed(0, 3_900_000)).toBe("1 h 5 min");
   });
 });

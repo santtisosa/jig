@@ -18,8 +18,10 @@ import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
 import { relativeTime } from "../lib/time";
+import { describeActivity, shortReason } from "../lib/activity";
+import { AsciiSpinner } from "../ui/Ascii";
 import { useJig, type Route } from "../store";
-import { IconButton, Kbd, Spinner } from "../ui/primitives";
+import { IconButton, Kbd } from "../ui/primitives";
 import { ProfileButton } from "./ProfileButton";
 import "./Sidebar.css";
 
@@ -37,7 +39,7 @@ export function ProjectDot({ project }: { project: Project }) {
 function RowStatus({ project }: { project: Project }) {
   const status = useAgent((s) => s.status[project.name] ?? "idle");
   const pr = useGithub((s) => s.prs[project.name]?.pr);
-  if (status === "working") return <Spinner size={12} />;
+  if (status === "working") return <AsciiSpinner label="Claude trabajando" />;
   if (status === "attention")
     return <span className="attention-dot" role="status" aria-label="Claude terminó y te espera" />;
   if (pr?.state === "OPEN" && pr.checks === "failing")
@@ -47,12 +49,16 @@ function RowStatus({ project }: { project: Project }) {
   return null;
 }
 
-/** "Claude needs your permission to use Bash" → "Pide permiso: Bash". */
-function shortReason(message: string): string {
-  const permission = /permission to use (.+)$/i.exec(message);
-  if (permission) return `Pide permiso: ${permission[1]}`;
-  if (/waiting for your input/i.test(message)) return "Te está esperando";
-  return message;
+/** Trabajando: qué hace ahora (herramienta) y cuántos subagentes tiene corriendo. */
+function WorkingDetail({ project }: { project: Project }) {
+  const activity = useAgent((s) => s.activity[project.name]);
+  const subagents = useAgent((s) => s.subagents[project.name]?.length ?? 0);
+  return (
+    <span className="row-detail is-accent is-working" title={activity ? describeActivity(activity) : undefined}>
+      <span className="truncate">{activity ? describeActivity(activity) : "Pensando…"}</span>
+      {subagents > 0 && <span className="row-subagents tabular">◇ {subagents}</span>}
+    </span>
+  );
 }
 
 /**
@@ -66,7 +72,7 @@ function RowDetail({ project }: { project: Project }) {
   const firstPort = usePorts((s) => portsOf(s.all, project.path)[0]?.port);
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const pr = useGithub((s) => s.prs[project.name]?.pr);
-  if (status === "working") return <span className="row-detail is-accent">Claude trabajando…</span>;
+  if (status === "working") return <WorkingDetail project={project} />;
   if (status === "attention") {
     return (
       <span className="row-detail is-accent" title={reason}>
