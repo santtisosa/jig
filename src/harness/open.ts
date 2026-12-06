@@ -28,13 +28,15 @@ export async function openRunInJig(run: HarnessRun): Promise<void> {
     path: run.cwd,
     group: base?.group,
     color: base?.color,
-    command: `claude --resume ${run.session_id}`,
+    // Shell, no otro claude: "Seguir" en el tablero ya usa esta sesión. Para
+    // retomarla a mano: claude --resume <id> (está en el detalle de la tarea).
+    command: "$SHELL",
   };
   try {
     const saved = await saveConfig({ ...config, projects: [...config.projects, project] });
     applyConfig(saved);
     useJig.getState().activate(project.name);
-    toast.ok("Tarea abierta como proyecto", "Revisá los cambios a la derecha; la terminal retoma al agente.");
+    toast.ok("Tarea abierta como proyecto", "Revisá los cambios a la derecha. Para hablar con el agente, usá Seguir en el tablero.");
   } catch (e) {
     toast.error("No pude abrirla", errorText(e));
   }

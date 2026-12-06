@@ -189,3 +189,8 @@ select {
 .workspace {
   position: relative;
 }
+/* Lo primero de cada lista no arranca dentro del desvanecido. */
+.projects,
+.palette-results {
+  padding-top: 10px;
+}

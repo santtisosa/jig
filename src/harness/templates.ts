@@ -45,15 +45,6 @@ export const TEMPLATES: Template[] = [
     model: "sonnet",
   },
   {
-    id: "deps",
-    label: "Actualizar dependencias",
-    title: "Actualizar dependencias (parches y menores)",
-    prompt:
-      "Actualizá las dependencias a sus versiones de parche y menores (no las mayores). Después corré build y tests y arreglá lo que se rompa. Listá al final qué actualizaste y qué mayores quedaron pendientes.",
-    mode: "edit",
-    model: "sonnet",
-  },
-  {
     id: "lint",
     label: "Limpiar lint",
     title: "Arreglar lint y tipos",

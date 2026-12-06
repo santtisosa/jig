@@ -119,6 +119,11 @@
   .harness-board.has-detail {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* En una columna, el detalle va arriba (si no, queda debajo de todo el tablero). */
+  .run-detail {
+    order: -1;
+    position: static;
+  }
 }
 .harness-columns {
   display: grid;
@@ -206,6 +211,7 @@
   line-height: 16px;
 }
 .run-headline {
+  display: block;
   margin: 0;
   color: var(--text-2);
   font-size: var(--text-sm);

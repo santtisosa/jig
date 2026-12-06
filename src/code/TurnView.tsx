@@ -7,24 +7,30 @@ import { relativeTime } from "../lib/time";
 import { useGit } from "../gitStore";
 import { useJig } from "../store";
 import { EmptyState, StatusLetter } from "../ui/primitives";
-import { useKeyedLoad, useRepoChoice } from "./project/shared";
+import { useAgent } from "../agent";
+import { RepoTabs, useKeyedLoad, useRepoChoice } from "./project/shared";
 
 /**
  * Lo que cambió desde la foto de antes del último mensaje a Claude: el trabajo
  * de ese turno, aunque haya otros cambios sin commitear de antes.
  */
 export function TurnView({ project }: { project: Project }) {
-  const { repo } = useRepoChoice(project);
+  const { repos, repo, choose } = useRepoChoice(project);
+  // Turno nuevo sin archivos cambiados igual tiene que refrescar.
+  const lastTurn = useAgent((s) => s.lastTurnEnd[project.name] ?? 0);
   // Cada vez que git avisa un cambio, se recalcula (el turno sigue en curso).
   const files = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files.map((f) => `${f.path}:${f.status}:${f.added}:${f.removed}`)).join("|") ?? "");
   const openTab = useJig((s) => s.openTab);
   const root = repo?.root ?? null;
-  const key = root ? `${root}:${project.path}:${files}` : null;
-  const { data: turn, error } = useKeyedLoad(key, root ? () => checkpointTurn(root, project.path) : null);
+  const key = root ? `${root}:${project.path}:${files}:${lastTurn}` : null;
+  // Se envuelve para distinguir "cargando" de "no hay turnos" (null).
+  const { data: loaded, error } = useKeyedLoad(key, root ? () => checkpointTurn(root, project.path).then((t) => ({ t })) : null);
+  const tabs = <RepoTabs repos={repos} current={root ?? undefined} onChoose={choose} />;
 
   if (!root) return <EmptyState icon={History} title="Este proyecto no usa git" />;
   if (error) return <EmptyState icon={History} title="No pude calcular el turno" tone="error">{error}</EmptyState>;
-  if (turn === null) return null;
+  if (!loaded) return tabs;
+  const turn = loaded.t;
   if (!turn) {
     return (
       <EmptyState icon={History} title="Todavía no hay turnos">
@@ -43,6 +49,7 @@ export function TurnView({ project }: { project: Project }) {
   const removed = turn.files.reduce((n, f) => n + f.removed, 0);
   return (
     <div className="changes">
+      {tabs}
       <div className="changes-summary">
         <span>
           {turn.files.length} {turn.files.length === 1 ? "archivo" : "archivos"} · desde {relativeTime(turn.created_ms)}
@@ -60,7 +67,10 @@ export function TurnView({ project }: { project: Project }) {
               type="button"
               className="row-main"
               title={`${f.rel} — comparar con antes del turno`}
-              onClick={() => openTab(project.name, { path: f.path, mode: "diff", rev: turn.sha, revLabel: "antes del turno" })}
+              // Archivo nuevo en el turno: no existía en la foto, se compara contra vacío (HEAD).
+              onClick={() =>
+                openTab(project.name, f.status === "A" ? { path: f.path, mode: "diff" } : { path: f.path, mode: "diff", rev: turn.sha, revLabel: "antes del turno" })
+              }
             >
               <FileIcon name={f.rel} />
               <span className={`row-label truncate ${kind === "deleted" ? "is-deleted" : ""}`}>

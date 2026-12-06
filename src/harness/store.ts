@@ -1,8 +1,13 @@
 import { create } from "zustand";
 
-import { errorText, harnessDiscard, harnessWatch, type HarnessRun } from "../api";
+import { errorText, harnessDiscard, harnessWatch, saveConfig, type HarnessRun } from "../api";
+import { applyConfig } from "../boot";
+import { useJig } from "../store";
 import { toast } from "../ui/toast";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
+
+/** Lo que va en "Para revisar": terminó, falló o se detuvo. */
+export const REVIEW_STATUSES: HarnessRun["status"][] = ["review", "failed", "stopped"];
 
 interface HarnessStore {
   runs: HarnessRun[];
@@ -49,12 +54,31 @@ export function startHarnessWatch(): void {
     });
 }
 
-export async function discardRun(run: HarnessRun): Promise<void> {
+/** Devuelve "unmerged" si la rama tiene commits sin mergear (la UI ofrece descartar igual). */
+export async function discardRun(run: HarnessRun, force = false): Promise<"ok" | "unmerged" | "error"> {
   try {
-    await harnessDiscard(run.id);
+    await harnessDiscard(run.id, force);
+    await forgetRunProject(run);
     useHarness.getState().remove(run.id);
     toast.ok("Tarea descartada", run.worktree ? "Se borraron su worktree y su rama." : undefined);
+    return "ok";
   } catch (e) {
-    toast.error("No pude descartarla", errorText(e));
+    const text = errorText(e);
+    if (text.includes("commits que no están")) {
+      toast.error("Tiene commits sin mergear", "Tocá «Descartar igual» si ya no te sirven.");
+      return "unmerged";
+    }
+    toast.error("No pude descartarla", text);
+    return "error";
   }
+}
+
+/** Si la tarea se abrió como proyecto ("Revisar en Jig"), se saca de la lista. */
+async function forgetRunProject(run: HarnessRun): Promise<void> {
+  const config = useJig.getState().config;
+  if (!config || !run.worktree) return;
+  const stale = config.projects.filter((p) => p.path === run.cwd);
+  if (stale.length === 0) return;
+  const saved = await saveConfig({ ...config, projects: config.projects.filter((p) => p.path !== run.cwd) });
+  applyConfig(saved);
 }

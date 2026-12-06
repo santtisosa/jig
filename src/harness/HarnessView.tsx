@@ -5,7 +5,7 @@ import { Stat, ViewShell } from "../views/ViewShell";
 import { LaunchCard } from "./LaunchCard";
 import { RunCard } from "./RunCard";
 import { RunDetail } from "./RunDetail";
-import { useHarness } from "./store";
+import { REVIEW_STATUSES, useHarness } from "./store";
 import "./harness.css";
 
 const TICK_MS = 1000;
@@ -20,7 +20,7 @@ interface Column {
 
 const COLUMNS: Column[] = [
   { id: "active", title: "En curso", statuses: ["running", "queued"], empty: "Nada corriendo." },
-  { id: "review", title: "Para revisar", statuses: ["review", "failed", "stopped"], empty: "Cuando una tarea termina, aparece acá." },
+  { id: "review", title: "Para revisar", statuses: REVIEW_STATUSES, empty: "Cuando una tarea termina, aparece acá." },
   { id: "done", title: "Listas", statuses: ["done"], empty: "Las que ya revisaste." },
 ];
 
@@ -52,7 +52,7 @@ export function HarnessView() {
     >
       <div className="stats">
         <Stat label="Trabajando" value={count("running")} detail={`${count("queued")} en cola · hasta 3 a la vez`} />
-        <Stat label="Para revisar" value={count("review")} detail="Abrilas en Jig para ver el diff" />
+        <Stat label="Para revisar" value={runs.filter((r) => REVIEW_STATUSES.includes(r.status)).length} detail="Abrilas en Jig para ver el diff" />
         <Stat label="Gasto de hoy" value={`US$ ${spentToday.toFixed(2).replace(".", ",")}`} detail={`${today.length} tareas en 24 h`} />
       </div>
       <LaunchCard />

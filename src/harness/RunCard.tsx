@@ -58,22 +58,28 @@ export function RunCard({ run, isSelected, now, onSelect }: RunCardProps) {
   const until = run.status === "running" ? now : (run.finished_ms ?? now);
   const spent = Math.min(1, run.budget_usd > 0 ? run.cost_usd / run.budget_usd : 0);
   return (
-    <button type="button" className={`run-card is-${run.status} ${isSelected ? "is-selected" : ""}`} onClick={onSelect} aria-pressed={isSelected}>
-      <header className="run-card-head">
+    <button
+      type="button"
+      className={`run-card is-${run.status} ${isSelected ? "is-selected" : ""}`}
+      onClick={onSelect}
+      aria-pressed={isSelected}
+      aria-label={`${run.title} · ${statusLabel(run)}`}
+    >
+      <span className="run-card-head">
         <StatusGlyph run={run} />
         <span className="run-title truncate">{run.title}</span>
         <span className="run-mode">{run.mode === "plan" ? "lectura" : run.model}</span>
-      </header>
-      <p className={`run-headline truncate ${run.status === "running" ? "mono" : ""} ${run.error ? "is-error" : ""}`} title={runHeadline(run)}>
+      </span>
+      <span className={`run-headline truncate ${run.status === "running" ? "mono" : ""} ${run.error ? "is-error" : ""}`} title={runHeadline(run)}>
         {runHeadline(run)}
-      </p>
-      <footer className="run-card-foot tabular">
+      </span>
+      <span className="run-card-foot tabular">
         <span className="run-project truncate">{run.project_name}</span>
         {run.status !== "queued" && <span>{elapsed(since, until)}</span>}
         <span>
           US$ {run.cost_usd.toFixed(2).replace(".", ",")} / {run.budget_usd.toFixed(2).replace(".", ",")}
         </span>
-      </footer>
+      </span>
       <span className="run-budget" aria-hidden>
         <span style={{ width: `${spent * 100}%` }} />
       </span>

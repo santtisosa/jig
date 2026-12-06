@@ -19,12 +19,14 @@ const KIND_MARK: Record<HarnessRun["events"][number]["kind"], string> = {
 const CONFIRM_MS = 3000;
 
 function Timeline({ run }: { run: HarnessRun }) {
-  const endRef = useRef<HTMLLIElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  // Se baja dentro de la lista, sin mover el resto de la vista.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
+    const ol = listRef.current;
+    if (ol) ol.scrollTop = ol.scrollHeight;
   }, [run.events.length]);
   return (
-    <ol className="run-timeline">
+    <ol ref={listRef} className="run-timeline">
       {run.events.map((e, i) => (
         <li key={`${e.ts}-${i}`} className={`run-event is-${e.kind}`}>
           <span className="run-event-mark" aria-hidden>
@@ -33,13 +35,13 @@ function Timeline({ run }: { run: HarnessRun }) {
           <span className={e.kind === "tool" ? "mono" : ""}>{e.text}</span>
         </li>
       ))}
-      <li ref={endRef} aria-hidden />
     </ol>
   );
 }
 
 function Actions({ run }: { run: HarnessRun }) {
   const [isConfirming, setIsConfirming] = useState(false);
+  const [needsForce, setNeedsForce] = useState(false);
   const isActive = run.status === "running" || run.status === "queued";
   const discard = () => {
     if (!isConfirming) {
@@ -47,7 +49,7 @@ function Actions({ run }: { run: HarnessRun }) {
       setTimeout(() => setIsConfirming(false), CONFIRM_MS);
       return;
     }
-    void discardRun(run);
+    void discardRun(run, needsForce).then((r) => setNeedsForce(r === "unmerged"));
   };
   return (
     <div className="run-actions">
@@ -72,7 +74,7 @@ function Actions({ run }: { run: HarnessRun }) {
       {!isActive && (
         <button type="button" className={`btn ${isConfirming ? "btn-danger" : "btn-ghost"}`} onClick={discard} title={run.worktree ? "Borra la tarea, su worktree y su rama" : "Quita la tarea"}>
           <Trash2 size={12} strokeWidth={1.75} aria-hidden />
-          {isConfirming ? "¿Descartar?" : "Descartar"}
+          {needsForce ? "Descartar igual" : isConfirming ? "¿Descartar?" : "Descartar"}
         </button>
       )}
     </div>

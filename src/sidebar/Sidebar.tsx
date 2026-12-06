@@ -22,7 +22,7 @@ import { describeActivity, shortReason } from "../lib/activity";
 import { AsciiSpinner } from "../ui/Ascii";
 import { useJig, type Route } from "../store";
 import { IconButton, Kbd } from "../ui/primitives";
-import { useHarness } from "../harness/store";
+import { REVIEW_STATUSES, useHarness } from "../harness/store";
 import { ProfileButton } from "./ProfileButton";
 import "./Sidebar.css";
 
@@ -147,7 +147,7 @@ function ViewNav() {
   const working = Object.values(statuses).filter((st) => st === "working").length;
   const waiting = Object.values(statuses).filter((st) => st === "attention").length;
   const harnessRunning = useHarness((s) => s.runs.filter((r) => r.status === "running").length);
-  const harnessReview = useHarness((s) => s.runs.filter((r) => r.status === "review").length);
+  const harnessReview = useHarness((s) => s.runs.filter((r) => REVIEW_STATUSES.includes(r.status)).length);
   const items: Array<{ id: Route; label: string; icon: LucideIcon; badge?: React.ReactNode }> = [
     {
       id: "agents",

@@ -135,7 +135,12 @@ export function WeekHeatmap({ grid, unit }: { grid: number[][]; unit: string }) 
           <span>Pasá el puntero por una celda</span>
         )}
       </figcaption>
-      <div className="heatmap-grid" onPointerLeave={() => setActive(null)}>
+      <div
+        className="heatmap-grid"
+        role="img"
+        aria-label={`Mapa de calor de ${unit} por día y hora; el máximo es ${top.toLocaleString("es-UY")} en una hora`}
+        onPointerLeave={() => setActive(null)}
+      >
         {grid.map((row, d) => (
           <div key={d} className="heatmap-row">
             <span className="heatmap-day">{DAYS[d]}</span>
@@ -143,22 +148,34 @@ export function WeekHeatmap({ grid, unit }: { grid: number[][]; unit: string }) 
               <span
                 key={h}
                 className="heatmap-cell"
-                tabIndex={0}
-                aria-label={`${DAYS[d]} ${h} h: ${v} ${unit}`}
+                aria-hidden
                 style={{ "--level": top > 0 ? v / top : 0 } as React.CSSProperties}
                 onPointerEnter={() => setActive({ d, h })}
-                onFocus={() => setActive({ d, h })}
               />
             ))}
           </div>
         ))}
-        <div className="heatmap-row heatmap-hours" aria-hidden>
+        <div className="heatmap-row heatmap-hours">
           <span className="heatmap-day" />
           {Array.from({ length: 24 }, (_, h) => (
             <span key={h}>{h % 6 === 0 ? h : ""}</span>
           ))}
         </div>
       </div>
+      <details className="chart-table">
+        <summary>Ver como tabla</summary>
+        <table>
+          <tbody>
+            {grid.map((row, d) => (
+              <tr key={d}>
+                <td>{DAYS[d]}</td>
+                <td className="tabular">{row.reduce((a, b) => a + b, 0).toLocaleString("es-UY")} {unit}</td>
+                <td className="tabular">pico a las {row.indexOf(Math.max(...row))} h</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </figure>
   );
 }

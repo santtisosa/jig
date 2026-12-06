@@ -37,10 +37,11 @@ export function ReviewBar({ project }: { project: Project }) {
     });
   };
 
-  if (!pending && comments.length === 0) return null;
+  const isPendingHere = !!pending && isInside(pending.path, project.path);
+  if (!isPendingHere && comments.length === 0) return null;
   return (
     <div className="review-bar">
-      {pending && isInside(pending.path, project.path) && (
+      {pending && isPendingHere && (
         <form
           className="review-input"
           onSubmit={(e) => {

@@ -37,6 +37,7 @@ export function TodosSection({ project }: { project: Project }) {
 
   return (
     <Section
+      key={files ? "listo" : "cargando"}
       title="Te toca a vos"
       badge={total > 0 ? <span className="pv-badge is-warn tabular">{total}</span> : null}
       isInitiallyOpen={total > 0}

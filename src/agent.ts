@@ -159,6 +159,7 @@ function watchSilence(project: string): void {
       silenceTimers.delete(project);
       if (useAgent.getState().status[project] === "working") {
         workStarted.delete(project);
+        clearTurn(project);
         useAgent.getState().setStatus(project, "idle");
       }
     }, HOOKED_SILENCE_MS),
@@ -335,7 +336,8 @@ function onEvent(project: string, event: string, message: string | null): void {
   if (event === "start") return;
   if (event === "prompt") {
     workStarted.set(project, Date.now());
-    useAgent.setState((s) => ({ turnStart: { ...s.turnStart, [project]: Date.now() } }));
+    // Turno nuevo: la herramienta del anterior ya no corre (los subagentes en segundo plano sí).
+    useAgent.setState((s) => ({ turnStart: { ...s.turnStart, [project]: Date.now() }, activity: without(s.activity, project) }));
     setReason(project, null);
     useAgent.getState().setStatus(project, "working");
     return;

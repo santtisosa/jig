@@ -107,5 +107,10 @@ export function AsciiSpinner({ kind = "braille", label }: { kind?: "braille" | "
     }, 90);
     return () => clearInterval(timer);
   }, [kind]);
-  return <span ref={ref} className="ascii-spinner" role="status" aria-label={label} />;
+  // El glifo cambia cada 90 ms: queda fuera del árbol de accesibilidad (no es live region).
+  return (
+    <span className="ascii-spinner" role="img" aria-label={label}>
+      <span ref={ref} aria-hidden />
+    </span>
+  );
 }

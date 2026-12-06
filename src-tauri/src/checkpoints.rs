@@ -14,6 +14,8 @@ use crate::roots::Roots;
 /// `refs/worktree/…` es propio de cada worktree: dos agentes en paralelo no se
 /// pisan los checkpoints (git ≥ 2.25).
 const REF_PREFIX: &str = "refs/worktree/jig/checkpoints/";
+/// Prefijo de las fotos que saca Jig antes de cada turno (ver agent.ts).
+const TURN_LABEL: &str = "Antes del turno";
 /// Se guardan los últimos N por repo; los más viejos se borran solos.
 const KEEP: usize = 40;
 
@@ -157,7 +159,11 @@ pub struct TurnDiff {
 
 /// Qué cambió desde la última foto (la de antes del turno de Claude) hasta ahora.
 fn turn(repo: &Path, scope: &str) -> Result<Option<TurnDiff>, String> {
-    let Some((refname, sha)) = list_refs(repo)?.into_iter().next() else { return Ok(None) };
+    // La foto de antes del turno (no la de "antes de restaurar" ni una manual).
+    let turn_ref = list_refs(repo)?
+        .into_iter()
+        .find(|(_, sha)| git(repo, &["log", "-1", "--format=%s", sha]).is_ok_and(|l| l.starts_with(TURN_LABEL)));
+    let Some((refname, sha)) = turn_ref else { return Ok(None) };
     let current = snapshot_tree(repo)?;
     let spec = pathspec(scope);
     let status = git(repo, &["diff-tree", "-r", "-z", "--name-status", "--no-renames", &sha, &current, "--", spec])?;
@@ -292,7 +298,7 @@ mod tests {
 
         fs::write(repo.join("a.txt"), "dos").unwrap();
         fs::write(repo.join("nuevo.txt"), "n").unwrap();
-        let sha = create(&repo, "turno 1").unwrap().unwrap();
+        let sha = create(&repo, "Antes del turno de Claude · 10:00").unwrap().unwrap();
         assert!(create(&repo, "sin cambios").unwrap().is_none(), "misma foto no se repite");
         // El index no se tocó: nuevo.txt sigue sin trackear.
         assert!(git(&repo, &["status", "--porcelain"]).unwrap().contains("?? nuevo.txt"));

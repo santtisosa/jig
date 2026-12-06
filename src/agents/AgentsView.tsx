@@ -17,6 +17,8 @@ const BACKGROUND_POLL_MS = 10_000;
 /** El reloj de los turnos en curso. */
 const TICK_MS = 1000;
 const MAX_BACKGROUND = 40;
+const BG_STATE_LABEL: Record<string, string> = { running: "Trabajando", blocked: "Te espera", idle: "En reposo", completed: "Terminó", failed: "Falló" };
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now());
@@ -61,10 +63,13 @@ function AgentCard({ project, status, now }: AgentCardProps) {
   const headline = useHeadline(project, status, now);
 
   return (
-    <button type="button" className={`agent-card is-${status}`} onClick={() => activate(project.name)}>
+    <article className={`agent-card is-${status}`}>
       <header className="agent-card-head">
         <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} aria-hidden />
-        <span className="agent-name truncate">{project.name}</span>
+        {/* Botón estirado: toda la tarjeta lleva a la terminal, con un nombre accesible corto. */}
+        <button type="button" className="agent-name agent-open truncate" onClick={() => activate(project.name)} aria-label={`Ir a ${project.name}`}>
+          {project.name}
+        </button>
         {branch && <span className="agent-branch mono truncate">{branch}</span>}
         <span className="agent-state">
           {status === "working" && <AsciiSpinner label="Trabajando" />}
@@ -97,7 +102,7 @@ function AgentCard({ project, status, now }: AgentCardProps) {
           <ArrowRight size={13} strokeWidth={1.75} />
         </span>
       </footer>
-    </button>
+    </article>
   );
 }
 
@@ -178,7 +183,7 @@ function BackgroundAgents() {
       <ul className="bg-agents">
         {agents?.slice(0, MAX_BACKGROUND).map((a) => (
           <li key={a.id} className="bg-agent">
-            <span className={`bg-state is-${a.state ?? "unknown"}`}>{a.state ?? "—"}</span>
+            <span className={`bg-state is-${a.state ?? "unknown"}`}>{a.state ? (BG_STATE_LABEL[a.state] ?? a.state) : "—"}</span>
             <div className="bg-text">
               <span className="truncate">{a.name ?? a.id}</span>
               <span className="pv-sub truncate">
@@ -228,8 +233,8 @@ export function AgentsView() {
     <ViewShell title="Agentes" pattern="rain" subtitle="En qué está cada Claude, en todos tus proyectos. Tocá uno para ir a su terminal.">
       <div className="stats">
         <Stat label="Te esperan" value={attention.length} detail="Permisos o turnos terminados" />
-        <Stat label="Trabajando" value={working.length} detail={`${subCount} subagentes corriendo`} />
-        <Stat label="En reposo" value={idle.length} detail={`${projects.length} terminales abiertas`} />
+        <Stat label="Trabajando" value={working.length} detail={`${plural(subCount, "subagente corriendo", "subagentes corriendo")}`} />
+        <Stat label="En reposo" value={idle.length} detail={plural(projects.length, "terminal abierta", "terminales abiertas")} />
         <LimitsStat />
       </div>
       <div className="agent-groups">
