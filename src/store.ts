@@ -14,6 +14,9 @@ export interface OpenTab {
   mode: OpenMode;
   /** Línea a mostrar al abrir (resultado de búsqueda); se consume una vez. */
   line?: number;
+  /** Con `mode: "diff"`: comparar contra este commit en vez de HEAD (línea de tiempo). */
+  rev?: string;
+  revLabel?: string;
 }
 
 export interface ProjectTabs {

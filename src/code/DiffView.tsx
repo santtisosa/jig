@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import { FileWarning } from "lucide-react";
 
-import { errorText, gitHeadFile, readFile } from "../api";
+import { errorText, gitFileAt, gitHeadFile, readFile } from "../api";
 import { useJig } from "../store";
 import { EmptyState } from "../ui/primitives";
 import { editorOptions, JIG_THEME, languageOf, releaseDiffModels, type monaco } from "./monaco";
@@ -18,7 +18,8 @@ interface Sides {
 const UNSHOWABLE = /binario|1 MB|UTF-8/;
 
 /** HEAD vs working tree, solo lectura. Archivo nuevo → HEAD vacío; borrado → disco vacío. */
-export function DiffView({ path }: { path: string }) {
+/** HEAD vs disco, o (con `rev`) esa versión del historial vs disco. */
+export function DiffView({ path, rev }: { path: string; rev?: string }) {
   const [sides, setSides] = useState<Sides | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fontSize = useJig((s) => s.prefs.editorFontSize);
@@ -38,13 +39,13 @@ export function DiffView({ path }: { path: string }) {
       if (UNSHOWABLE.test(errorText(e))) throw e;
       return ""; // borrado: el lado derecho queda vacío
     });
-    Promise.all([gitHeadFile(path), disk])
+    Promise.all([rev ? gitFileAt(path, rev) : gitHeadFile(path), disk])
       .then(([head, diskText]) => {
         setSides({ head, disk: diskText });
         setError(null);
       })
       .catch((e: unknown) => setError(errorText(e)));
-  }, [path]);
+  }, [path, rev]);
 
   useEffect(load, [load]);
   useFsChange((paths) => {

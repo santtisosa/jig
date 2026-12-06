@@ -1,4 +1,5 @@
-import { AtSign, ChevronRight, FileDiff, FilePen, LocateFixed, MousePointerClick, X } from "lucide-react";
+import { AtSign, ChevronRight, FileDiff, FilePen, History, LocateFixed, MousePointerClick, X } from "lucide-react";
+import { useState } from "react";
 
 import type { Project } from "../api";
 import { useGit } from "../gitStore";
@@ -10,6 +11,7 @@ import { DiffView } from "./DiffView";
 import { useDrafts } from "./drafts";
 import { FileEditor } from "./FileEditor";
 import { mentionInClaude } from "./mention";
+import { Timeline } from "./Timeline";
 
 function Tab({ project, tab, isActive }: { project: Project; tab: OpenTab; isActive: boolean }) {
   const isDirty = useDrafts((s) => tab.path in s.drafts);
@@ -35,7 +37,7 @@ function Tab({ project, tab, isActive }: { project: Project; tab: OpenTab; isAct
       >
         <FileIcon name={name} size={14} />
         <span className="truncate">{name}</span>
-        {tab.mode === "diff" && <span className="tab-mode">diff</span>}
+        {tab.mode === "diff" && <span className="tab-mode">{tab.revLabel ?? "diff"}</span>}
       </button>
       <button
         type="button"
@@ -65,6 +67,7 @@ function Breadcrumb({ project, path }: { project: Project; path: string }) {
 }
 
 export function EditorArea({ project }: { project: Project }) {
+  const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const { tabs, active } = useJig((s) => tabsOf(s, project.name));
   const openTab = useJig((s) => s.openTab);
   const setCodeView = useJig((s) => s.setCodeView);
@@ -99,7 +102,7 @@ export function EditorArea({ project }: { project: Project }) {
             aria-pressed={current.mode === "diff"}
             disabled={!hasChange && current.mode !== "diff"}
             title={hasChange ? "Ver qué cambió respecto del último commit" : "Este archivo no tiene cambios"}
-            onClick={() => openTab(project.name, { ...current, mode: "diff" })}
+            onClick={() => openTab(project.name, { path: current.path, mode: "diff" })}
           >
             <FileDiff size={13} strokeWidth={1.75} aria-hidden />
             Cambios
@@ -108,12 +111,24 @@ export function EditorArea({ project }: { project: Project }) {
             type="button"
             className={current.mode === "edit" ? "is-on" : ""}
             aria-pressed={current.mode === "edit"}
-            onClick={() => openTab(project.name, { ...current, mode: "edit" })}
+            onClick={() => openTab(project.name, { path: current.path, mode: "edit" })}
           >
             <FilePen size={13} strokeWidth={1.75} aria-hidden />
             Editar
           </button>
         </div>
+        <span className="timeline-anchor">
+          <IconButton
+            icon={History}
+            label="Historial del archivo"
+            size={14}
+            isActive={isTimelineOpen}
+            onClick={() => setIsTimelineOpen(!isTimelineOpen)}
+          />
+          {isTimelineOpen && (
+            <Timeline project={project} path={current.path} onClose={() => setIsTimelineOpen(false)} />
+          )}
+        </span>
         <IconButton
           icon={AtSign}
           label="Mencionar en Claude (seleccioná líneas para citarlas)"
@@ -130,7 +145,7 @@ export function EditorArea({ project }: { project: Project }) {
       </div>
       <div className="editor-body">
         {current.mode === "diff" ? (
-          <DiffView key={current.path} path={current.path} />
+          <DiffView key={`${current.path}@${current.rev ?? "HEAD"}`} path={current.path} rev={current.rev} />
         ) : (
           // key: archivo nuevo = editor nuevo; el estado del anterior no se mezcla.
           <FileEditor key={current.path} path={current.path} line={current.line} />
