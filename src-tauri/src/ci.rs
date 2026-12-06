@@ -70,6 +70,8 @@ pub async fn ci_runs(roots: State<'_, Roots>, repo: String, branch: String) -> R
 
 /// `2026-12-05T10:00:00.1234567Z texto` → `texto` (gh antepone la hora a cada línea).
 fn strip_timestamp(line: &str) -> &str {
+    // La primera línea de cada paso puede traer un BOM antes de la hora.
+    let line = line.trim_start_matches('\u{feff}');
     let b = line.as_bytes();
     let looks_like = b.len() > 20 && b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[..4].iter().all(u8::is_ascii_digit);
     match (looks_like, line.find("Z ")) {
@@ -104,7 +106,41 @@ fn tidy_log(raw: &str) -> String {
     out
 }
 
-/// Log de los pasos que fallaron (`--log-failed`), ordenado y recortado al final.
+/// Líneas antes y después de cada error que se conservan al recortar.
+const CONTEXT_BEFORE: usize = 60;
+const CONTEXT_AFTER: usize = 15;
+
+fn is_error_line(line: &str) -> bool {
+    let l = line.trim_start();
+    l.starts_with("##[error]") || l.starts_with("FAIL") || l.starts_with("--- FAIL") || l.starts_with("panic:")
+        || l.contains("Error:") || l.contains("error[E")
+}
+
+/// Un log enorme termina con la limpieza del runner: lo que importa está
+/// alrededor de los errores. Se queda con esas ventanas (y, si no hay, el final).
+fn focus_errors(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let hits: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| is_error_line(l)).map(|(i, _)| i).collect();
+    if hits.is_empty() {
+        return tail_chars(text, max);
+    }
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for i in hits {
+        let (start, end) = (i.saturating_sub(CONTEXT_BEFORE), (i + CONTEXT_AFTER + 1).min(lines.len()));
+        match ranges.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => ranges.push((start, end)),
+        }
+    }
+    let picked: Vec<String> = ranges.iter().map(|(a, b)| lines[*a..*b].join("\n")).collect();
+    // Si aun así es mucho, ganan los últimos errores (suelen ser la causa final).
+    tail_chars(&picked.join("\n…\n"), max)
+}
+
+/// Log de los pasos que fallaron (`--log-failed`), ordenado y recortado alrededor de los errores.
 #[tauri::command]
 pub async fn ci_failed_log(roots: State<'_, Roots>, repo: String, run_id: u64) -> Result<String, String> {
     let repo = roots.check(&repo)?;
@@ -113,7 +149,7 @@ pub async fn ci_failed_log(roots: State<'_, Roots>, repo: String, run_id: u64) -
         if log.trim().is_empty() {
             return Err("GitHub no devolvió log de pasos fallidos (puede que todavía no esté listo).".into());
         }
-        Ok(tail_chars(&tidy_log(&log), MAX_LOG_CHARS))
+        Ok(focus_errors(&tidy_log(&log), MAX_LOG_CHARS))
     })
     .await
 }
@@ -140,10 +176,26 @@ mod tests {
         assert!(!is_branch_name("a;b"));
     }
 
+    /// `cargo test -- --ignored real_failed_log --nocapture` (JIG_REPO=<repo> JIG_RUN=<id>)
+    #[test]
+    #[ignore]
+    fn real_failed_log() {
+        let repo = std::env::var("JIG_REPO").unwrap();
+        let run = std::env::var("JIG_RUN").unwrap();
+        let log = gh(Path::new(&repo), &["run", "view", &run, "--log-failed"], LOG_TIMEOUT).unwrap();
+        let tidy = tidy_log(&log);
+        let focused = focus_errors(&tidy, 4000);
+        println!("{} → {} → {} chars\n{}", log.len(), tidy.len(), focused.len(), focused);
+    }
+
     #[test]
     fn tidies_failed_logs() {
         let raw = "test\tRun npm test\t2026-12-05T10:00:00.1234567Z > vitest run\ntest\tRun npm test\t2026-12-05T10:00:01.0000000Z FAIL a.test.ts\nbuild\tSetup\tok\n";
         assert_eq!(tidy_log(raw), "▸ test › Run npm test\n> vitest run\nFAIL a.test.ts\n\n▸ build › Setup\nok\n");
         assert_eq!(strip_timestamp("sin hora"), "sin hora");
+        let noisy = format!("{}##[error]boom\n{}", "ruido\n".repeat(200), "limpieza\n".repeat(200));
+        let focused = focus_errors(&noisy, 900);
+        assert!(focused.contains("##[error]boom"), "el error sobrevive al recorte");
+        assert_eq!(strip_timestamp("\u{feff}2026-11-30T07:16:47.5846466Z Current runner"), "Current runner");
     }
 }

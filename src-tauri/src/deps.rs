@@ -217,3 +217,22 @@ mod tests {
         assert_eq!(pkgs, vec![Outdated { name: "github.com/a/b".into(), current: "v1.2.0".into(), latest: "v2.0.0".into(), bump: "major".into() }]);
     }
 }
+
+#[cfg(test)]
+mod real {
+    /// `cargo test -- --ignored real_integrations --nocapture` (JIG_PROJECT=<carpeta>)
+    #[test]
+    #[ignore]
+    fn real_integrations() {
+        let dir = std::path::PathBuf::from(std::env::var("JIG_PROJECT").unwrap());
+        let home = dirs::home_dir().unwrap();
+        for g in super::report(&dir) {
+            println!("deps {} {} → {} desactualizadas, error {:?}", g.dir, g.ecosystem, g.packages.len(), g.error);
+            for p in g.packages.iter().take(3) {
+                println!("   {} {} → {} ({})", p.name, p.current, p.latest, p.bump);
+            }
+        }
+        println!("cloudrun {:?}", crate::cloudrun::detect(&dir));
+        println!("mcp {:?}", crate::mcp::configured(&home, &dir));
+    }
+}

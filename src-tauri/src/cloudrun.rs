@@ -86,7 +86,9 @@ pub fn detect(root: &Path) -> Vec<DeployTarget> {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|f| f.starts_with("cloudbuild") && (f.ends_with(".yaml") || f.ends_with(".yml")))
             .collect();
-        files.sort();
+        // El cloudbuild.yaml principal primero: si una variante (admin, staging) apunta
+        // al mismo servicio, la fuente que se muestra es la principal.
+        files.sort_by_key(|f| (!f.starts_with("cloudbuild.y"), f.clone()));
         for file in files {
             let source = if name.is_empty() { file.clone() } else { format!("{name}/{file}") };
             let Some(target) = fs::read_to_string(dir.join(&file)).ok().and_then(|t| target_of(&t, source)) else {
