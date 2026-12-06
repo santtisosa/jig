@@ -146,6 +146,14 @@ const BANNER = [
 ].join("\r\n");
 
 let nextPty = 1;
+const DELETED: Record<string, true> = {};
+
+declare global {
+  interface Window {
+    /** Solo dev: simula que alguien (Claude) escribió un archivo y avisa al watcher. */
+    __jigWriteFile?: (path: string, text: string | null) => void;
+  }
+}
 
 /** Calendario inventado: 53 semanas que terminan hoy, con un patrón determinístico. */
 function mockCalendar() {
@@ -209,6 +217,7 @@ export function installMockBackend(): void {
       case "list_files":
         return listFilesUnder(path);
       case "read_file":
+        if (path.endsWith("/deleted.ts") || (path in DELETED)) throw new Error("no pude leer: No such file");
         return FILES[path] ?? `// ${path}\n`;
       case "write_file":
         FILES[path] = args.text as string;
@@ -219,6 +228,20 @@ export function installMockBackend(): void {
         const text = startup === "claude" ? BANNER.replace("CWD", args.cwd as string) : `$ ${startup}\r\n`;
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         return nextPty++;
+      }
+      case "watch_start": {
+        const channel = args.onChange as Channel<string[]>;
+        window.__jigWriteFile = (file, text) => {
+          if (text === null) {
+            delete FILES[file];
+            DELETED[file] = true;
+          } else {
+            FILES[file] = text;
+            delete DELETED[file];
+          }
+          channel.onmessage([file]);
+        };
+        return null;
       }
       case "search_text": {
         const q = String(args.query).toLowerCase();

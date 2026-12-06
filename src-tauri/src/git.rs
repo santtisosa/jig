@@ -241,14 +241,59 @@ fn visible_toplevel(dir: &Path, top: &Path) -> PathBuf {
     }
 }
 
-fn status_of(dir: &Path) -> Result<Vec<RepoChanges>, String> {
-    // Proyecto dentro de un repo: solo los cambios bajo la carpeta del proyecto.
-    if let Some(top) = toplevel(dir) {
-        return Ok(vec![repo_changes(&visible_toplevel(dir, &top), dir)?]);
+/// Repos debajo de `dir` sin contar a `dir` mismo (los hijos, siguiendo symlinks).
+fn scan_nested(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !is_noise_dir(&entry.file_name().to_string_lossy()) && path.is_dir() {
+            scan_down(&path, SCAN_DEPTH - 1, found);
+        }
     }
-    let mut repos = Vec::new();
-    scan_down(dir, SCAN_DEPTH, &mut repos);
-    repos.iter().map(|r| repo_changes(r, r)).collect()
+}
+
+/// Cuántos `git status` corren a la vez (Entraste UY tiene ~60 worktrees).
+const PARALLEL_REPOS: usize = 8;
+
+/// `git status` de varios repos en paralelo, en el mismo orden.
+fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> {
+    let mut out = Vec::with_capacity(repos.len());
+    for chunk in repos.chunks(PARALLEL_REPOS) {
+        let results: Vec<Result<RepoChanges, String>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = chunk.iter().map(|r| scope.spawn(move || repo_changes(r, r))).collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or_else(|_| Err("git status falló".into())))
+                .collect()
+        });
+        for result in results {
+            out.push(result?);
+        }
+    }
+    Ok(out)
+}
+
+fn status_of(dir: &Path) -> Result<Vec<RepoChanges>, String> {
+    let Some(top) = toplevel(dir) else {
+        // Carpeta sin git (Entraste UY): los repos que haya debajo.
+        let mut repos = Vec::new();
+        scan_down(dir, SCAN_DEPTH, &mut repos);
+        return changes_of(&repos);
+    };
+    let visible_top = visible_toplevel(dir, &top);
+    // La carpeta es la raíz del repo (customERP, FarmeORT): solo ese repo. Lo
+    // anidado ahí adentro suelen ser worktrees o clones aparte, no "este" proyecto.
+    if dir.canonicalize().ok().as_deref() == Some(top.as_path()) {
+        return Ok(vec![repo_changes(&visible_top, dir)?]);
+    }
+    // Subcarpeta de un repo (feedlot dentro de customERP): ese repo acotado a la
+    // carpeta, más los repos anidados (feedlot/backend → erp/feedlot-backend),
+    // que es donde Claude suele editar.
+    let mut nested = Vec::new();
+    scan_nested(dir, &mut nested);
+    let mut repos = vec![repo_changes(&visible_top, dir)?];
+    repos.extend(changes_of(&nested)?);
+    Ok(repos)
 }
 
 /// Corre trabajo bloqueante (git, disco) fuera de los workers async de tokio.
@@ -317,6 +362,43 @@ u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
         assert_eq!(stats["logo.png"], (None, None));
         let renamed = parse_numstat(b"0\t0\t\0viejo.rs\0nuevo.rs\0");
         assert_eq!(renamed["nuevo.rs"], (Some(0), Some(0)));
+    }
+
+    /// Contra tus proyectos reales: `cargo test -- --ignored real_projects --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_projects_report_repos() {
+        let home = dirs::home_dir().unwrap();
+        let toml = fs::read_to_string(home.join(".config/jig/proyectos.toml")).unwrap();
+        for line in toml.lines().filter(|l| l.starts_with("path = ")) {
+            let raw = line.trim_start_matches("path = ").trim_matches('"');
+            let dir = PathBuf::from(raw.replacen('~', &home.to_string_lossy(), 1));
+            let repos = status_of(&dir).unwrap_or_default();
+            let summary: Vec<String> = repos
+                .iter()
+                .map(|r| format!("{}({})", r.root.rsplit('/').next().unwrap_or(""), r.files.len()))
+                .collect();
+            println!("{raw}: {}", summary.join(", "));
+        }
+    }
+
+    #[test]
+    fn nested_repos_inside_an_outer_repo_are_reported() {
+        let base = std::env::temp_dir().join(format!("jig-nested-{}", std::process::id()));
+        let project = base.join("clientes/feedlot");
+        let inner = base.join("erp/back");
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir_all(&inner).unwrap();
+        git(&base, &["init", "-q"]).unwrap();
+        git(&inner, &["init", "-q"]).unwrap();
+        std::os::unix::fs::symlink(&inner, project.join("backend")).unwrap();
+        fs::write(inner.join("main.go"), "package main").unwrap();
+        let repos = status_of(&project).unwrap();
+        assert_eq!(repos.len(), 2, "repo exterior + anidado");
+        let nested = &repos[1];
+        assert!(nested.root.ends_with("clientes/feedlot/backend"));
+        assert_eq!(nested.files[0].rel, "main.go");
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

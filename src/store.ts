@@ -55,6 +55,23 @@ export const clamp = (value: number, [min, max]: readonly [number, number]) =>
 
 const EMPTY_TABS: ProjectTabs = { tabs: [], active: null };
 
+/** Sesión guardada por versiones viejas → v2. Exportada para testearla. */
+export function migrateSession(persisted: unknown, version: number): unknown {
+  const old = (persisted ?? {}) as Record<string, unknown>;
+  if (version >= 2) return old;
+  // v1 guardaba un solo archivo abierto por proyecto en `openFiles` y la vista en `view`.
+  const openFiles = (old.openFiles ?? {}) as Record<string, OpenTab>;
+  const tabs = Object.fromEntries(
+    Object.entries(openFiles).map(([project, tab]) => [project, { tabs: [tab], active: tab.path }]),
+  );
+  return {
+    activeProject: old.activeProject ?? null,
+    collapsedGroups: old.collapsedGroups ?? [],
+    codeView: old.view === "files" ? "files" : "changes",
+    tabs,
+  };
+}
+
 interface JigState {
   config: Config | null;
   configError: string | null;
@@ -215,21 +232,7 @@ export const useJig = create<JigState>()(
         layout: s.layout,
         prefs: s.prefs,
       }),
-      migrate: (persisted, version) => {
-        const old = (persisted ?? {}) as Record<string, unknown>;
-        if (version >= 2) return old;
-        // v1 guardaba un solo archivo abierto por proyecto en `openFiles` y la vista en `view`.
-        const openFiles = (old.openFiles ?? {}) as Record<string, OpenTab>;
-        const tabs = Object.fromEntries(
-          Object.entries(openFiles).map(([project, tab]) => [project, { tabs: [tab], active: tab.path }]),
-        );
-        return {
-          activeProject: old.activeProject ?? null,
-          collapsedGroups: old.collapsedGroups ?? [],
-          codeView: old.view === "files" ? "files" : "changes",
-          tabs,
-        };
-      },
+      migrate: migrateSession,
       // Lo guardado se mezcla con los defaults: un campo nuevo nunca queda `undefined`.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<JigState>;

@@ -6,6 +6,7 @@ import { errorText, githubPr, githubSummary, type ContributionDay, type GithubSu
 const SUMMARY_TTL_MS = 10 * 60_000;
 /** El PR (checks, review) cambia seguido: cada 90 s para el proyecto que mirás. */
 export const PR_TTL_MS = 90_000;
+const PR_TTL_SLACK_MS = 10_000;
 
 export type GithubError = "gh-missing" | "gh-no-auth" | string;
 
@@ -51,7 +52,8 @@ export const useGithub = create<GithubState>()((set, get) => ({
   loadPr: (key, path, branch) => {
     const cached = get().prs[key];
     const force = cached?.branch !== branch;
-    if (!force && cached && Date.now() - cached.at < PR_TTL_MS) return;
+    // Margen: `at` se marca al responder, y el intervalo de 90 s caería justo antes.
+    if (!force && cached && Date.now() - cached.at < PR_TTL_MS - PR_TTL_SLACK_MS) return;
     const seq = (prRequestSeq.get(key) ?? 0) + 1;
     prRequestSeq.set(key, seq);
     // Forzado (cambio de rama): el PR viejo se borra ya, no queda mostrando otro.

@@ -49,10 +49,14 @@ pub struct GithubSummary {
     pub reviews_week: u32,
 }
 
-/// Se busca una sola vez por sesión: el respaldo levanta un shell de login.
+/// Se cachea solo cuando se encuentra: si no estaba, "reintentar" después de
+/// `brew install gh` tiene que poder encontrarlo sin reiniciar Jig.
 pub fn find_gh() -> Option<PathBuf> {
-    static GH: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-    GH.get_or_init(|| {
+    static GH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if let Some(found) = GH.get() {
+        return Some(found.clone());
+    }
+    let found = (|| {
         if let Some(found) = GH_CANDIDATES.iter().map(PathBuf::from).find(|p| p.is_file()) {
             return Some(found);
         }
@@ -63,8 +67,8 @@ pub fn find_gh() -> Option<PathBuf> {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let path = PathBuf::from(stdout.lines().rev().find(|l| !l.trim().is_empty())?.trim());
         path.is_file().then_some(path)
-    })
-    .clone()
+    })()?;
+    Some(GH.get_or_init(|| found).clone())
 }
 
 /// `YYYY-MM-DD` estricto: va adentro de una consulta de búsqueda de GitHub.
