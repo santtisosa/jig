@@ -187,6 +187,41 @@ function listFilesUnder(root: string): string[] {
     .map((p) => p.slice(root.length + 1));
 }
 
+let harnessChannel: Channel<unknown> | null = null;
+const HARNESS_RUNS: Array<Record<string, unknown>> = [
+  {
+    id: "a1", title: "Tests para el formato de precios", prompt: "Escribí tests…", project_name: "Atlas", project_path: `${ROOT}/atlas`,
+    repo_root: `${ROOT}/atlas`, cwd: `${HOME}/.jig-worktrees/atlas/jig-tests-a1`, worktree: `${HOME}/.jig-worktrees/atlas/jig-tests-a1`,
+    branch: "jig/tests-para-el-formato-a1", model: "sonnet", mode: "edit", budget_usd: 2, max_turns: 40, use_user_settings: false,
+    status: "review", created_ms: Date.now() - 3_600_000, started_ms: Date.now() - 3_600_000, finished_ms: Date.now() - 3_300_000,
+    session_id: "s-a1", cost_usd: 0.42, turns: 11, activity: null,
+    summary: "Agregué 9 tests en src/lib/format.test.ts (pesos, dólares, redondeo, negativos). Encontré un bug: percent(0.333) devolvía 33%; lo dejé marcado sin arreglar. npm test: 57 pasan.",
+    error: null, diff_stat: "+84 −0 · 1 archivo",
+    events: [
+      { ts: 1, kind: "user", text: "Escribí tests para el formato de precios" },
+      { ts: 2, kind: "tool", text: "Read · src/lib/format.ts" },
+      { ts: 3, kind: "text", text: "Voy a cubrir pesos, dólares y redondeo." },
+      { ts: 4, kind: "tool", text: "Write · src/lib/format.test.ts" },
+      { ts: 5, kind: "tool", text: "Bash · npm test -- format" },
+      { ts: 6, kind: "result", text: "Terminó" },
+    ],
+  },
+  {
+    id: "b2", title: "Revisión de los cambios", prompt: "Revisá…", project_name: "Nimbus API", project_path: `${ROOT}/nimbus`,
+    repo_root: `${ROOT}/nimbus`, cwd: `${ROOT}/nimbus`, worktree: null, branch: null, model: "opus", mode: "plan", budget_usd: 2,
+    max_turns: 40, use_user_settings: false, status: "failed", created_ms: Date.now() - 7_200_000, started_ms: Date.now() - 7_200_000,
+    finished_ms: Date.now() - 7_000_000, session_id: "s-b2", cost_usd: 2.0, turns: 22, activity: null, summary: null,
+    error: "Llegó al presupuesto de US$ 2,00.", diff_stat: null, events: [{ ts: 1, kind: "user", text: "Revisá los cambios" }],
+  },
+  {
+    id: "c3", title: "Limpiar lint", prompt: "Lint", project_name: "Marketing", project_path: `${ROOT}/marketing`, repo_root: `${ROOT}/marketing`,
+    cwd: "", worktree: "x", branch: "jig/limpiar-lint-c3", model: "haiku", mode: "edit", budget_usd: 0.5, max_turns: 40,
+    use_user_settings: false, status: "done", created_ms: Date.now() - 90_000_000, started_ms: Date.now() - 90_000_000,
+    finished_ms: Date.now() - 89_000_000, session_id: "s-c3", cost_usd: 0.08, turns: 5, activity: null, summary: "Sin errores de lint.",
+    error: null, diff_stat: "+3 −5 · 2 archivos", events: [],
+  },
+];
+
 export function installMockBackend(): void {
   mockIPC(async (cmd, payload) => {
     const args = (payload ?? {}) as Record<string, unknown>;
@@ -343,6 +378,52 @@ export function installMockBackend(): void {
           { id: "70a82c92", name: "Migrar tests a vitest 5", cwd: `${ROOT}/nimbus`, kind: "background", state: "running", started_ms: Date.now() - 1_800_000, session_id: "s1" },
           { id: "9d38b064", name: "Revisar PR #41", cwd: `${ROOT}/atlas`, kind: "background", state: "blocked", started_ms: Date.now() - 86_400_000, session_id: "s2" },
         ];
+      case "harness_watch": {
+        harnessChannel = args.onUpdate as Channel<unknown>;
+        return HARNESS_RUNS;
+      }
+      case "harness_start": {
+        const spec = args.spec as Record<string, unknown>;
+        const run = {
+          ...HARNESS_RUNS[0],
+          id: `r${Date.now() % 100000}`,
+          title: (spec.title as string) || (spec.prompt as string).slice(0, 50),
+          prompt: spec.prompt,
+          project_name: spec.project_name,
+          model: spec.model,
+          mode: spec.mode,
+          budget_usd: spec.budget_usd,
+          status: "running",
+          created_ms: Date.now(),
+          started_ms: Date.now(),
+          finished_ms: null,
+          cost_usd: 0,
+          turns: 0,
+          activity: ["Read", "src/lib/format.ts"],
+          summary: null,
+          error: null,
+          diff_stat: null,
+          events: [{ ts: Date.now(), kind: "user", text: spec.prompt }],
+        };
+        HARNESS_RUNS.unshift(run);
+        const steps: Array<[number, Record<string, unknown>]> = [
+          [1200, { activity: ["Bash", "npm test -- format"], cost_usd: 0.04, turns: 2 }],
+          [2600, { activity: ["Edit", "src/lib/format.ts"], cost_usd: 0.09, turns: 4 }],
+          [4200, { status: "review", activity: null, cost_usd: 0.14, turns: 6, diff_stat: "+12 −3 · 2 archivos", summary: "Arreglé percent() para redondear a un decimal y agregué 3 casos de test. Corrí npm test: 48 pasan." }],
+        ];
+        for (const [ms, patch] of steps) {
+          setTimeout(() => {
+            Object.assign(run, patch);
+            harnessChannel?.onmessage({ ...run });
+          }, ms);
+        }
+        return run;
+      }
+      case "harness_stop":
+      case "harness_followup":
+      case "harness_done":
+      case "harness_discard":
+        return null;
       case "pty_foreground":
         return "claude";
       case "claude_bridge_start": {

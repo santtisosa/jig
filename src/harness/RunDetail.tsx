@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, CornerDownLeft, FolderOpen, Square, Trash2 } from "lucide-react";
+
+import { errorText, harnessDone, harnessFollowup, harnessStop, type HarnessRun } from "../api";
+import { toast } from "../ui/toast";
+import { openRunInJig } from "./open";
+import { StatusGlyph, statusLabel } from "./RunCard";
+import { discardRun } from "./store";
+
+const KIND_MARK: Record<HarnessRun["events"][number]["kind"], string> = {
+  user: "›",
+  tool: "▸",
+  text: "·",
+  error: "!",
+  result: "◆",
+  info: "·",
+};
+/** Doble clic para descartar (borra rama y worktree). */
+const CONFIRM_MS = 3000;
+
+function Timeline({ run }: { run: HarnessRun }) {
+  const endRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest" });
+  }, [run.events.length]);
+  return (
+    <ol className="run-timeline">
+      {run.events.map((e, i) => (
+        <li key={`${e.ts}-${i}`} className={`run-event is-${e.kind}`}>
+          <span className="run-event-mark" aria-hidden>
+            {KIND_MARK[e.kind]}
+          </span>
+          <span className={e.kind === "tool" ? "mono" : ""}>{e.text}</span>
+        </li>
+      ))}
+      <li ref={endRef} aria-hidden />
+    </ol>
+  );
+}
+
+function Actions({ run }: { run: HarnessRun }) {
+  const [isConfirming, setIsConfirming] = useState(false);
+  const isActive = run.status === "running" || run.status === "queued";
+  const discard = () => {
+    if (!isConfirming) {
+      setIsConfirming(true);
+      setTimeout(() => setIsConfirming(false), CONFIRM_MS);
+      return;
+    }
+    void discardRun(run);
+  };
+  return (
+    <div className="run-actions">
+      {isActive && (
+        <button type="button" className="btn btn-ghost" onClick={() => void harnessStop(run.id).catch((e: unknown) => toast.error("No pude detenerla", errorText(e)))}>
+          <Square size={11} strokeWidth={2} aria-hidden />
+          Detener
+        </button>
+      )}
+      {!isActive && (
+        <button type="button" className="btn btn-primary" onClick={() => void openRunInJig(run)} title={run.worktree ?? run.project_path}>
+          <FolderOpen size={13} strokeWidth={1.75} aria-hidden />
+          {run.worktree ? "Revisar en Jig" : "Ir al proyecto"}
+        </button>
+      )}
+      {run.status === "review" && (
+        <button type="button" className="btn btn-ghost" onClick={() => void harnessDone(run.id)}>
+          <Check size={13} strokeWidth={1.75} aria-hidden />
+          Lista
+        </button>
+      )}
+      {!isActive && (
+        <button type="button" className={`btn ${isConfirming ? "btn-danger" : "btn-ghost"}`} onClick={discard} title={run.worktree ? "Borra la tarea, su worktree y su rama" : "Quita la tarea"}>
+          <Trash2 size={12} strokeWidth={1.75} aria-hidden />
+          {isConfirming ? "¿Descartar?" : "Descartar"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FollowUp({ run }: { run: HarnessRun }) {
+  const [text, setText] = useState("");
+  const isActive = run.status === "running" || run.status === "queued";
+  const send = () => {
+    if (!text.trim()) return;
+    harnessFollowup(run.id, text)
+      .then(() => setText(""))
+      .catch((e: unknown) => toast.error("No pude mandarlo", errorText(e)));
+  };
+  return (
+    <div className="run-followup">
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.metaKey) {
+            e.preventDefault();
+            send();
+          }
+        }}
+        placeholder={isActive ? "Esperá a que termine para pedirle algo más" : "Pedirle algo más al mismo agente (sigue en su rama)…"}
+        disabled={isActive}
+        rows={2}
+        aria-label="Seguir"
+      />
+      <button type="button" className="btn btn-ghost" onClick={send} disabled={isActive || !text.trim()}>
+        <CornerDownLeft size={13} strokeWidth={1.75} aria-hidden />
+        Seguir
+      </button>
+    </div>
+  );
+}
+
+/** Panel de la tarea elegida: cronología, resumen, acciones y seguimiento. */
+export function RunDetail({ run }: { run: HarnessRun }) {
+  return (
+    <section className="run-detail" aria-label={run.title}>
+      <header className="run-detail-head">
+        <StatusGlyph run={run} />
+        <div className="run-detail-title">
+          <h2 className="truncate">{run.title}</h2>
+          <span className="truncate">
+            {statusLabel(run)} · {run.project_name}
+            {run.branch && <span className="mono"> · {run.branch}</span>} · {run.turns} turnos
+          </span>
+        </div>
+      </header>
+      <Actions run={run} />
+      {run.error && <p className="run-error">{run.error}</p>}
+      {run.summary && (
+        <div className="run-summary">
+          <div className="run-summary-head">
+            <span>Resumen del agente</span>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Copiar resumen"
+              title="Copiar"
+              onClick={() => void navigator.clipboard.writeText(run.summary ?? "").then(() => toast.ok("Resumen copiado"))}
+            >
+              <Copy size={13} strokeWidth={1.75} aria-hidden />
+            </button>
+          </div>
+          <p>{run.summary}</p>
+        </div>
+      )}
+      <Timeline run={run} />
+      <FollowUp run={run} />
+    </section>
+  );
+}

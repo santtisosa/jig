@@ -377,3 +377,56 @@ export interface BackgroundAgent {
   session_id: string | null;
 }
 export const claudeAgents = () => invoke<BackgroundAgent[]>("claude_agents");
+
+// ── Harness (harness.rs) ─────────────────────────────────────────────────────
+export type RunStatus = "queued" | "running" | "review" | "done" | "failed" | "stopped";
+export interface HarnessRun {
+  id: string;
+  title: string;
+  prompt: string;
+  project_name: string;
+  project_path: string;
+  repo_root: string;
+  cwd: string;
+  worktree: string | null;
+  branch: string | null;
+  model: string;
+  mode: "edit" | "plan";
+  budget_usd: number;
+  max_turns: number;
+  use_user_settings: boolean;
+  status: RunStatus;
+  created_ms: number;
+  started_ms: number | null;
+  finished_ms: number | null;
+  session_id: string;
+  cost_usd: number;
+  turns: number;
+  activity: [string, string] | null;
+  summary: string | null;
+  error: string | null;
+  diff_stat: string | null;
+  events: Array<{ ts: number; kind: "tool" | "text" | "error" | "user" | "result" | "info"; text: string }>;
+}
+export interface RunSpec {
+  title: string;
+  prompt: string;
+  project_name: string;
+  project_path: string;
+  repo_root: string;
+  model: string;
+  mode: "edit" | "plan";
+  budget_usd: number;
+  max_turns: number;
+  use_user_settings: boolean;
+}
+export function harnessWatch(onUpdate: (run: HarnessRun) => void): Promise<HarnessRun[]> {
+  const channel = new Channel<HarnessRun>();
+  channel.onmessage = onUpdate;
+  return invoke<HarnessRun[]>("harness_watch", { onUpdate: channel });
+}
+export const harnessStart = (spec: RunSpec) => invoke<HarnessRun>("harness_start", { spec });
+export const harnessStop = (id: string) => invoke<void>("harness_stop", { id });
+export const harnessFollowup = (id: string, prompt: string) => invoke<void>("harness_followup", { id, prompt });
+export const harnessDone = (id: string) => invoke<void>("harness_done", { id });
+export const harnessDiscard = (id: string) => invoke<void>("harness_discard", { id });

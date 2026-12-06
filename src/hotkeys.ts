@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { acknowledge, handleBridgeMsg, syncDockBadge, watchFocusLoss } from "./agent";
 import { claudeBridgeStart, errorText } from "./api";
 import { startPortsWatcher } from "./ports";
+import { startHarnessWatch } from "./harness/store";
 import { useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { orderedProjects } from "./sidebar/Sidebar";
@@ -102,6 +103,7 @@ export function useGlobalHotkeys(): void {
   useEffect(syncDockBadge, []);
   useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);
+  useEffect(startHarnessWatch, []);
   // Hooks + statusLine de Claude: estado exacto, contexto y costo por proyecto.
   useEffect(() => {
     claudeBridgeStart(handleBridgeMsg).catch((e: unknown) => console.warn("[bridge]", errorText(e)));

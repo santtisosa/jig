@@ -22,6 +22,7 @@ import { describeActivity, shortReason } from "../lib/activity";
 import { AsciiSpinner } from "../ui/Ascii";
 import { useJig, type Route } from "../store";
 import { IconButton, Kbd } from "../ui/primitives";
+import { useHarness } from "../harness/store";
 import { ProfileButton } from "./ProfileButton";
 import "./Sidebar.css";
 
@@ -145,6 +146,8 @@ function ViewNav() {
   const statuses = useAgent((s) => s.status);
   const working = Object.values(statuses).filter((st) => st === "working").length;
   const waiting = Object.values(statuses).filter((st) => st === "attention").length;
+  const harnessRunning = useHarness((s) => s.runs.filter((r) => r.status === "running").length);
+  const harnessReview = useHarness((s) => s.runs.filter((r) => r.status === "review").length);
   const items: Array<{ id: Route; label: string; icon: LucideIcon; badge?: React.ReactNode }> = [
     {
       id: "agents",
@@ -157,7 +160,17 @@ function ViewNav() {
           <span className="view-nav-badge tabular">{working}</span>
         ) : undefined,
     },
-    { id: "harness", label: "Harness", icon: Workflow },
+    {
+      id: "harness",
+      label: "Harness",
+      icon: Workflow,
+      badge:
+        harnessReview > 0 ? (
+          <span className="view-nav-badge is-attention tabular" title="Para revisar">{harnessReview}</span>
+        ) : harnessRunning > 0 ? (
+          <span className="view-nav-badge tabular" title="Trabajando">{harnessRunning}</span>
+        ) : undefined,
+    },
     { id: "claude", label: "Claude", icon: Sparkles },
   ];
   return (
