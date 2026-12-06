@@ -162,6 +162,16 @@ export interface ClaudeSession {
 
 export const claudeSessions = (path: string) => invoke<ClaudeSession[]>("claude_sessions", { path });
 
+/** Espejo de `tasks.rs`. */
+export interface DetectedTask {
+  label: string;
+  command: string;
+  cwd: string;
+  kind: string;
+}
+
+export const detectTasks = (path: string) => invoke<DetectedTask[]>("detect_tasks", { path });
+
 export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
 export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });
 

@@ -260,6 +260,12 @@ export function installMockBackend(): void {
           .filter((f) => f.matches.length > 0);
         return { files, is_truncated: false };
       }
+      case "detect_tasks":
+        return [
+          { label: "pnpm: dev", command: "pnpm dev", cwd: path, kind: "npm" },
+          { label: "pnpm: test", command: "pnpm test", cwd: path, kind: "npm" },
+          { label: "backend · go test ./...", command: "go test ./...", cwd: `${path}/backend`, kind: "go" },
+        ];
       case "claude_sessions":
         return [
           { id: "2bc2918d-778f-4090-9b83-50a5c16aa73a", title: "Precios en pesos uruguayos", updated_ms: Date.now() - 3_600_000, messages: 84 },

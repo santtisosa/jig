@@ -55,6 +55,10 @@ export function useGlobalHotkeys(): void {
         s.openPalette("files");
         return handled();
       }
+      if (key === "b" && e.shiftKey) {
+        s.openPalette("tasks");
+        return handled();
+      }
       if (key === "b") {
         s.setLayout({ isSidebarOpen: !s.layout.isSidebarOpen });
         return handled();

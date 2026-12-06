@@ -7,6 +7,7 @@ import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/th
 export type CodeView = "changes" | "files" | "search";
 export type OpenMode = "diff" | "edit";
 export type Route = "workspace" | "settings";
+export type PaletteMode = "all" | "files" | "tasks";
 export type SettingsSection = "profile" | "projects" | "appearance" | "shortcuts" | "about";
 
 export interface OpenTab {
@@ -22,6 +23,14 @@ export interface OpenTab {
 export interface ProjectTabs {
   tabs: OpenTab[];
   active: string | null;
+}
+
+/** Terminal extra lanzada a mano (tarea detectada): se puede cerrar. */
+export interface TaskPane {
+  id: string;
+  label: string;
+  command: string;
+  cwd: string;
 }
 
 export interface Layout {
@@ -86,6 +95,12 @@ interface JigState {
   /** Comando de arranque elegido para la terminal de Claude (retomar una conversación). */
   sessionStartup: Record<string, string>;
   setSessionStartup: (project: string, startup: string) => void;
+  taskPanes: Record<string, TaskPane[]>;
+  /** Pestaña de terminal extra elegida por proyecto (`cfg:<i>` o el id de la tarea). */
+  activeExtra: Record<string, string>;
+  runTask: (project: string, task: Omit<TaskPane, "id">) => void;
+  closeTask: (project: string, id: string) => void;
+  setActiveExtra: (project: string, id: string) => void;
   collapsedGroups: string[];
   codeView: CodeView;
   tabs: Record<string, ProjectTabs>;
@@ -98,7 +113,7 @@ interface JigState {
   /** Sube con cada ⌘⇧F para enfocar el buscador aunque ya esté abierto. */
   searchSeq: number;
   openSearch: () => void;
-  paletteMode: "all" | "files";
+  paletteMode: PaletteMode;
   /** Último lote del watcher; `fsSeq` sube en cada lote para disparar efectos. */
   fsSeq: number;
   fsChanged: string[];
@@ -116,7 +131,7 @@ interface JigState {
   setPrefs: (patch: Partial<Prefs>) => void;
   openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;
-  openPalette: (mode: "all" | "files") => void;
+  openPalette: (mode: PaletteMode) => void;
   closePalette: () => void;
   pushFsChanges: (paths: string[]) => void;
 }
@@ -130,6 +145,21 @@ export const useJig = create<JigState>()(
       started: [],
       restarts: {},
       sessionStartup: {},
+      taskPanes: {},
+      activeExtra: {},
+      runTask: (project, task) =>
+        set((s) => {
+          // Volver a correr la misma tarea la reemplaza (id nuevo = PTY nueva).
+          const others = (s.taskPanes[project] ?? []).filter((t) => t.command !== task.command || t.cwd !== task.cwd);
+          const id = `task:${Date.now()}`;
+          return {
+            taskPanes: { ...s.taskPanes, [project]: [...others, { ...task, id }] },
+            activeExtra: { ...s.activeExtra, [project]: id },
+          };
+        }),
+      closeTask: (project, id) =>
+        set((s) => ({ taskPanes: { ...s.taskPanes, [project]: (s.taskPanes[project] ?? []).filter((t) => t.id !== id) } })),
+      setActiveExtra: (project, id) => set((s) => ({ activeExtra: { ...s.activeExtra, [project]: id } })),
       setSessionStartup: (project, startup) =>
         set((s) => ({ sessionStartup: { ...s.sessionStartup, [project]: startup } })),
       collapsedGroups: [],

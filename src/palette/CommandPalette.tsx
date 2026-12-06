@@ -5,6 +5,7 @@ import {
   FileSearch,
   FolderGit2,
   Keyboard,
+  Play,
   PanelLeft,
   PanelRight,
   RotateCw,
@@ -15,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { claudeCommands, errorText, listFiles, type ClaudeCommand, type Project } from "../api";
+import { claudeCommands, detectTasks, errorText, listFiles, type ClaudeCommand, type DetectedTask, type Project } from "../api";
 import { sendToClaude } from "../terminal/registry";
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
@@ -27,7 +28,7 @@ import "./palette.css";
 
 interface Item {
   id: string;
-  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude";
+  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude" | "Tareas";
   label: string;
   /** Texto contra el que se busca; `label` es su final (nombre de archivo). */
   haystack: string;
@@ -75,6 +76,20 @@ function useClaudeCommands(project: Project | undefined, isEnabled: boolean): Cl
   return commands;
 }
 
+function useTasks(project: Project | undefined, isEnabled: boolean): DetectedTask[] | null {
+  const [tasks, setTasks] = useState<DetectedTask[] | null>(null);
+  useEffect(() => {
+    if (!project || !isEnabled) return;
+    detectTasks(project.path)
+      .then(setTasks)
+      .catch((e: unknown) => {
+        console.warn("[palette] tareas", errorText(e));
+        setTasks([]);
+      });
+  }, [project, isEnabled]);
+  return tasks;
+}
+
 const iconNode = (Icon: LucideIcon) => <Icon size={15} strokeWidth={1.75} aria-hidden />;
 
 function buildActions(active: Project | undefined): Item[] {
@@ -84,6 +99,7 @@ function buildActions(active: Project | undefined): Item[] {
     { id: "a:profile", label: "Ver perfil", icon: User, run: () => s.openSettings("profile") },
     { id: "a:projects", label: "Administrar proyectos", icon: FolderGit2, run: () => s.openSettings("projects") },
     { id: "a:shortcuts", label: "Ver atajos de teclado", icon: Keyboard, run: () => s.openSettings("shortcuts") },
+    { id: "a:tasks", label: "Correr una tarea…", shortcut: "⌘⇧B", icon: Play, run: () => setTimeout(() => useJig.getState().openPalette("tasks"), 0) },
     {
       id: "a:sidebar",
       label: s.layout.isSidebarOpen ? "Ocultar barra lateral" : "Mostrar barra lateral",
@@ -134,6 +150,7 @@ function PaletteDialog() {
   // "/" al principio = modo comandos de Claude (como el prompt de Claude Code).
   const isCommandMode = query.startsWith("/");
   const commands = useClaudeCommands(active, isCommandMode);
+  const tasks = useTasks(active, mode === "tasks");
   // Al cerrar, el foco vuelve a donde estaba (ej. la terminal de Claude).
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -172,9 +189,22 @@ function PaletteDialog() {
           },
         }))
       : [];
+    if (mode === "tasks") {
+      return (tasks ?? []).map((t) => ({
+        id: `t:${t.cwd}:${t.command}`,
+        section: "Tareas" as const,
+        label: t.label,
+        haystack: t.label,
+        hint: t.command,
+        leading: <Play size={14} strokeWidth={2} aria-hidden />,
+        run: () => {
+          if (active) s.runTask(active.name, { label: t.label, command: t.command, cwd: t.cwd });
+        },
+      }));
+    }
     if (mode === "files") return fileItems;
     return [...projectItems, ...buildActions(active), ...fileItems];
-  }, [config, mode, active, files]);
+  }, [config, mode, active, files, tasks]);
 
   const commandItems = useMemo<Item[]>(
     () =>
@@ -208,7 +238,7 @@ function PaletteDialog() {
     const q = query.trim();
     if (!q) {
       // Sin búsqueda: proyectos y acciones (o los primeros archivos en modo ⌘P).
-      const base = mode === "files" ? items.slice(0, 40) : items.filter((i) => i.section !== "Archivos");
+      const base = mode === "all" ? items.filter((i) => i.section !== "Archivos") : items.slice(0, 60);
       return base.map((item) => ({ item, indices: [] as number[] }));
     }
     const ranked = fuzzyRank(items, q, (i) => i.haystack, 60);
@@ -264,6 +294,8 @@ function PaletteDialog() {
         <div className="palette-input">
           {mode === "files" ? (
             <FileSearch size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "tasks" ? (
+            <Play size={16} strokeWidth={1.75} aria-hidden />
           ) : (
             <Search size={16} strokeWidth={1.75} aria-hidden />
           )}
@@ -274,6 +306,8 @@ function PaletteDialog() {
             placeholder={
               mode === "files"
                 ? `Buscar archivo en ${active?.name ?? "el proyecto"}`
+                : mode === "tasks"
+                ? `Correr una tarea de ${active?.name ?? "el proyecto"}`
                 : "Buscar proyectos, archivos o acciones — / para comandos de Claude"
             }
             aria-label="Buscar"
@@ -288,6 +322,10 @@ function PaletteDialog() {
             <p className="palette-empty">
               {error
                 ? `No pude listar los archivos: ${error}`
+                : mode === "tasks"
+                  ? tasks === null
+                    ? "Buscando tareas…"
+                    : "No encontré tareas (package.json, Makefile, Cargo, go, justfile)."
                 : isLoading
                   ? "Buscando archivos…"
                   : !active

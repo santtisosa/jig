@@ -100,10 +100,8 @@
 .term-tab {
   display: flex;
   align-items: center;
-  gap: 6px;
   max-width: 340px;
   height: 24px;
-  padding: 0 var(--s-2);
   border-radius: var(--r-sm);
   color: var(--text-3);
   font-size: var(--text-xs);
@@ -125,4 +123,28 @@
 }
 .term-extra-body[hidden] {
   display: none;
+}
+.term-tab-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 var(--s-2);
+}
+.term-tab-main svg {
+  flex: none;
+}
+.term-tab-close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 3px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+.term-tab-close:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
 }

@@ -10,6 +10,7 @@ mod pty;
 mod roots;
 mod search;
 mod sessions;
+mod tasks;
 mod warp_import;
 mod watch;
 
@@ -65,6 +66,7 @@ pub fn run() {
             fs::list_files,
             search::search_text,
             sessions::claude_sessions,
+            tasks::detect_tasks,
             fs::read_file,
             fs::write_file
         ])

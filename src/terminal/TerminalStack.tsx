@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ChevronDown, ChevronUp, SquareTerminal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Play, SquareTerminal, X } from "lucide-react";
 
 import type { Project } from "../api";
 import { useJig } from "../store";
@@ -16,18 +16,46 @@ interface ProjectTerminalsProps {
   isActive: boolean;
 }
 
-/** Terminal principal (claude) + terminales extra (ej. ERP Factory) en un panel inferior. */
+interface ExtraPane {
+  id: string;
+  label: string;
+  command: string;
+  cwd: string;
+  isClosable: boolean;
+}
+
+/** Terminal principal (claude) + terminales extra (de la config o tareas) en un panel inferior. */
 function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
   // Cambiar de conversación cambia el comando: TerminalPane relanza la PTY sola.
   const sessionStartup = useJig((s) => s.sessionStartup[project.name]);
-  const extras = project.extra_panes ?? [];
-  const [selectedExtra, setExtraTab] = useState(0);
-  // Si se quitó una terminal extra en Ajustes, el índice no puede quedar afuera.
-  const extraTab = Math.min(selectedExtra, Math.max(0, extras.length - 1));
+  const tasks = useJig((s) => s.taskPanes[project.name]);
+  const selectedId = useJig((s) => s.activeExtra[project.name]);
+  const setActiveExtra = useJig((s) => s.setActiveExtra);
+  const closeTask = useJig((s) => s.closeTask);
+  const extras: ExtraPane[] = useMemo(
+    () => [
+      ...(project.extra_panes ?? []).map((command, i) => ({
+        id: `cfg:${i}:${command}`,
+        label: command,
+        command,
+        cwd: project.path,
+        isClosable: false,
+      })),
+      ...(tasks ?? []).map((t) => ({ ...t, isClosable: true })),
+    ],
+    [project.extra_panes, project.path, tasks],
+  );
+  // Si la elegida ya no existe (se cerró o se quitó en Ajustes), la primera.
+  const activeId = extras.some((e) => e.id === selectedId) ? selectedId : extras[0]?.id;
   const [isExtraOpen, setIsExtraOpen] = useState(true);
   const [extraRatio, setExtraRatio] = useState(0.34);
   const containerRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef(extraRatio);
+
+  // Lanzar una tarea abre el panel aunque estuviera minimizado.
+  useEffect(() => {
+    if (selectedId?.startsWith("task:")) setIsExtraOpen(true);
+  }, [selectedId]);
 
   return (
     <div ref={containerRef} className="project-terms" hidden={!isActive}>
@@ -61,22 +89,38 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
           >
             <header className="term-extra-bar">
               <div className="term-tabs" role="tablist">
-                {extras.map((command, i) => (
-                  <button
-                    key={`${i}:${command}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={i === extraTab}
-                    className={`term-tab ${i === extraTab ? "is-active" : ""}`}
-                    onClick={() => {
-                      setExtraTab(i);
-                      setIsExtraOpen(true);
-                    }}
-                    title={command}
-                  >
-                    <SquareTerminal size={13} strokeWidth={1.75} aria-hidden />
-                    <span className="mono truncate">{command}</span>
-                  </button>
+                {extras.map((pane) => (
+                  <div key={pane.id} className={`term-tab ${pane.id === activeId ? "is-active" : ""}`} role="presentation">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={pane.id === activeId}
+                      className="term-tab-main"
+                      onClick={() => {
+                        setActiveExtra(project.name, pane.id);
+                        setIsExtraOpen(true);
+                      }}
+                      title={`${pane.command}${pane.cwd !== project.path ? `  (en ${pane.cwd})` : ""}`}
+                    >
+                      {pane.isClosable ? (
+                        <Play size={12} strokeWidth={2} aria-hidden />
+                      ) : (
+                        <SquareTerminal size={13} strokeWidth={1.75} aria-hidden />
+                      )}
+                      <span className="mono truncate">{pane.label}</span>
+                    </button>
+                    {pane.isClosable && (
+                      <button
+                        type="button"
+                        className="term-tab-close"
+                        aria-label={`Cerrar ${pane.label} (corta el proceso)`}
+                        title="Cerrar (corta el proceso)"
+                        onClick={() => closeTask(project.name, pane.id)}
+                      >
+                        <X size={12} strokeWidth={2} aria-hidden />
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
               <IconButton
@@ -86,12 +130,12 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
                 size={14}
               />
             </header>
-            {extras.map((command, i) => (
-              <div key={`${i}:${command}`} className="term-extra-body" hidden={!isExtraOpen || i !== extraTab}>
+            {extras.map((pane) => (
+              <div key={pane.id} className="term-extra-body" hidden={!isExtraOpen || pane.id !== activeId}>
                 <TerminalPane
-                  cwd={project.path}
-                  startup={command}
-                  isVisible={isActive && isExtraOpen && i === extraTab}
+                  cwd={pane.cwd}
+                  startup={pane.command}
+                  isVisible={isActive && isExtraOpen && pane.id === activeId}
                 />
               </div>
             ))}
