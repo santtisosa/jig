@@ -114,6 +114,9 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
 
     const spawn = () => {
       hasExited = false;
+      // Como en Warp: el cursor arranca en la última línea, así el input de Claude
+      // (y el prompt del shell) queda abajo y la conversación crece hacia arriba.
+      term.write("\r\n".repeat(Math.max(0, term.rows - 1)));
       const onData = new Channel<ArrayBuffer>();
       onData.onmessage = (chunk) => {
         if (chunk.byteLength > 0) {
