@@ -11,14 +11,19 @@ export interface GutterMark {
   endLine: number;
 }
 
-/** Por arriba de esto se corta: un archivo reescrito entero no necesita marcas finas. */
-const MAX_EDIT_DISTANCE = 4000;
+/**
+ * Por arriba de esto se corta: un archivo reescrito entero no necesita marcas
+ * finas, y el trace de Myers crece con distancia × tamaño (memoria y tiempo).
+ */
+const MAX_EDIT_DISTANCE = 1500;
+const MAX_TOTAL_LINES = 20_000;
 
 type Op = "equal" | "insert" | "delete";
 
 function myers(a: string[], b: string[]): Op[] | null {
   const n = a.length;
   const m = b.length;
+  if (n + m > MAX_TOTAL_LINES || Math.abs(n - m) > MAX_EDIT_DISTANCE) return null;
   const max = Math.min(n + m, MAX_EDIT_DISTANCE);
   const offset = max + 1;
   let v = new Int32Array(2 * max + 3);

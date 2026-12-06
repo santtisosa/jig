@@ -33,6 +33,9 @@ const SESSION_ID = /^[0-9a-f-]{8,64}$/i;
 export function SessionPicker({ project, onClose }: { project: Project; onClose: () => void }) {
   const [sessions, setSessions] = useState<ClaudeSession[] | null>(null);
   const setSessionStartup = useJig((s) => s.setSessionStartup);
+  const restartProject = useJig((s) => s.restartProject);
+  // Se respeta el comando del proyecto (flags, wrappers): solo se le agrega --resume.
+  const base = project.command?.trim() || "claude";
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,7 +49,10 @@ export function SessionPicker({ project, onClose }: { project: Project; onClose:
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onClose();
+      const target = e.target as Element;
+      // El botón que abre el popover lo maneja él mismo (si no, cierra y reabre).
+      if (target.closest?.(".branch-anchor, .timeline-anchor")) return;
+      if (rootRef.current && !rootRef.current.contains(target)) onClose();
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("mousedown", onDown);
@@ -59,12 +65,14 @@ export function SessionPicker({ project, onClose }: { project: Project; onClose:
 
   const start = (startup: string) => {
     setSessionStartup(project.name, startup);
+    // Siempre relanza (elegir la misma o "Nueva" dos veces no puede quedar sin efecto).
+    restartProject(project.name);
     onClose();
   };
 
   return (
     <div ref={rootRef} className="branch-picker session-picker" role="dialog" aria-label="Conversaciones de Claude">
-      <button type="button" className="branch-item session-new" onClick={() => start("command claude")}>
+      <button type="button" className="branch-item session-new" onClick={() => start(base === "claude" ? "command claude" : base)}>
         <MessageSquarePlus size={14} strokeWidth={1.75} aria-hidden />
         <span className="branch-name">Nueva conversación</span>
       </button>
@@ -79,14 +87,15 @@ export function SessionPicker({ project, onClose }: { project: Project; onClose:
             aria-selected={false}
             className="branch-item session-item"
             disabled={!SESSION_ID.test(s.id)}
-            onClick={() => start(`claude --resume ${s.id}`)}
+            onClick={() => start(`${base} --resume ${s.id}`)}
             title={`Retomar esta conversación (${s.id.slice(0, 8)})`}
           >
             <MessagesSquare size={14} strokeWidth={1.75} aria-hidden />
             <span className="session-text">
               <span className="branch-name truncate">{s.title}</span>
               <span className="branch-date">
-                {relativeTime(s.updated_ms)} · {s.messages} mensajes
+                {relativeTime(s.updated_ms)}
+                {s.messages !== null && ` · ${s.messages} mensajes`}
               </span>
             </span>
           </button>

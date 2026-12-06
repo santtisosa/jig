@@ -12,7 +12,9 @@ use tauri::State;
 use crate::git::blocking;
 use crate::roots::Roots;
 
-const REF_PREFIX: &str = "refs/jig/checkpoints/";
+/// `refs/worktree/…` es propio de cada worktree: dos agentes en paralelo no se
+/// pisan los checkpoints (git ≥ 2.25).
+const REF_PREFIX: &str = "refs/worktree/jig/checkpoints/";
 /// Se guardan los últimos N por repo; los más viejos se borran solos.
 const KEEP: usize = 40;
 
@@ -111,10 +113,14 @@ fn list(repo: &Path) -> Result<Vec<Checkpoint>, String> {
 /// Vuelve el working tree a la foto: restaura todo y borra los archivos que no
 /// existían en ella (no ignorados). El index queda como estaba.
 fn restore(repo: &Path, sha: &str) -> Result<(), String> {
-    let in_snapshot: std::collections::HashSet<String> =
-        git(repo, &["ls-tree", "-r", "--name-only", sha])?.lines().map(str::to_string).collect();
-    let now = git(repo, &["ls-files", "--cached", "--others", "--exclude-standard"])?;
-    for rel in now.lines().filter(|r| !in_snapshot.contains(*r)) {
+    // -z: rutas con acentos o espacios llegan tal cual (sin las comillas de core.quotePath).
+    let in_snapshot: std::collections::HashSet<String> = git(repo, &["ls-tree", "-r", "-z", "--name-only", sha])?
+        .split('\0')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let now = git(repo, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
+    for rel in now.split('\0').filter(|r| !r.is_empty() && !in_snapshot.contains(*r)) {
         let path = repo.join(rel);
         if path.is_file() {
             fs::remove_file(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;
@@ -179,11 +185,13 @@ mod tests {
         // Claude "rompe" cosas: modifica y crea otro archivo.
         fs::write(repo.join("a.txt"), "tres").unwrap();
         fs::write(repo.join("basura.txt"), "x").unwrap();
-        assert_eq!(list(&repo).unwrap()[0].changed_files, 2);
+        fs::write(repo.join("migración.sql"), "x").unwrap();
+        assert_eq!(list(&repo).unwrap()[0].changed_files, 3);
         restore(&repo, &sha).unwrap();
         assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "dos");
         assert!(repo.join("nuevo.txt").exists());
         assert!(!repo.join("basura.txt").exists());
+        assert!(!repo.join("migración.sql").exists(), "rutas no ASCII también se limpian");
         fs::remove_dir_all(&repo).unwrap();
     }
 }

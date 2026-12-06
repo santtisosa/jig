@@ -113,7 +113,8 @@ const GROUP_LABEL: Record<string, string> = {
 function useTasks(project: Project | undefined, isEnabled: boolean): DetectedTask[] | null {
   const [tasks, setTasks] = useState<DetectedTask[] | null>(null);
   useEffect(() => {
-    if (!project || !isEnabled) return;
+    if (!isEnabled) return;
+    if (!project) return setTasks([]);
     detectTasks(project.path)
       .then(setTasks)
       .catch((e: unknown) => {
@@ -202,7 +203,7 @@ function PaletteDialog() {
   const active = config?.projects.find((p) => p.name === activeName);
   const { files, error, isLoading } = useProjectFiles(active);
   // "/" al principio = modo comandos de Claude (como el prompt de Claude Code).
-  const isCommandMode = query.startsWith("/");
+  const isCommandMode = mode === "all" && query.startsWith("/");
   const commands = useClaudeCommands(active, isCommandMode);
   const tasks = useTasks(active, mode === "tasks");
   const memory = useMemoryFiles(active, mode === "memory");

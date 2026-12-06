@@ -130,13 +130,18 @@ export function FileEditor({ path, line }: FileEditorProps) {
   // Marcas de cambios en el margen (vs HEAD), como en VS Code.
   const [head, setHead] = useState<string | null>(null);
   // El editor monta después de cargar el archivo: las marcas esperan a que exista.
-  const [isEditorReady, setIsEditorReady] = useState(false);
+  const [editorInstance, setEditorInstance] = useState(0);
+  const [headSeq, setHeadSeq] = useState(0);
   const decorations = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
   useEffect(() => {
     gitHeadFile(path)
       .then(setHead)
       .catch(() => setHead(null));
-  }, [path, saved]);
+  }, [path, saved, headSeq]);
+  // Commit, checkout o restore cambian HEAD sin tocar este archivo: se relee.
+  useFsChange((paths) => {
+    if (paths.some((p) => p.includes("/.git/"))) setHeadSeq((n) => n + 1);
+  });
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor || head === null) return;
@@ -151,7 +156,7 @@ export function FileEditor({ path, line }: FileEditorProps) {
       else decorations.current = editor.createDecorationsCollection(marks);
     }, GUTTER_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [head, buffer, isEditorReady]);
+  }, [head, buffer, editorInstance]);
   const saveAction = useRef<{ dispose: () => void } | null>(null);
   const mentionAction = useRef<{ dispose: () => void } | null>(null);
   useEffect(
@@ -164,7 +169,8 @@ export function FileEditor({ path, line }: FileEditorProps) {
   const onMount: OnMount = (editor) => {
     editorRef.current = editor;
     decorations.current = null;
-    setIsEditorReady(true);
+    // Contador, no booleano: volver de "Comparar" monta otro editor y hay que repintar.
+    setEditorInstance((n) => n + 1);
     if (line) {
       editor.revealLineInCenter(line);
       editor.setPosition({ lineNumber: line, column: 1 });

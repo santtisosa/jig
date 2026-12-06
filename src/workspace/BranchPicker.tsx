@@ -37,7 +37,10 @@ export function BranchPicker({ project, repoRoot, onClose }: BranchPickerProps) 
   // Clic afuera cierra.
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onClose();
+      const target = e.target as Element;
+      // El botón que abre el popover lo maneja él mismo (si no, cierra y reabre).
+      if (target.closest?.(".branch-anchor, .timeline-anchor")) return;
+      if (rootRef.current && !rootRef.current.contains(target)) onClose();
     };
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
@@ -52,8 +55,9 @@ export function BranchPicker({ project, repoRoot, onClose }: BranchPickerProps) 
     const ranked: Option[] = q
       ? fuzzyRank(visible, q, (b) => b.name, 40).map(({ item, match }) => ({ kind: "branch", branch: item, indices: match.indices }))
       : visible.slice(0, 40).map((b) => ({ kind: "branch", branch: b, indices: [] }));
-    const exists = branches.some((b) => b.name === q || b.name.endsWith(`/${q}`));
-    return q && !exists ? [...ranked, { kind: "create", name: q.replace(/\s+/g, "-") }] : ranked;
+    const name = q.replace(/\s+/g, "-");
+    const exists = branches.some((b) => b.name === name || (b.is_remote && b.name.replace(/^[^/]+\//, "") === name));
+    return q && !exists ? [...ranked, { kind: "create", name }] : ranked;
   }, [branches, query]);
 
   useEffect(() => setSelected(0), [query]);

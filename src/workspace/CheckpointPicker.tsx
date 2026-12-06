@@ -38,7 +38,10 @@ export function CheckpointPicker({ project, repoRoot, onClose }: CheckpointPicke
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onClose();
+      const target = e.target as Element;
+      // El botón que abre el popover lo maneja él mismo (si no, cierra y reabre).
+      if (target.closest?.(".branch-anchor, .timeline-anchor")) return;
+      if (rootRef.current && !rootRef.current.contains(target)) onClose();
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("mousedown", onDown);

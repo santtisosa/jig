@@ -23,6 +23,11 @@ pub struct Task {
     pub kind: String,
 }
 
+/// Nombre que se puede poner tal cual en una línea de shell.
+fn is_safe_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || ":_.@/-".contains(c))
+}
+
 fn package_manager(dir: &Path) -> &'static str {
     if dir.join("pnpm-lock.yaml").exists() {
         "pnpm"
@@ -39,14 +44,22 @@ fn package_manager(dir: &Path) -> &'static str {
 fn recipe_names(text: &str) -> Vec<String> {
     text.lines()
         .filter_map(|l| {
-            let (name, rest) = l.split_once(':')?;
+            let (head, rest) = l.split_once(':')?;
+            // justfile: `deploy env='prod':` → la receta es la primera palabra.
+            let name = head.split_whitespace().next().unwrap_or("");
             let is_name = !name.is_empty()
+                && (head == name || !head.starts_with(char::is_whitespace))
                 && !name.starts_with(['.', '\t', ' ', '#'])
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
             // `x := y` es una asignación, no un target.
             (is_name && !rest.starts_with('=')).then(|| name.to_string())
         })
-        .collect()
+        .fold(Vec::new(), |mut acc: Vec<String>, n| {
+            if !acc.contains(&n) {
+                acc.push(n);
+            }
+            acc
+        })
 }
 
 fn tasks_in(dir: &Path, prefix: &str) -> Vec<Task> {
@@ -60,9 +73,10 @@ fn tasks_in(dir: &Path, prefix: &str) -> Vec<Task> {
         && let Some(scripts) = json["scripts"].as_object()
     {
         let pm = package_manager(dir);
-        for name in scripts.keys() {
-            let run = if pm == "npm" { format!("npm run {name}") } else { format!("{pm} {name}") };
-            push("npm", format!("{pm}: {name}"), run);
+        // `run` siempre: `bun test` / `pnpm install` serían comandos propios, no el script.
+        // Nombres raros (`a; curl x|sh`) no se ofrecen: van dentro de una línea de shell.
+        for name in scripts.keys().filter(|n| is_safe_name(n)) {
+            push("npm", format!("{pm}: {name}"), format!("{pm} run {name}"));
         }
     }
     for file in ["Makefile", "makefile"] {
@@ -73,7 +87,7 @@ fn tasks_in(dir: &Path, prefix: &str) -> Vec<Task> {
             break;
         }
     }
-    if let Ok(text) = fs::read_to_string(dir.join("justfile")) {
+    if let Some(text) = ["justfile", "Justfile", ".justfile"].iter().find_map(|f| fs::read_to_string(dir.join(f)).ok()) {
         for name in recipe_names(&text) {
             push("just", format!("just {name}"), format!("just {name}"));
         }
@@ -124,7 +138,8 @@ mod tests {
     fn detects_scripts_targets_and_subprojects() {
         let base = std::env::temp_dir().join(format!("jig-tasks-{}", std::process::id()));
         fs::create_dir_all(base.join("backend")).unwrap();
-        fs::write(base.join("package.json"), r#"{"scripts":{"dev":"vite","test":"vitest"}}"#).unwrap();
+        fs::write(base.join("package.json"), r#"{"scripts":{"dev":"vite","test":"vitest","x; curl a|sh":"evil"}}"#).unwrap();
+        fs::write(base.join("justfile"), "deploy env='prod':\n  echo\ndeploy env='prod':\n").unwrap();
         fs::write(base.join("pnpm-lock.yaml"), "").unwrap();
         fs::write(base.join("Makefile"), "VAR := 1\n.PHONY: lint\nlint:\n\techo hi\n%.o: %.c\n").unwrap();
         fs::write(base.join("backend/go.mod"), "module x").unwrap();
@@ -134,8 +149,10 @@ mod tests {
         assert!(labels.contains(&"make lint"));
         assert!(!labels.iter().any(|l| l.contains("VAR") || l.contains(".PHONY")));
         assert!(labels.contains(&"backend · go test ./..."));
+        assert!(!labels.iter().any(|l| l.contains("curl")), "nombres inseguros no se ofrecen");
+        assert_eq!(labels.iter().filter(|l| **l == "just deploy").count(), 1);
         let dev = tasks.iter().find(|t| t.label == "pnpm: dev").unwrap();
-        assert_eq!(dev.command, "pnpm dev");
+        assert_eq!(dev.command, "pnpm run dev");
         fs::remove_dir_all(&base).unwrap();
     }
 }

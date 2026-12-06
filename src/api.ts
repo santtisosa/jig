@@ -130,8 +130,8 @@ export interface Commit {
 export const gitStage = (repo: string, files: string[]) => invoke<void>("git_stage", { repo, files });
 export const gitUnstage = (repo: string, files: string[]) => invoke<void>("git_unstage", { repo, files });
 export const gitDiscard = (repo: string, files: string[]) => invoke<void>("git_discard", { repo, files });
-export const gitCommit = (repo: string, message: string, amend = false) =>
-  invoke<void>("git_commit", { repo, message, amend });
+export const gitCommit = (repo: string, message: string, amend = false, scope?: string) =>
+  invoke<void>("git_commit", { repo, message, amend, scope: scope ?? null });
 export const gitPush = (repo: string) => invoke<string>("git_push", { repo });
 export const gitPull = (repo: string) => invoke<string>("git_pull", { repo });
 export const gitBranches = (repo: string) => invoke<BranchInfo[]>("git_branches", { repo });
@@ -159,7 +159,7 @@ export interface ClaudeSession {
   id: string;
   title: string;
   updated_ms: number;
-  messages: number;
+  messages: number | null;
 }
 
 export const claudeSessions = (path: string) => invoke<ClaudeSession[]>("claude_sessions", { path });

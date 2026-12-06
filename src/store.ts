@@ -215,8 +215,12 @@ export const useJig = create<JigState>()(
           route: "workspace",
           started: s.started.includes(project) ? s.started : [...s.started, project],
         })),
+      // Relanzar no vuelve a correr las tareas abiertas (podían ser deploys o migraciones).
       restartProject: (project) =>
-        set((s) => ({ restarts: { ...s.restarts, [project]: (s.restarts[project] ?? 0) + 1 } })),
+        set((s) => ({
+          restarts: { ...s.restarts, [project]: (s.restarts[project] ?? 0) + 1 },
+          taskPanes: { ...s.taskPanes, [project]: [] },
+        })),
       toggleGroup: (group) =>
         set((s) => ({
           collapsedGroups: s.collapsedGroups.includes(group)

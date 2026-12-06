@@ -20,7 +20,8 @@ const icons = manifest as unknown as Manifest;
 
 /** Todas las URLs de los SVG (Vite los copia al build; se cargan al usarse). */
 const SVG_URLS = import.meta.glob("/node_modules/material-icon-theme/icons/*.svg", {
-  query: "?url",
+  // `no-inline`: sin esto Vite mete ~1200 SVG como data URI en el bundle principal.
+  query: "?no-inline",
   import: "default",
   eager: true,
 }) as Record<string, string>;

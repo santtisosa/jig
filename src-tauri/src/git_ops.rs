@@ -13,6 +13,8 @@ use crate::git::blocking;
 use crate::roots::Roots;
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(90);
+/// Los hooks de pre-commit (lint, tests) pueden tardar: tope amplio para no cortarlos.
+const COMMIT_TIMEOUT: Duration = Duration::from_secs(600);
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 const AI_TIMEOUT: Duration = Duration::from_secs(60);
 /// El diff que se le pasa a Claude para el mensaje de commit (los gigantes se cortan).
@@ -26,6 +28,8 @@ fn run(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Result<Strin
         .stderr(Stdio::piped())
         // Sin prompts interactivos: si git necesita credenciales que no tiene, falla en vez de colgar.
         .env("GIT_TERMINAL_PROMPT", "0");
+    // Grupo de procesos propio: si hay que cortar, se cortan también los hooks hijos.
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let mut child = cmd.spawn().map_err(|e| format!("no pude ejecutar: {e}"))?;
     if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
         pipe.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
@@ -49,8 +53,14 @@ fn run(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Result<Strin
             break status;
         }
         if started.elapsed() > timeout {
+            // SIGTERM al grupo (git + hooks) para que puedan limpiar (ej. index.lock).
+            let _ = Command::new("kill").args(["-TERM", &format!("-{}", child.id())]).status();
+            std::thread::sleep(Duration::from_millis(500));
             let _ = child.kill();
-            return Err(format!("tardó más de {} s y lo corté", timeout.as_secs()));
+            return Err(format!(
+                "tardó más de {} s y lo corté. Si git quedó trabado, puede haber quedado un .git/index.lock",
+                timeout.as_secs()
+            ));
         }
         std::thread::sleep(POLL);
     };
@@ -110,18 +120,19 @@ pub async fn git_unstage(roots: State<'_, Roots>, repo: String, files: Vec<Strin
     .await
 }
 
-/// Descarta cambios: los archivos trackeados vuelven a HEAD (index y disco);
-/// los nuevos sin trackear se borran. La UI pide confirmación antes.
+/// Descarta los cambios SIN stagear (como VS Code): el disco vuelve a lo que hay
+/// en el index, así lo que ya estaba en stage se conserva. Los archivos nuevos
+/// sin trackear se borran. La UI pide confirmación antes.
 #[tauri::command]
 pub async fn git_discard(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
     let repo = roots.check(&repo)?;
     let rels = rel_paths(&roots, &repo, &files)?;
     blocking(move || {
-        let tracked_out = run(git_cmd(&repo, &with_paths(&["ls-files"], &rels)), None, LOCAL_TIMEOUT)?;
-        let tracked: Vec<String> = tracked_out.lines().map(str::to_string).collect();
+        let tracked_out = run(git_cmd(&repo, &with_paths(&["ls-files", "-z"], &rels)), None, LOCAL_TIMEOUT)?;
+        let tracked: Vec<String> = tracked_out.split('\0').filter(|s| !s.is_empty()).map(str::to_string).collect();
         let untracked: Vec<&String> = rels.iter().filter(|r| !tracked.contains(r)).collect();
         if !tracked.is_empty() {
-            let args = with_paths(&["restore", "--source=HEAD", "--staged", "--worktree"], &tracked);
+            let args = with_paths(&["restore", "--worktree"], &tracked);
             run(git_cmd(&repo, &args), None, LOCAL_TIMEOUT)?;
         }
         for rel in untracked {
@@ -136,18 +147,45 @@ pub async fn git_discard(roots: State<'_, Roots>, repo: String, files: Vec<Strin
     .await
 }
 
+/// `scope`: carpeta del proyecto cuando es una subcarpeta del repo (feedlot dentro
+/// de customERP). Si hay cosas en stage fuera de ella, no se commitea a ciegas.
 #[tauri::command]
-pub async fn git_commit(roots: State<'_, Roots>, repo: String, message: String, amend: bool) -> Result<(), String> {
+pub async fn git_commit(
+    roots: State<'_, Roots>,
+    repo: String,
+    message: String,
+    amend: bool,
+    scope: Option<String>,
+) -> Result<(), String> {
     let repo = roots.check(&repo)?;
     if message.trim().is_empty() {
         return Err("escribí un mensaje de commit".into());
     }
+    let scope_rel = match scope {
+        Some(dir) => {
+            let dir = roots.check(&dir)?;
+            dir.strip_prefix(&repo).ok().map(|r| r.to_string_lossy().into_owned()).filter(|r| !r.is_empty())
+        }
+        None => None,
+    };
     blocking(move || {
+        if let Some(scope) = scope_rel {
+            let staged = run(git_cmd(&repo, &["diff", "--cached", "--name-only", "-z"]), None, LOCAL_TIMEOUT)?;
+            let prefix = format!("{scope}/");
+            let outside: Vec<&str> = staged.split('\0').filter(|f| !f.is_empty() && !f.starts_with(&prefix)).collect();
+            if !outside.is_empty() {
+                return Err(format!(
+                    "Hay {} archivo(s) en stage fuera de esta carpeta (ej. {}). Sacalos del stage o commiteá desde el proyecto del repo.",
+                    outside.len(),
+                    outside[0]
+                ));
+            }
+        }
         let mut args = vec!["commit", "-F", "-"];
         if amend {
             args.push("--amend");
         }
-        run(git_cmd(&repo, &args), Some(&message), NETWORK_TIMEOUT).map(|_| ())
+        run(git_cmd(&repo, &args), Some(&message), COMMIT_TIMEOUT).map(|_| ())
     })
     .await
 }

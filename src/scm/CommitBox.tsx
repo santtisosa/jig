@@ -43,7 +43,9 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
       try {
         // Sin nada en stage, se commitea todo (como el "smart commit" de VS Code).
         if (staged.length === 0) await gitStage(repo.root, repo.files.map((f) => f.path));
-        await gitCommit(repo.root, message);
+        // Proyecto = subcarpeta del repo: el backend no commitea si hay stage afuera.
+        const scope = project.path !== repo.root && project.path.startsWith(`${repo.root}/`) ? project.path : undefined;
+        await gitCommit(repo.root, message, false, scope);
         setMessage("");
         if (andPush) {
           await gitPush(repo.root);

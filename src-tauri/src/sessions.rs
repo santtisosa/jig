@@ -1,7 +1,6 @@
 //! Conversaciones de Claude Code de un proyecto (`~/.claude/projects/<cwd>/*.jsonl`)
 //! para elegir cuál retomar. Solo lectura: título, fecha y cantidad de mensajes.
 use std::fs;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -15,6 +14,10 @@ use crate::roots::Roots;
 /// Se muestran las más recientes; las viejas se retoman con `claude --resume` a mano.
 const MAX_SESSIONS: usize = 30;
 const MAX_TITLE_CHARS: usize = 120;
+/// Se leen solo el principio (primer prompt) y el final (último título) de cada
+/// transcript: pueden pesar cientos de MB.
+const HEAD_BYTES: u64 = 256 * 1024;
+const TAIL_BYTES: u64 = 512 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct Session {
@@ -22,7 +25,8 @@ pub struct Session {
     pub title: String,
     /// Última modificación, en ms desde epoch.
     pub updated_ms: u64,
-    pub messages: usize,
+    /// Cantidad de mensajes; `None` en transcripts grandes (no se cuentan enteros).
+    pub messages: Option<usize>,
 }
 
 /// Misma codificación que usa Claude Code para la carpeta de un cwd.
@@ -43,32 +47,44 @@ fn text_of(content: &Value) -> Option<String> {
     }
 }
 
+fn read_range(file: &mut fs::File, start: u64, len: u64) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut buf = Vec::new();
+    if file.seek(SeekFrom::Start(start)).is_ok() {
+        let _ = file.take(len).read_to_end(&mut buf);
+    }
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
 fn summarize(path: &Path) -> Option<Session> {
-    let file = fs::File::open(path).ok()?;
-    let updated_ms = file
-        .metadata()
-        .ok()?
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_millis() as u64;
-    let mut title: Option<String> = None;
+    let mut file = fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    let updated_ms = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+    let size = meta.len();
+    let is_small = size <= HEAD_BYTES + TAIL_BYTES;
+    let head = read_range(&mut file, 0, if is_small { size } else { HEAD_BYTES });
+    let tail = if is_small { String::new() } else { read_range(&mut file, size - TAIL_BYTES, TAIL_BYTES) };
+
+    let mut custom: Option<String> = None;
+    let mut ai: Option<String> = None;
     let mut first_prompt: Option<String> = None;
     let mut messages = 0;
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
-        // Barato: solo se parsean las líneas que importan.
+    // En el tail la primera línea puede estar cortada: se saltea si no parsea.
+    for line in head.lines().chain(tail.lines()) {
         if line.contains("\"type\":\"user\"") || line.contains("\"type\":\"assistant\"") {
             messages += 1;
         }
-        let wants_title = line.contains("\"type\":\"custom-title\"") || line.contains("\"type\":\"ai-title\"");
+        let is_title = line.contains("\"type\":\"custom-title\"") || line.contains("\"type\":\"ai-title\"");
         let wants_prompt = first_prompt.is_none() && line.contains("\"type\":\"user\"");
-        if !wants_title && !wants_prompt {
+        if !is_title && !wants_prompt {
             continue;
         }
-        let Ok(record) = serde_json::from_str::<Value>(&line) else { continue };
-        if let Some(t) = record["customTitle"].as_str().or_else(|| record["aiTitle"].as_str()) {
-            title = Some(t.to_string());
+        let Ok(record) = serde_json::from_str::<Value>(line) else { continue };
+        // El nombre que puso el usuario gana siempre sobre el generado.
+        if let Some(t) = record["customTitle"].as_str() {
+            custom = Some(t.to_string());
+        } else if let Some(t) = record["aiTitle"].as_str() {
+            ai = Some(t.to_string());
         } else if wants_prompt && record["isMeta"] != Value::Bool(true) {
             first_prompt = text_of(&record["message"]["content"]).filter(|t| !t.starts_with('<'));
         }
@@ -77,8 +93,13 @@ fn summarize(path: &Path) -> Option<Session> {
         return None;
     }
     let id = path.file_stem()?.to_string_lossy().into_owned();
-    let title = title.or(first_prompt).unwrap_or_else(|| "Conversación sin título".into());
-    Some(Session { id, title: title.chars().take(MAX_TITLE_CHARS).collect(), updated_ms, messages })
+    let title = custom.or(ai).or(first_prompt).unwrap_or_else(|| "Conversación sin título".into());
+    Some(Session {
+        id,
+        title: title.chars().take(MAX_TITLE_CHARS).collect(),
+        updated_ms,
+        messages: is_small.then_some(messages),
+    })
 }
 
 fn session_dirs(home: &Path, cwd: &Path) -> Vec<PathBuf> {
@@ -125,13 +146,14 @@ mod tests {
                 r#"{"type":"user","isMeta":true,"message":{"content":"<command>meta</command>"}}"#,
                 r#"{"type":"user","message":{"content":[{"type":"text","text":"arreglá el login"}]}}"#,
                 r#"{"type":"assistant","message":{"content":"listo"}}"#,
+                r#"{"type":"custom-title","customTitle":"Mi nombre"}"#,
                 r#"{"type":"ai-title","aiTitle":"Login roto"}"#,
             ]
             .join("\n"),
         )
         .unwrap();
         let s = summarize(&file).unwrap();
-        assert_eq!((s.id.as_str(), s.title.as_str(), s.messages), ("abc-123", "Login roto", 3));
+        assert_eq!((s.id.as_str(), s.title.as_str(), s.messages), ("abc-123", "Mi nombre", Some(3)));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -23,6 +23,8 @@ export function parseFileRefs(text: string): FileRef[] {
     const start = m.index ?? 0;
     // Dominios y URLs (github.com, https://…) no son archivos.
     if (/^\w+:\/\//.test(text.slice(Math.max(0, start - 8), start + 3)) || /^[\w-]+\.(com|org|net|io|dev|uy)$/.test(m[1])) continue;
+    // `palabra.ext` sola es demasiado común (versiones, dominios): se exige carpeta o línea.
+    if (!m[1].includes("/") && !m[2]) continue;
     refs.push({ start, end: start + m[0].length, path: m[1], line: m[2] ? Number(m[2]) : undefined });
   }
   return refs;
