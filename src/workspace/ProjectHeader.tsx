@@ -11,6 +11,7 @@ import {
   GitPullRequest,
   GitPullRequestDraft,
   MessagesSquare,
+  ArchiveRestore,
   PanelLeftOpen,
   PanelRight,
   RotateCw,
@@ -27,6 +28,7 @@ import { useProfile } from "../profile";
 import { useJig } from "../store";
 import { IconButton } from "../ui/primitives";
 import { BranchPicker } from "./BranchPicker";
+import { CheckpointPicker } from "./CheckpointPicker";
 import { SessionPicker } from "./SessionPicker";
 
 function BranchInfo({ project }: { project: Project }) {
@@ -155,6 +157,26 @@ function SessionsButton({ project }: { project: Project }) {
   );
 }
 
+function CheckpointsButton({ project }: { project: Project }) {
+  const repos = useGit((s) => s.byProject[project.name]?.repos);
+  const [isOpen, setIsOpen] = useState(false);
+  const close = useCallback(() => setIsOpen(false), []);
+  // Un repo: ese. Varios (Entraste UY): el que tiene cambios (o el primero).
+  const repo = repos?.find((r) => r.files.length > 0) ?? repos?.[0];
+  if (!repo) return null;
+  return (
+    <span className="branch-anchor">
+      <IconButton
+        icon={ArchiveRestore}
+        label="Checkpoints (volver a antes de un turno de Claude)"
+        isActive={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+      />
+      {isOpen && <CheckpointPicker project={project} repoRoot={repo.root} onClose={close} />}
+    </span>
+  );
+}
+
 export function ProjectHeader({ project, groupColor }: { project: Project; groupColor?: string }) {
   const home = useProfile((s) => s.profile?.home ?? null);
   const layout = useJig((s) => s.layout);
@@ -185,6 +207,7 @@ export function ProjectHeader({ project, groupColor }: { project: Project; group
       <DiffTotals project={project} />
       <div className="header-actions">
         <SessionsButton project={project} />
+        <CheckpointsButton project={project} />
         <IconButton
           icon={FolderOpen}
           label="Mostrar en Finder"

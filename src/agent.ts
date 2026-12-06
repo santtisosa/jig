@@ -6,6 +6,8 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 
+import { checkpointCreate, errorText } from "./api";
+import { useGit } from "./gitStore";
 import { useJig } from "./store";
 
 /**
@@ -62,6 +64,19 @@ function finish(project: string): void {
   if (prefs.notifyWhenDone) void notify(project);
 }
 
+/**
+ * Checkpoint de cada repo del proyecto al empezar un turno de Claude: si el turno
+ * sale mal, se vuelve atrás desde el encabezado. Repos sin cambios no se fotografían
+ * dos veces (el backend descarta fotos idénticas).
+ */
+function snapshotBeforeTurn(project: string): void {
+  const repos = useGit.getState().byProject[project]?.repos ?? [];
+  const label = `Antes del turno de Claude · ${new Date().toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" })}`;
+  for (const repo of repos) {
+    checkpointCreate(repo.root, label).catch((e: unknown) => console.warn("[checkpoint]", errorText(e)));
+  }
+}
+
 /** El usuario tecleó en la terminal principal de `project`. */
 export function reportInput(project: string): void {
   lastInput.set(project, Date.now());
@@ -71,7 +86,10 @@ export function reportInput(project: string): void {
 export function reportActivity(project: string): void {
   const isEcho = Date.now() - (lastInput.get(project) ?? 0) < ECHO_WINDOW_MS;
   if (isEcho && !workStarted.has(project)) return;
-  if (!workStarted.has(project)) workStarted.set(project, Date.now());
+  if (!workStarted.has(project)) {
+    workStarted.set(project, Date.now());
+    snapshotBeforeTurn(project);
+  }
   useAgent.getState().setStatus(project, "working");
   clearTimeout(quietTimers.get(project));
   quietTimers.set(project, setTimeout(() => finish(project), QUIET_MS));

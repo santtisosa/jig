@@ -260,6 +260,13 @@ export function installMockBackend(): void {
           .filter((f) => f.matches.length > 0);
         return { files, is_truncated: false };
       }
+      case "checkpoint_list":
+        return [
+          { sha: "a".repeat(40), created_ms: Date.now() - 600_000, label: "Antes del turno de Claude · 20:14", changed_files: 4 },
+          { sha: "b".repeat(40), created_ms: Date.now() - 7_200_000, label: "Antes del turno de Claude · 18:40", changed_files: 9 },
+        ];
+      case "checkpoint_create":
+        return "c".repeat(40);
       case "detect_tasks":
         return [
           { label: "pnpm: dev", command: "pnpm dev", cwd: path, kind: "npm" },

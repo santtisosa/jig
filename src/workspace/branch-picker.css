@@ -127,3 +127,10 @@
   gap: 1px;
   text-align: left;
 }
+
+.checkpoint-item {
+  align-items: center;
+}
+.checkpoint-item .btn {
+  flex: none;
+}

@@ -172,6 +172,19 @@ export interface DetectedTask {
 
 export const detectTasks = (path: string) => invoke<DetectedTask[]>("detect_tasks", { path });
 
+/** Espejo de `checkpoints.rs`. */
+export interface Checkpoint {
+  sha: string;
+  created_ms: number;
+  label: string;
+  changed_files: number;
+}
+
+export const checkpointCreate = (repo: string, label: string) =>
+  invoke<string | null>("checkpoint_create", { repo, label });
+export const checkpointList = (repo: string) => invoke<Checkpoint[]>("checkpoint_list", { repo });
+export const checkpointRestore = (repo: string, sha: string) => invoke<void>("checkpoint_restore", { repo, sha });
+
 export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
 export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });
 

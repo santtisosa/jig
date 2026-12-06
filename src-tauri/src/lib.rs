@@ -1,3 +1,4 @@
+mod checkpoints;
 mod claude_assets;
 mod config;
 mod fs;
@@ -36,6 +37,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            checkpoints::checkpoint_create,
+            checkpoints::checkpoint_list,
+            checkpoints::checkpoint_restore,
             claude_assets::claude_commands,
             config::load_config,
             config::save_config,

@@ -1,0 +1,189 @@
+//! Checkpoints por turno de Claude: antes de que Claude empiece a trabajar se
+//! guarda una foto del working tree (incluidos archivos nuevos) como commit
+//! suelto en `refs/jig/checkpoints/<ms>`. No toca tu index, tus ramas ni el stash.
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+use tauri::State;
+
+use crate::git::blocking;
+use crate::roots::Roots;
+
+const REF_PREFIX: &str = "refs/jig/checkpoints/";
+/// Se guardan los últimos N por repo; los más viejos se borran solos.
+const KEEP: usize = 40;
+
+fn git_with(repo: &Path, index: Option<&Path>, args: &[&str]) -> Result<String, String> {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C").arg(repo).args(args).env("GIT_TERMINAL_PROMPT", "0");
+    if let Some(index) = index {
+        // Index temporal: el `git add -A` de la foto no toca tu stage.
+        cmd.env("GIT_INDEX_FILE", index);
+    }
+    let out = cmd.output().map_err(|e| format!("no pude correr git: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
+    git_with(repo, None, args)
+}
+
+fn now_ms() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+}
+
+/// Árbol del working tree actual (tracked + untracked no ignorados).
+fn snapshot_tree(repo: &Path) -> Result<String, String> {
+    let index = std::env::temp_dir().join(format!("jig-checkpoint-{}-{}.index", std::process::id(), now_ms()));
+    let result = (|| {
+        let real_index = PathBuf::from(git(repo, &["rev-parse", "--git-path", "index"])?);
+        let real_index = if real_index.is_absolute() { real_index } else { repo.join(real_index) };
+        if real_index.exists() {
+            fs::copy(&real_index, &index).map_err(|e| e.to_string())?;
+        }
+        git_with(repo, Some(&index), &["add", "-A"])?;
+        git_with(repo, Some(&index), &["write-tree"])
+    })();
+    let _ = fs::remove_file(&index);
+    result
+}
+
+fn list_refs(repo: &Path) -> Result<Vec<(String, String)>, String> {
+    let raw = git(repo, &["for-each-ref", "--sort=-refname", "--format=%(refname)\t%(objectname)", REF_PREFIX])?;
+    Ok(raw
+        .lines()
+        .filter_map(|l| l.split_once('\t').map(|(r, s)| (r.to_string(), s.to_string())))
+        .collect())
+}
+
+fn create(repo: &Path, label: &str) -> Result<Option<String>, String> {
+    let tree = snapshot_tree(repo)?;
+    // Si es igual a la última foto, no se guarda otra.
+    if let Some((_, last)) = list_refs(repo)?.first() {
+        let last_tree = git(repo, &["rev-parse", &format!("{last}^{{tree}}")])?;
+        if last_tree == tree {
+            return Ok(None);
+        }
+    }
+    let mut args = vec!["commit-tree", tree.as_str(), "-m", label];
+    let head = git(repo, &["rev-parse", "--verify", "-q", "HEAD"]).ok();
+    if let Some(head) = head.as_deref() {
+        args.extend(["-p", head]);
+    }
+    let sha = git(repo, &args)?;
+    git(repo, &["update-ref", &format!("{REF_PREFIX}{}", now_ms()), &sha])?;
+    for (stale, _) in list_refs(repo)?.into_iter().skip(KEEP) {
+        let _ = git(repo, &["update-ref", "-d", &stale]);
+    }
+    Ok(Some(sha))
+}
+
+#[derive(Debug, Serialize)]
+pub struct Checkpoint {
+    pub sha: String,
+    pub created_ms: u64,
+    pub label: String,
+    /// Archivos que cambiaron desde la foto hasta ahora.
+    pub changed_files: usize,
+}
+
+fn list(repo: &Path) -> Result<Vec<Checkpoint>, String> {
+    let current = snapshot_tree(repo)?;
+    list_refs(repo)?
+        .into_iter()
+        .map(|(refname, sha)| {
+            let created_ms = refname.trim_start_matches(REF_PREFIX).parse().unwrap_or(0);
+            let label = git(repo, &["log", "-1", "--format=%s", &sha]).unwrap_or_default();
+            let names = git(repo, &["diff-tree", "-r", "--name-only", &sha, &current]).unwrap_or_default();
+            let changed_files = names.lines().filter(|l| !l.is_empty()).count();
+            Ok(Checkpoint { sha, created_ms, label, changed_files })
+        })
+        .collect()
+}
+
+/// Vuelve el working tree a la foto: restaura todo y borra los archivos que no
+/// existían en ella (no ignorados). El index queda como estaba.
+fn restore(repo: &Path, sha: &str) -> Result<(), String> {
+    let in_snapshot: std::collections::HashSet<String> =
+        git(repo, &["ls-tree", "-r", "--name-only", sha])?.lines().map(str::to_string).collect();
+    let now = git(repo, &["ls-files", "--cached", "--others", "--exclude-standard"])?;
+    for rel in now.lines().filter(|r| !in_snapshot.contains(*r)) {
+        let path = repo.join(rel);
+        if path.is_file() {
+            fs::remove_file(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;
+        }
+    }
+    git(repo, &["restore", &format!("--source={sha}"), "--worktree", "--", "."])?;
+    Ok(())
+}
+
+fn is_sha(value: &str) -> bool {
+    value.len() == 40 && value.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+#[tauri::command]
+pub async fn checkpoint_create(roots: State<'_, Roots>, repo: String, label: String) -> Result<Option<String>, String> {
+    let repo = roots.check(&repo)?;
+    blocking(move || create(&repo, &label)).await
+}
+
+#[tauri::command]
+pub async fn checkpoint_list(roots: State<'_, Roots>, repo: String) -> Result<Vec<Checkpoint>, String> {
+    let repo = roots.check(&repo)?;
+    blocking(move || list(&repo)).await
+}
+
+#[tauri::command]
+pub async fn checkpoint_restore(roots: State<'_, Roots>, repo: String, sha: String) -> Result<(), String> {
+    let repo = roots.check(&repo)?;
+    if !is_sha(&sha) {
+        return Err("checkpoint inválido".into());
+    }
+    blocking(move || {
+        // Red de seguridad: antes de volver atrás, se guarda el estado actual.
+        create(&repo, "Antes de restaurar un checkpoint")?;
+        restore(&repo, &sha)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_and_restore_include_untracked_and_keep_index() {
+        let repo = std::env::temp_dir().join(format!("jig-ckpt-{}", std::process::id()));
+        fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q"]).unwrap();
+        git(&repo, &["config", "user.email", "t@t"]).unwrap();
+        git(&repo, &["config", "user.name", "t"]).unwrap();
+        fs::write(repo.join("a.txt"), "uno").unwrap();
+        git(&repo, &["add", "-A"]).unwrap();
+        git(&repo, &["commit", "-q", "-m", "base"]).unwrap();
+
+        fs::write(repo.join("a.txt"), "dos").unwrap();
+        fs::write(repo.join("nuevo.txt"), "n").unwrap();
+        let sha = create(&repo, "turno 1").unwrap().unwrap();
+        assert!(create(&repo, "sin cambios").unwrap().is_none(), "misma foto no se repite");
+        // El index no se tocó: nuevo.txt sigue sin trackear.
+        assert!(git(&repo, &["status", "--porcelain"]).unwrap().contains("?? nuevo.txt"));
+
+        // Claude "rompe" cosas: modifica y crea otro archivo.
+        fs::write(repo.join("a.txt"), "tres").unwrap();
+        fs::write(repo.join("basura.txt"), "x").unwrap();
+        assert_eq!(list(&repo).unwrap()[0].changed_files, 2);
+        restore(&repo, &sha).unwrap();
+        assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "dos");
+        assert!(repo.join("nuevo.txt").exists());
+        assert!(!repo.join("basura.txt").exists());
+        fs::remove_dir_all(&repo).unwrap();
+    }
+}
