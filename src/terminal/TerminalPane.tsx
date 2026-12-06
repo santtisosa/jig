@@ -24,6 +24,7 @@ import { registerMainTerminal } from "./registry";
 import { ACCENT_HUE } from "../appearance";
 import { TERMINAL_FONTS, terminalTheme } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
+import { macEditSequence } from "./macKeys";
 import { detectWaiting } from "./waitingPrompt";
 
 interface TerminalPaneProps {
@@ -110,6 +111,12 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       if (e.type === "keydown" && e.metaKey && e.key.toLowerCase() === "f") {
         setIsSearching(true);
         setSearchFocusSeq((n) => n + 1);
+        return false;
+      }
+      // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ ⌥⌫: edición de línea como en iTerm/Warp (ver macKeys.ts).
+      const edit = macEditSequence(e);
+      if (edit !== null) {
+        if (e.type === "keydown") term.input(edit, true);
         return false;
       }
       // Shift+Enter = salto de línea en Claude Code: manda ESC+CR (lo mismo que su /terminal-setup).
