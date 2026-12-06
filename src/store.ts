@@ -62,6 +62,8 @@ export interface Prefs {
   reduceMotion: boolean;
   /** Option como tecla Meta en la terminal (atajos tipo Emacs). Apagado deja escribir @ # [ ] con Option. */
   optionIsMeta: boolean;
+  /** Abrir en el editor cada archivo que Claude edita (modo "seguir al agente"). */
+  followAgent: boolean;
 }
 
 
@@ -213,6 +215,7 @@ export const useJig = create<JigState>()(
         sidebarGlass: "glass",
         reduceMotion: false,
         optionIsMeta: true,
+        followAgent: false,
       },
       route: "workspace",
       settingsSection: "profile",

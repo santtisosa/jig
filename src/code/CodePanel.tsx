@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Crosshair, RefreshCw } from "lucide-react";
+
+import { useAgent } from "../agent";
 
 import type { Project } from "../api";
 import { useGit } from "../gitStore";
@@ -75,6 +77,24 @@ function ProjectAlert({ project }: { project: Project }) {
   );
 }
 
+const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+
+/**
+ * Seguir al agente: cada archivo que Claude edita (dentro del proyecto) se abre
+ * en el editor mostrando el diff, sin robar el foco de la terminal.
+ */
+function useFollowAgent(project: Project): void {
+  const isOn = useJig((s) => s.prefs.followAgent);
+  const activity = useAgent((s) => s.activity[project.name]);
+  const openTab = useJig((s) => s.openTab);
+  useEffect(() => {
+    if (!isOn || !activity || !EDIT_TOOLS.has(activity.tool) || !activity.target) return;
+    const path = activity.target;
+    if (path !== project.path && !path.startsWith(`${project.path}/`)) return;
+    openTab(project.name, { path, mode: "diff" });
+  }, [isOn, activity, project.name, project.path, openTab]);
+}
+
 /** Cambios: lo sin commitear, o solo lo que hizo Claude en el último turno. */
 function ChangesPanel({ project }: { project: Project }) {
   const [scope, setScope] = useState<"uncommitted" | "turn">("uncommitted");
@@ -102,6 +122,9 @@ export function CodePanel({
   width: number;
 }) {
   const view = useJig((s) => s.codeView);
+  const isFollowing = useJig((s) => s.prefs.followAgent);
+  const setPrefs = useJig((s) => s.setPrefs);
+  useFollowAgent(project);
   const listRatio = useJig((s) => s.layout.listRatio);
   const setLayout = useJig((s) => s.setLayout);
   const refresh = useGit((s) => s.refresh);
@@ -117,6 +140,13 @@ export function CodePanel({
     >
       <header className="code-header">
         <ViewSwitch project={project} />
+        <IconButton
+          icon={Crosshair}
+          label={isFollowing ? "Dejar de seguir al agente" : "Seguir al agente: abrir cada archivo que Claude edita"}
+          size={14}
+          isActive={isFollowing}
+          onClick={() => setPrefs({ followAgent: !isFollowing })}
+        />
         <IconButton
           icon={RefreshCw}
           label="Actualizar cambios"

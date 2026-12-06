@@ -16,6 +16,10 @@
   padding: 0 var(--s-2) 0 var(--s-3);
   border-bottom: 1px solid var(--line);
 }
+/* Los botones de la derecha quedan juntos. */
+.code-header > .segmented {
+  margin-right: auto;
+}
 
 /* ── control segmentado ─────────────────────────── */
 .seg-live {
