@@ -9,6 +9,8 @@ use serde_json::Value;
 
 use crate::git::blocking;
 
+const GH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
+
 
 const QUERY: &str = r#"query($opened: String!, $merged: String!, $reviewed: String!) {
   viewer {
@@ -105,8 +107,14 @@ fn parse(raw: &[u8]) -> Result<GithubSummary, String> {
     })
 }
 
+/// gh sin red puede quedarse colgado: tope de tiempo y salida cruda.
+fn output_with_timeout(cmd: Command) -> Result<crate::tools::Output, String> {
+    crate::tools::run_full(cmd, None, GH_TIMEOUT)
+}
+
 fn summary(gh: &Path, week_start: &str) -> Result<GithubSummary, String> {
-    let out = Command::new(gh)
+    let mut cmd = Command::new(gh);
+    cmd
         .args(["api", "graphql", "-f"])
         .arg(format!("query={QUERY}"))
         .arg("-f")
@@ -114,17 +122,15 @@ fn summary(gh: &Path, week_start: &str) -> Result<GithubSummary, String> {
         .arg("-f")
         .arg(format!("merged=is:pr author:@me merged:>={week_start}"))
         .arg("-f")
-        .arg(format!("reviewed=is:pr reviewed-by:@me -author:@me updated:>={week_start}"))
-        .output()
-        .map_err(|e| format!("no pude correr gh: {e}"))?;
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        if stderr.contains("auth login") || stderr.contains("not logged") {
+        .arg(format!("reviewed=is:pr reviewed-by:@me -author:@me updated:>={week_start}"));
+    let out = output_with_timeout(cmd)?;
+    if !out.ok {
+        if out.stderr.contains("auth login") || out.stderr.contains("not logged") {
             return Err("gh-no-auth".into());
         }
-        return Err(stderr.trim().to_string());
+        return Err(out.stderr.trim().to_string());
     }
-    parse(&out.stdout)
+    parse(out.stdout.as_bytes())
 }
 
 /// `week_start`: lunes de esta semana (lo calcula el frontend en tu zona horaria).
@@ -207,15 +213,14 @@ pub async fn github_pr(
     let dir = roots.check(&path)?;
     blocking(move || {
         let Some(gh) = find_gh() else { return Ok(None) };
-        let out = Command::new(gh)
-            .current_dir(&dir)
-            .args(["pr", "view", "--json", "number,title,url,state,isDraft,reviewDecision,statusCheckRollup"])
-            .output()
-            .map_err(|e| format!("no pude correr gh: {e}"))?;
-        if !out.status.success() {
+        let mut cmd = Command::new(gh);
+        cmd.current_dir(&dir)
+            .args(["pr", "view", "--json", "number,title,url,state,isDraft,reviewDecision,statusCheckRollup"]);
+        let Ok(out) = output_with_timeout(cmd) else { return Ok(None) };
+        if !out.ok {
             return Ok(None);
         }
-        parse_pr(&out.stdout).map(Some)
+        parse_pr(out.stdout.as_bytes()).map(Some)
     })
     .await
 }

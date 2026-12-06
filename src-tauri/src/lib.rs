@@ -69,6 +69,7 @@ pub fn run() {
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
+            pty::pty_foreground,
             git::git_status,
             git::git_head_file,
             git_ops::git_stage,

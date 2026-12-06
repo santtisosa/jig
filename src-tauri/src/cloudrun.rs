@@ -33,8 +33,12 @@ pub struct DeployTarget {
 }
 
 /// Nombres de servicio, región y proyecto de GCP: minúsculas, números y guiones.
+/// Empieza con letra (nunca con `-`: sería un flag para gcloud).
 fn is_gcp_name(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 63 && value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    value.len() <= 63
+        && value.starts_with(|c: char| c.is_ascii_lowercase())
+        && !value.ends_with('-')
+        && value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// Sustituciones `KEY: valor` del bloque `substitutions:` (sin un parser YAML entero).
@@ -210,6 +214,8 @@ mod tests {
         assert_eq!((t.service.as_str(), t.project), ("cirene", None));
         assert!(target_of("substitutions:\n  _REGION: us-east1\n", "x".into()).is_none());
         assert!(!is_gcp_name("a;rm"));
+        assert!(!is_gcp_name("--help"));
+        assert!(!is_gcp_name(""));
     }
 
     #[test]

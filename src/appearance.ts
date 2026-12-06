@@ -11,7 +11,7 @@ export const ACCENT_HUE: Record<Accent, number> = {
   violet: 293,
   indigo: 268,
   blue: 240,
-  green: 158,
+  green: 185,
   orange: 48,
   pink: 350,
 };
@@ -20,7 +20,7 @@ export const ACCENT_LABEL: Record<Accent, string> = {
   violet: "Violeta",
   indigo: "Índigo",
   blue: "Azul",
-  green: "Verde",
+  green: "Turquesa",
   orange: "Naranja",
   pink: "Rosa",
 };

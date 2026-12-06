@@ -1,3 +1,4 @@
+import { oklchToHex } from "../lib/oklch";
 import type { ITheme } from "@xterm/xterm";
 
 export type TerminalThemeId = "jig" | "graphite" | "midnight" | "contrast";
@@ -97,6 +98,31 @@ export const TERMINAL_THEMES: Record<TerminalThemeId, { label: string; theme: IT
 };
 
 /** Fondo del área que rodea a la terminal: igual al del tema, sin costuras. */
+/**
+ * Tema de xterm con el acento de Ajustes: en el tema Jig, cursor y selección
+ * siguen al acento (los otros temas tienen su propia identidad).
+ */
+export function terminalTheme(id: TerminalThemeId, accentHue: number): ITheme {
+  const base = TERMINAL_THEMES[id]?.theme ?? TERMINAL_THEMES.jig.theme;
+  if (id !== "jig") return base;
+  return { ...base, cursor: oklchToHex(0.78, 0.13, accentHue), selectionBackground: oklchToHex(0.33, 0.09, accentHue) };
+}
+
+/** Colores de los resultados de ⌘F en la terminal, con el acento. */
+export function searchDecorations(accentHue: number) {
+  const soft = oklchToHex(0.33, 0.09, accentHue);
+  const strong = oklchToHex(0.55, 0.2, accentHue);
+  const ruler = oklchToHex(0.78, 0.13, accentHue);
+  return {
+    matchBackground: soft,
+    matchBorder: "#00000000",
+    matchOverviewRuler: ruler,
+    activeMatchBackground: strong,
+    activeMatchBorder: "#00000000",
+    activeMatchColorOverviewRuler: ruler,
+  };
+}
+
 export function terminalBackground(id: TerminalThemeId): string {
   return TERMINAL_THEMES[id]?.theme.background ?? SURFACE_0;
 }

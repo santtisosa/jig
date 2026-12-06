@@ -17,14 +17,18 @@ type Busy = "commit" | "push" | "pull" | "ai" | null;
 
 /** Caja de commit estilo VS Code: mensaje, ✦ generar con Claude, commit (y push), pull/push. */
 export function CommitBox({ project, repo }: CommitBoxProps) {
-  const [message, setMessageState] = useState(() => drafts.get(repo.root) ?? "");
+  // Varias pestañas comparten el repo de customERP: cada una tiene su borrador.
+  const draftKey = `${project.path}|${repo.root}`;
+  // Proyecto = subcarpeta del repo: commit y mensaje solo de esa carpeta.
+  const scope = project.path !== repo.root && project.path.startsWith(`${repo.root}/`) ? project.path : undefined;
+  const [message, setMessageState] = useState(() => drafts.get(draftKey) ?? "");
   const [busy, setBusy] = useState<Busy>(null);
   const refresh = useGit((s) => s.refresh);
   const staged = repo.files.filter((f) => f.is_staged);
   const { ahead, behind } = repo.branch;
 
   const setMessage = (text: string) => {
-    drafts.set(repo.root, text);
+    drafts.set(draftKey, text);
     setMessageState(text);
   };
 
@@ -38,23 +42,38 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
     }
   };
 
+  const conflicts = repo.files.filter((f) => f.status === "U").length;
+
   const commit = (andPush: boolean) =>
     withBusy("commit", async () => {
+      // Commitear un archivo con <<<<<<< adentro rompe el código de todos.
+      if (conflicts > 0) {
+        toast.error(
+          `Hay ${conflicts} ${conflicts === 1 ? "conflicto" : "conflictos"} sin resolver`,
+          "Resolvelos (o pedíselo a Claude) antes de commitear.",
+        );
+        return;
+      }
       try {
         // Sin nada en stage, se commitea todo (como el "smart commit" de VS Code).
         if (staged.length === 0) await gitStage(repo.root, repo.files.map((f) => f.path));
-        // Proyecto = subcarpeta del repo: el backend no commitea si hay stage afuera.
-        const scope = project.path !== repo.root && project.path.startsWith(`${repo.root}/`) ? project.path : undefined;
+        // El backend no commitea si hay stage fuera de la carpeta del proyecto.
         await gitCommit(repo.root, message, false, scope);
         setMessage("");
-        if (andPush) {
-          await gitPush(repo.root);
-          toast.ok("Commit subido", repo.branch.head ?? undefined);
-        } else {
-          toast.ok("Commit creado");
-        }
       } catch (e) {
-        toast.error(andPush ? "No se pudo commitear o subir" : "No se pudo commitear", errorText(e));
+        toast.error("No se pudo commitear", errorText(e));
+        return;
+      }
+      if (!andPush) {
+        toast.ok("Commit creado");
+        return;
+      }
+      try {
+        await gitPush(repo.root);
+        toast.ok("Commit subido", repo.branch.head ?? undefined);
+      } catch (e) {
+        // El commit quedó hecho: solo falló subirlo (sin red, rama protegida…).
+        toast.error("Commit creado, pero no se pudo subir", errorText(e));
       }
     });
 
@@ -62,7 +81,7 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
     withBusy("ai", async () => {
       try {
         // Sin nada en stage, el backend describe todo lo cambiado (no stagea por su cuenta).
-        setMessage(await aiCommitMessage(repo.root));
+        setMessage(await aiCommitMessage(repo.root, scope));
       } catch (e) {
         toast.error("Claude no pudo escribir el mensaje", errorText(e));
       }

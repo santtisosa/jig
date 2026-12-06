@@ -5,7 +5,7 @@ use crate::claude_bridge;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 
@@ -18,8 +18,23 @@ const FALLBACK_SHELL: &str = "/bin/zsh";
 
 struct PtySession {
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    /// Escribir en la PTY puede bloquear (si nadie lee y la cola de la tty se
+    /// llena): lo hace un hilo propio. Soltar el Sender termina ese hilo.
+    input: mpsc::Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
+}
+
+fn spawn_writer(mut writer: Box<dyn Write + Send>, id: u32) -> mpsc::Sender<Vec<u8>> {
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    thread::spawn(move || {
+        for chunk in rx {
+            if let Err(e) = writer.write_all(&chunk).and_then(|_| writer.flush()) {
+                eprintln!("[pty {id}] no pude escribir: {e}");
+                break;
+            }
+        }
+    });
+    tx
 }
 
 #[derive(Default)]
@@ -126,7 +141,7 @@ fn login_shell(cwd: &Path, startup: Option<&str>, id: u32, bridge: bool) -> Comm
     }
     // Los hooks de Claude usan esto para decir de qué terminal vienen.
     cmd.env("JIG_PTY", id.to_string());
-    if let Some(dir) = claude_bridge::bridge_dir() {
+    if let Some(dir) = claude_bridge::run_dir() {
         cmd.env("JIG_BRIDGE_DIR", dir);
     }
     cmd.env("SHELL", &shell);
@@ -198,21 +213,37 @@ pub async fn pty_spawn(
 
     let session = PtySession {
         master: pair.master,
-        writer,
+        input: spawn_writer(writer, id),
         child,
     };
     state.sessions.lock().map_err(to_err)?.insert(id, session);
     Ok(id)
 }
 
+/// No bloquea: encola para el hilo escritor de la sesión.
 #[tauri::command]
 pub fn pty_write(state: State<'_, PtyState>, id: u32, data: String) -> Result<(), String> {
-    let mut sessions = state.sessions.lock().map_err(to_err)?;
-    let session = sessions
-        .get_mut(&id)
-        .ok_or(format!("sesión {id} inexistente"))?;
-    session.writer.write_all(data.as_bytes()).map_err(to_err)?;
-    session.writer.flush().map_err(to_err)
+    let sessions = state.sessions.lock().map_err(to_err)?;
+    let session = sessions.get(&id).ok_or(format!("sesión {id} inexistente"))?;
+    session.input.send(data.into_bytes()).map_err(|_| format!("la sesión {id} ya terminó"))
+}
+
+/// Nombre del proceso en primer plano de la terminal (ej. `claude`, `zsh`). Sirve
+/// para no mandarle un mensaje "para Claude" al shell cuando Claude ya salió.
+#[tauri::command]
+pub async fn pty_foreground(state: State<'_, PtyState>, id: u32) -> Result<Option<String>, String> {
+    let pid = {
+        let sessions = state.sessions.lock().map_err(to_err)?;
+        sessions.get(&id).and_then(|s| s.master.process_group_leader())
+    };
+    let Some(pid) = pid else { return Ok(None) };
+    let out = std::process::Command::new("/bin/ps")
+        .args(["-o", "comm=", "-p", &pid.to_string()])
+        .output()
+        .map_err(to_err)?;
+    let comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    // `comm` trae la ruta completa: alcanza con el nombre.
+    Ok((!comm.is_empty()).then(|| comm.rsplit('/').next().unwrap_or(&comm).to_string()))
 }
 
 #[tauri::command]
@@ -238,6 +269,21 @@ pub fn pty_kill(state: State<'_, PtyState>, id: u32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn foreground_process_is_visible_from_the_master() {
+        let pair = native_pty_system().openpty(pty_size(80, 24)).unwrap();
+        let mut cmd = CommandBuilder::new("/bin/zsh");
+        cmd.args(["-l", "-i", "-c", "sleep 3\nexec /bin/zsh -i"]);
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let pid = pair.master.process_group_leader().expect("pgid");
+        let out = std::process::Command::new("/bin/ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().unwrap();
+        let comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let _ = child.kill();
+        assert!(comm.ends_with("sleep"), "primer plano: {comm}");
+    }
 
     #[test]
     fn encodes_cwd_like_claude_code() {

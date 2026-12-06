@@ -16,7 +16,7 @@ use crate::watch::is_noise_dir;
 const MAX_LISTED_FILES: usize = 30_000;
 
 /// Monaco no abre archivos más grandes que esto (edge case del spec).
-const MAX_EDITABLE_BYTES: u64 = 1024 * 1024;
+pub const MAX_EDITABLE_BYTES: u64 = 1024 * 1024;
 /// Bytes que se miran para detectar un binario (un NUL = binario, como git).
 const BINARY_SNIFF_BYTES: usize = 8000;
 
@@ -101,12 +101,21 @@ pub async fn read_file(roots: State<'_, Roots>, path: String) -> Result<String, 
             return Err("el archivo pesa más de 1 MB: no se abre en el editor".into());
         }
         let bytes = fs::read(&file).map_err(|e| format!("no pude leer: {e}"))?;
-        if bytes.iter().take(BINARY_SNIFF_BYTES).any(|b| *b == 0) {
-            return Err("archivo binario: no se abre en el editor".into());
-        }
-        String::from_utf8(bytes).map_err(|_| "no es UTF-8: no se abre en el editor".into())
+        editable_text(bytes)
     })
     .await
+}
+
+/// Bytes → texto para Monaco, con los mismos límites para disco e historial
+/// (el frontend reconoce estos mensajes y muestra un aviso en vez del editor).
+pub fn editable_text(bytes: Vec<u8>) -> Result<String, String> {
+    if bytes.len() as u64 > MAX_EDITABLE_BYTES {
+        return Err("el archivo pesa más de 1 MB: no se abre en el editor".into());
+    }
+    if bytes.iter().take(BINARY_SNIFF_BYTES).any(|b| *b == 0) {
+        return Err("archivo binario: no se abre en el editor".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "no es UTF-8: no se abre en el editor".into())
 }
 
 fn tmp_counter() -> u64 {

@@ -49,9 +49,24 @@ case "$user" in ''|*jig/claude/statusline.sh*) exit 0 ;; esac
 printf '%s' "$input" | /bin/sh -c "$user"
 "#;
 
-/// `~/.config/jig/claude`.
+/// `~/.config/jig/claude`: scripts y settings (compartidos).
 pub fn bridge_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|h| h.join(".config/jig/claude"))
+}
+
+/// `…/run/<pid>`: eventos y estados de ESTA instancia de Jig. Dos Jig abiertos
+/// (el .app y el de desarrollo) numeran sus terminales desde 0: con una carpeta
+/// compartida se robarían los avisos.
+pub fn run_dir() -> Option<PathBuf> {
+    bridge_dir().map(|d| d.join("run").join(std::process::id().to_string()))
+}
+
+fn is_alive(pid: u32) -> bool {
+    std::process::Command::new("/bin/kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 /// Ruta citada para una línea de shell (`'…'` con las comillas simples escapadas).
@@ -73,9 +88,13 @@ fn settings_json(dir: &Path) -> Value {
             "command": format!("/bin/sh {}", shell_quote(&dir.join("statusline.sh")))
         },
         "hooks": {
+            "SessionStart": hook("start"),
             "UserPromptSubmit": hook("prompt"),
             "Stop": hook("stop"),
-            "Notification": hook("notification")
+            // Turno cortado por un error de la API: también terminó.
+            "StopFailure": hook("stop"),
+            "Notification": hook("notification"),
+            "SessionEnd": hook("end")
         }
     })
 }
@@ -86,38 +105,50 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     fs::rename(&tmp, path)
 }
 
-/// Escribe scripts y settings, y vacía los estados viejos (los ids de PTY
-/// vuelven a empezar en cada arranque: un archivo viejo apuntaría a otra terminal).
+/// Escribe scripts y settings, prepara la carpeta de esta instancia y borra las
+/// de instancias que ya no existen.
 pub fn install(dir: &Path) -> std::io::Result<()> {
-    for sub in ["", "events", "status"] {
-        let d = dir.join(sub);
+    install_at(dir, &dir.join("run").join(std::process::id().to_string()))
+}
+
+fn install_at(dir: &Path, run: &Path) -> std::io::Result<()> {
+    for d in [dir.to_path_buf(), dir.join("run"), run.join("events"), run.join("status")] {
         fs::create_dir_all(&d)?;
         fs::set_permissions(&d, fs::Permissions::from_mode(0o700))?;
     }
-    for sub in ["events", "status"] {
-        for entry in fs::read_dir(dir.join(sub))?.flatten() {
-            let _ = fs::remove_file(entry.path());
+    for entry in fs::read_dir(dir.join("run"))?.flatten() {
+        let stale = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()).is_some_and(|pid| !is_alive(pid));
+        if stale {
+            let _ = fs::remove_dir_all(entry.path());
         }
     }
+    // Restos de la versión anterior (carpetas compartidas).
+    let _ = fs::remove_dir_all(dir.join("events"));
+    let _ = fs::remove_dir_all(dir.join("status"));
     write_atomic(&dir.join("hook.sh"), HOOK_SH)?;
     write_atomic(&dir.join("statusline.sh"), STATUSLINE_SH)?;
     let settings = serde_json::to_string_pretty(&settings_json(dir)).map_err(std::io::Error::other)?;
     write_atomic(&dir.join("settings.json"), &settings)
 }
 
-/// `claude …` → `claude --settings '<jig>' …`, solo si el archivo existe:
-/// con un `--settings` inexistente Claude no arranca.
+/// `claude …` (o `command claude …`, que usa "Nueva conversación" para saltear
+/// alias) → con `--settings '<jig>'`, solo si el archivo existe: con un
+/// `--settings` inexistente Claude no arranca.
 pub fn inject_settings(command: &str, settings: &Path) -> String {
-    let is_claude = command == "claude" || command.starts_with("claude ");
-    if !is_claude || !settings.is_file() {
+    if !settings.is_file() {
         return command.to_string();
     }
-    format!("claude --settings {}{}", shell_quote(settings), &command["claude".len()..])
+    for prefix in ["command claude", "claude"] {
+        if command == prefix || command.starts_with(&format!("{prefix} ")) {
+            return format!("{prefix} --settings {}{}", shell_quote(settings), &command[prefix.len()..]);
+        }
+    }
+    command.to_string()
 }
 
 /// Se llama cuando una terminal muere: su estado ya no vale.
 pub fn forget(pty: u32) {
-    if let Some(dir) = bridge_dir() {
+    if let Some(dir) = run_dir() {
         let _ = fs::remove_file(dir.join("events").join(format!("{pty}.json")));
         let _ = fs::remove_file(dir.join("status").join(format!("{pty}.json")));
     }
@@ -126,7 +157,7 @@ pub fn forget(pty: u32) {
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum BridgeMsg {
-    /// prompt | stop | notification
+    /// start | prompt | stop | notification | end
     Event { pty: u32, event: String, ts: u64, message: Option<String> },
     #[serde(rename_all = "camelCase")]
     Status {
@@ -169,7 +200,11 @@ fn parse_status(pty: u32, v: &Value) -> BridgeMsg {
 
 fn parse_event(pty: u32, v: &Value) -> Option<BridgeMsg> {
     let event = v["event"].as_str()?;
-    if !matches!(event, "prompt" | "stop" | "notification") {
+    if !matches!(event, "start" | "prompt" | "stop" | "notification" | "end") {
+        return None;
+    }
+    // "Claude te espera" a los 60 s de terminar: ya avisó el Stop, no se repite.
+    if event == "notification" && v["payload"]["notification_type"] == "idle_prompt" {
         return None;
     }
     Some(BridgeMsg::Event {
@@ -202,8 +237,8 @@ pub struct BridgeState(Mutex<Option<Debouncer<RecommendedWatcher, NoCache>>>);
 #[tauri::command]
 pub fn claude_bridge_start(state: State<'_, BridgeState>, on_msg: Channel<BridgeMsg>) -> Result<(), String> {
     // Ya instalado en el setup (antes de las terminales). Si eso falló, no hay puente.
-    let dir = bridge_dir().ok_or("sin home")?;
-    if !dir.join("settings.json").is_file() {
+    let dir = run_dir().ok_or("sin home")?;
+    if !dir.join("events").is_dir() {
         return Err("el puente con Claude no se pudo instalar".into());
     }
     let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
@@ -235,11 +270,17 @@ mod tests {
     fn injects_only_into_claude_and_only_if_installed() {
         let dir = std::env::temp_dir().join(format!("jig-bridge-{}", std::process::id()));
         install(&dir).unwrap();
+        // Carpeta de una instancia muerta: se limpia al arrancar.
+        fs::create_dir_all(dir.join("run/999999/events")).unwrap();
+        install(&dir).unwrap();
+        assert!(!dir.join("run/999999").exists());
+        assert!(dir.join(format!("run/{}/events", std::process::id())).is_dir());
         let settings = dir.join("settings.json");
         let q = shell_quote(&settings);
         assert_eq!(inject_settings("claude", &settings), format!("claude --settings {q}"));
         assert_eq!(inject_settings("claude --continue", &settings), format!("claude --settings {q} --continue"));
         assert_eq!(inject_settings("claudette", &settings), "claudette");
+        assert_eq!(inject_settings("command claude", &settings), format!("command claude --settings {q}"));
         assert_eq!(inject_settings("npm run dev", &settings), "npm run dev");
         assert_eq!(inject_settings("claude", Path::new("/no/existe.json")), "claude");
         let json: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
@@ -255,8 +296,9 @@ mod tests {
 
     #[test]
     fn reads_events_and_status() {
-        let dir = std::env::temp_dir().join(format!("jig-bridge-read-{}", std::process::id()));
-        install(&dir).unwrap();
+        let base = std::env::temp_dir().join(format!("jig-bridge-read-{}", std::process::id()));
+        install(&base).unwrap();
+        let dir = base.join(format!("run/{}", std::process::id()));
         let ev = dir.join("events/4.json");
         fs::write(&ev, r#"{"event":"notification","ts":5,"payload":{"message":"Claude needs your permission"}}"#).unwrap();
         assert_eq!(
@@ -270,6 +312,8 @@ mod tests {
         );
         fs::write(&ev, r#"{"event":"rm -rf","ts":5,"payload":null}"#).unwrap();
         assert_eq!(read_msg(&ev), None, "eventos desconocidos se ignoran");
+        fs::write(&ev, r#"{"event":"notification","ts":5,"payload":{"notification_type":"idle_prompt","message":"waiting"}}"#).unwrap();
+        assert_eq!(read_msg(&ev), None, "el aviso de inactividad no se repite");
         let st = dir.join("status/4.json");
         fs::write(
             &st,
@@ -284,6 +328,6 @@ mod tests {
         assert_eq!((context_pct, five_hour_pct, seven_day_pct), (Some(42.5), Some(30.0), None));
         assert_eq!(five_hour_resets.as_deref(), Some("1796"));
         assert_eq!(read_msg(&dir.join("status/x.json")), None);
-        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&base).unwrap();
     }
 }

@@ -4,24 +4,51 @@
  * PTY está lista y la saca al cerrarse.
  */
 type Writer = (text: string) => void;
+/** Proceso en primer plano de la terminal (`claude`, `zsh`…), o null si no se sabe. */
+type Foreground = () => Promise<string | null>;
 
 const writers = new Map<string, Writer>();
 const focusers = new Map<string, () => void>();
+const foregrounds = new Map<string, Foreground>();
 
-export function registerMainTerminal(projectPath: string, write: Writer, focus: () => void): () => void {
+export function registerMainTerminal(
+  projectPath: string,
+  write: Writer,
+  focus: () => void,
+  foreground: Foreground,
+): () => void {
   writers.set(projectPath, write);
   focusers.set(projectPath, focus);
+  foregrounds.set(projectPath, foreground);
   return () => {
     if (writers.get(projectPath) === write) writers.delete(projectPath);
     if (focusers.get(projectPath) === focus) focusers.delete(projectPath);
+    if (foregrounds.get(projectPath) === foreground) foregrounds.delete(projectPath);
   };
+}
+
+/** Claude corre como `claude` (instalador nativo) o como `node …/claude`. */
+export function isClaudeProcess(name: string | null): boolean {
+  return name !== null && /claude|node/i.test(name);
+}
+
+/**
+ * Saca lo que podría romper el mensaje o colarse como teclas: secuencias ANSI
+ * (logs de CI con colores, un `\x1b[201~` que cerraría el paste) y caracteres
+ * de control. Deja saltos de línea y tabs.
+ */
+export function sanitizeForPaste(text: string): string {
+  return text
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .replace(/\x1b[@-_]/g, "")
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
 }
 
 /** Escribe en el input de Claude sin mandar Enter (el usuario termina el mensaje). */
 export function sendToClaude(projectPath: string, text: string): boolean {
   const write = writers.get(projectPath);
   if (!write) return false;
-  write(text);
+  write(sanitizeForPaste(text));
   focusers.get(projectPath)?.();
   return true;
 }
@@ -33,14 +60,22 @@ export function mentionText(relativePath: string, startLine?: number, endLine?: 
   return endLine && endLine !== startLine ? `${quoted}:${startLine}-${endLine} ` : `${quoted}:${startLine} `;
 }
 
+/** ¿Claude está en primer plano en la terminal del proyecto? */
+export async function isClaudeReady(projectPath: string): Promise<boolean> {
+  const foreground = foregrounds.get(projectPath);
+  return foreground ? isClaudeProcess(await foreground()) : false;
+}
+
 /**
  * Manda un mensaje completo a Claude: bracketed paste (los saltos de línea quedan
  * dentro del mensaje en vez de enviarse como Enter) y después Enter.
+ * Solo si Claude está en primer plano: si ya salió, ese Enter ejecutaría el
+ * texto (un issue, un log) en el shell.
  */
-export function sendRawToClaude(projectPath: string, text: string): boolean {
+export async function sendRawToClaude(projectPath: string, text: string): Promise<boolean> {
   const write = writers.get(projectPath);
-  if (!write) return false;
-  write(`\x1b[200~${text}\x1b[201~`);
+  if (!write || !(await isClaudeReady(projectPath))) return false;
+  write(`\x1b[200~${sanitizeForPaste(text)}\x1b[201~`);
   // El Enter va aparte: si llega pegado al paste, algunas versiones lo toman como parte del texto.
   setTimeout(() => write("\r"), 60);
   focusers.get(projectPath)?.();

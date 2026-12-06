@@ -141,7 +141,8 @@ export const gitFileLog = (path: string) => invoke<Commit[]>("git_file_log", { p
 export const gitFileAt = (path: string, rev: string) => invoke<string>("git_file_at", { path, rev });
 export const gitWorktreeAdd = (repo: string, branch: string) => invoke<string>("git_worktree_add", { repo, branch });
 export const gitWorktreeRemove = (path: string) => invoke<void>("git_worktree_remove", { path });
-export const aiCommitMessage = (repo: string) => invoke<string>("ai_commit_message", { repo });
+export const aiCommitMessage = (repo: string, scope?: string) =>
+  invoke<string>("ai_commit_message", { repo, scope: scope ?? null });
 
 /** Espejo de `claude_assets.rs`. */
 export interface ClaudeCommand {

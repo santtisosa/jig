@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
-import type { Project, RepoChanges } from "../../api";
+import { errorText, type Project, type RepoChanges } from "../../api";
 import { useGit } from "../../gitStore";
 
 /** Tope de texto que se le pega a Claude (un log entero ahoga el contexto). */
@@ -42,16 +42,59 @@ export function Note({ children, tone = "neutral" }: { children: ReactNode; tone
   return <p className={`pv-note tone-${tone}`}>{children}</p>;
 }
 
+const NO_REPOS: RepoChanges[] = [];
+
 /** Repo elegido del proyecto (feedlot tiene varios): por defecto el que tiene cambios. */
 export function useRepoChoice(project: Project): {
   repos: RepoChanges[];
   repo: RepoChanges | undefined;
   choose: (root: string) => void;
+  /** git todavía no respondió para este proyecto. */
+  isLoading: boolean;
+  error: string | null;
 } {
-  const repos = useGit((s) => s.byProject[project.name]?.repos) ?? [];
+  const entry = useGit((s) => s.byProject[project.name]);
+  const repos = entry?.repos ?? NO_REPOS;
   const [chosen, setChosen] = useState<string | null>(null);
   const repo = repos.find((r) => r.root === chosen) ?? repos.find((r) => r.files.length > 0) ?? repos[0];
-  return { repos, repo, choose: setChosen };
+  return { repos, repo, choose: setChosen, isLoading: !entry?.repos && !entry?.error, error: entry?.error ?? null };
+}
+
+/** Qué mostrar cuando no hay repo: cargando, error de git o "no es un repo". */
+export function RepoState({ isLoading, error, hasRepo }: { isLoading: boolean; error: string | null; hasRepo: boolean }) {
+  if (hasRepo) return null;
+  if (isLoading) return <Note>Leyendo el repo…</Note>;
+  if (error) return <Note tone="error">{error}</Note>;
+  return <Note>Este proyecto no es un repo de git.</Note>;
+}
+
+/**
+ * Pide datos atados a una clave (repo, rama, filtro). Una respuesta que llega
+ * después de que la clave cambió se descarta: no pisa a la nueva.
+ */
+export function useKeyedLoad<T>(key: string | null, fetcher: (() => Promise<T>) | null) {
+  const [state, setState] = useState<{ key: string | null; data: T | null; error: string | null }>({
+    key: null,
+    data: null,
+    error: null,
+  });
+  const seq = useRef(0);
+  const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
+  const load = useCallback(() => {
+    const run = fetcherRef.current;
+    if (!key || !run) return;
+    const mine = ++seq.current;
+    run()
+      .then((data) => mine === seq.current && setState({ key, data, error: null }))
+      .catch((e: unknown) => mine === seq.current && setState((s) => ({ ...s, key, error: errorText(e) })));
+  }, [key]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  // Datos de otra clave (otro repo o rama) no se muestran mientras llega lo nuevo.
+  const isCurrent = state.key === key;
+  return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, reload: load };
 }
 
 interface RepoTabsProps {

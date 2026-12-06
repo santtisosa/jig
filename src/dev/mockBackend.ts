@@ -298,6 +298,8 @@ export function installMockBackend(): void {
         ];
       case "checkpoint_create":
         return "c".repeat(40);
+      case "pty_foreground":
+        return "claude";
       case "claude_bridge_start": {
         const channel = args.onMsg as Channel<unknown>;
         window.__jigBridge = (msg) => channel.onmessage(msg);

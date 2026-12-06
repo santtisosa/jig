@@ -20,7 +20,8 @@ import {
 import { useJig, type Prefs } from "../store";
 import { fileLinkProvider } from "./fileLinks";
 import { registerMainTerminal } from "./registry";
-import { TERMINAL_FONTS, TERMINAL_THEMES } from "./theme";
+import { ACCENT_HUE } from "../appearance";
+import { TERMINAL_FONTS, terminalTheme } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
 
 interface TerminalPaneProps {
@@ -47,7 +48,9 @@ function formatOptions(prefs: Prefs) {
     cursorStyle: prefs.cursorStyle,
     cursorInactiveStyle: "outline" as const,
     cursorBlink: prefs.cursorBlink,
-    theme: TERMINAL_THEMES[prefs.terminalTheme]?.theme ?? TERMINAL_THEMES.jig.theme,
+    theme: terminalTheme(prefs.terminalTheme, ACCENT_HUE[prefs.accent] ?? ACCENT_HUE.violet),
+    // Con teclados en español (Option+2 = @), Option tiene que escribir caracteres.
+    macOptionIsMeta: prefs.optionIsMeta,
   };
 }
 
@@ -79,7 +82,6 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
 
     const term = new Terminal({
       ...formatOptions(prefsRef.current),
-      macOptionIsMeta: true,
       allowProposedApi: true,
       scrollback: 10_000,
     });
@@ -119,8 +121,16 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
           if (agentRef.current) reportActivity(agentRef.current);
           return;
         }
-        // Chunk vacío = la PTY terminó (ver `pump_output` en pty.rs).
-        if (ptyId !== null) unbindAgentPty(ptyId);
+        // Chunk vacío = la PTY terminó (ver `pump_output` en pty.rs): se libera la
+        // sesión en el backend y nadie más le puede escribir.
+        const dead = ptyId;
+        if (dead !== null) {
+          unbindAgentPty(dead);
+          invoke("pty_kill", { id: dead }).catch(console.error);
+        }
+        unregister();
+        unregister = () => {};
+        if (agentRef.current) resetAgent(agentRef.current);
         ptyId = null;
         hasExited = true;
         term.write(EXIT_MESSAGE);
@@ -150,6 +160,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
               cwd,
               (text) => void invoke("pty_write", { id, data: text }).catch(console.error),
               () => term.focus(),
+              () => invoke<string | null>("pty_foreground", { id }).catch(() => null),
             );
           }
         })

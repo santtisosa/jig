@@ -3,7 +3,6 @@
 //! suelto en `refs/jig/checkpoints/<ms>`. No toca tu index, tus ramas ni el stash.
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -19,7 +18,7 @@ const REF_PREFIX: &str = "refs/worktree/jig/checkpoints/";
 const KEEP: usize = 40;
 
 fn git_with(repo: &Path, index: Option<&Path>, args: &[&str]) -> Result<String, String> {
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::tools::git();
     cmd.arg("-C").arg(repo).args(args).env("GIT_TERMINAL_PROMPT", "0");
     if let Some(index) = index {
         // Index temporal: el `git add -A` de la foto no toca tu stage.
@@ -41,16 +40,41 @@ fn now_ms() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
-/// Árbol del working tree actual (tracked + untracked no ignorados).
+/// Archivos sin trackear más grandes que esto no entran en la foto (videos,
+/// dumps, builds): hashearlos en cada turno hincha .git y demora a Claude.
+const MAX_UNTRACKED_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Un index temporal propio por foto: varios repos del mismo proyecto se
+/// fotografían a la vez y no pueden compartir archivo.
+fn temp_index() -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("jig-checkpoint-{}-{}-{n}.index", std::process::id(), now_ms()))
+}
+
+/// Sin trackear y demasiado grandes (excluidos de la foto y del restore).
+fn big_untracked(repo: &Path) -> Vec<String> {
+    git(repo, &["ls-files", "-z", "--others", "--exclude-standard"])
+        .unwrap_or_default()
+        .split('\0')
+        .filter(|rel| !rel.is_empty() && fs::metadata(repo.join(rel)).is_ok_and(|m| m.len() > MAX_UNTRACKED_BYTES))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Árbol del working tree actual (tracked + untracked no ignorados, menos los gigantes).
 fn snapshot_tree(repo: &Path) -> Result<String, String> {
-    let index = std::env::temp_dir().join(format!("jig-checkpoint-{}-{}.index", std::process::id(), now_ms()));
+    let index = temp_index();
     let result = (|| {
         let real_index = PathBuf::from(git(repo, &["rev-parse", "--git-path", "index"])?);
         let real_index = if real_index.is_absolute() { real_index } else { repo.join(real_index) };
         if real_index.exists() {
             fs::copy(&real_index, &index).map_err(|e| e.to_string())?;
         }
-        git_with(repo, Some(&index), &["add", "-A"])?;
+        let excludes: Vec<String> = big_untracked(repo).iter().map(|rel| format!(":(exclude,literal){rel}")).collect();
+        let mut args: Vec<&str> = vec!["add", "-A", "--", "."];
+        args.extend(excludes.iter().map(String::as_str));
+        git_with(repo, Some(&index), &args)?;
         git_with(repo, Some(&index), &["write-tree"])
     })();
     let _ = fs::remove_file(&index);
@@ -127,8 +151,13 @@ fn restore(repo: &Path, sha: &str, scope: &str) -> Result<(), String> {
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .collect();
+    // Red de seguridad: una foto vacía de todo el repo borraría todo.
+    if in_snapshot.is_empty() && scope.is_empty() {
+        return Err("ese checkpoint está vacío: no lo restauro para no borrar el repo".into());
+    }
+    let skipped: std::collections::HashSet<String> = big_untracked(repo).into_iter().collect();
     let now = git(repo, &["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", spec])?;
-    for rel in now.split('\0').filter(|r| !r.is_empty() && !in_snapshot.contains(*r)) {
+    for rel in now.split('\0').filter(|r| !r.is_empty() && !in_snapshot.contains(*r) && !skipped.contains(*r)) {
         let path = repo.join(rel);
         if path.is_file() {
             fs::remove_file(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;

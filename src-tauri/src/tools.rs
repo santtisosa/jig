@@ -51,14 +51,40 @@ pub fn find_tool(name: &str) -> Option<PathBuf> {
     Some(found)
 }
 
+/// PATH de tu shell de login (lo que ves en la terminal). Una app abierta desde el
+/// Dock arranca con `/usr/bin:/bin:/usr/sbin:/sbin` y ahí no están ni los hooks de
+/// husky (npx) ni git-lfs. Se calcula una vez.
+pub fn login_path() -> String {
+    static PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let current = std::env::var("PATH").unwrap_or_default();
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let mut cmd = Command::new(shell);
+        cmd.args(["-l", "-i", "-c", "printf '\\n%s' \"$PATH\""]);
+        // Última línea: un .zshrc que imprime texto no la contamina.
+        let from_shell = run(cmd, None, Duration::from_secs(5))
+            .ok()
+            .and_then(|out| out.lines().rev().find(|l| l.contains('/')).map(str::to_string));
+        let base = from_shell.unwrap_or(current);
+        format!("{base}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+    })
+    .clone()
+}
+
+/// `git` con el PATH de tu shell (hooks de pre-commit, git-lfs, credential helpers).
+pub fn git() -> Command {
+    let mut cmd = Command::new("git");
+    cmd.env("PATH", login_path());
+    cmd
+}
+
 /// `Command` para la herramienta, o un error que dice cómo instalarla.
 pub fn tool(name: &str, install_hint: &str) -> Result<Command, String> {
     let path = find_tool(name).ok_or_else(|| format!("no encontré `{name}`. {install_hint}"))?;
     let mut cmd = Command::new(path);
     // Las herramientas que lanzan otras (npm → node, go) necesitan un PATH razonable.
     if let Some(dir) = find_tool(name).and_then(|p| p.parent().map(|d| d.to_path_buf())) {
-        let path = std::env::var("PATH").unwrap_or_default();
-        cmd.env("PATH", format!("{}:{path}:/opt/homebrew/bin:/usr/local/bin", dir.display()));
+        cmd.env("PATH", format!("{}:{}", dir.display(), login_path()));
     }
     Ok(cmd)
 }
@@ -112,9 +138,13 @@ pub fn run_full(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Res
         }
         if started.elapsed() > timeout {
             // SIGTERM al grupo para que los hijos puedan limpiar.
-            let _ = Command::new("kill").args(["-TERM", &format!("-{}", child.id())]).status();
+            let group = format!("-{}", child.id());
+            let _ = Command::new("/bin/kill").args(["-TERM", &group]).status();
             std::thread::sleep(Duration::from_millis(500));
+            // Lo que ignoró el TERM (y los nietos que tienen los pipes abiertos) se corta igual.
+            let _ = Command::new("/bin/kill").args(["-KILL", &group]).status();
             let _ = child.kill();
+            let _ = child.wait();
             return Err(format!("{TIMEOUT_PREFIX} {} s y lo corté.", timeout.as_secs()));
         }
         std::thread::sleep(POLL);

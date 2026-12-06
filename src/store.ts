@@ -61,6 +61,8 @@ export interface Prefs {
   sidebarDensity: SidebarDensity;
   sidebarGlass: SidebarGlass;
   reduceMotion: boolean;
+  /** Option como tecla Meta en la terminal (atajos tipo Emacs). Apagado deja escribir @ # [ ] con Option. */
+  optionIsMeta: boolean;
 }
 
 export type ProjectMarker = "dot" | "stack";
@@ -211,6 +213,7 @@ export const useJig = create<JigState>()(
         sidebarDensity: "detailed",
         sidebarGlass: "glass",
         reduceMotion: false,
+        optionIsMeta: true,
       },
       route: "workspace",
       settingsSection: "profile",

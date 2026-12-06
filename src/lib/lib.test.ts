@@ -9,6 +9,8 @@ import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
 import { portsOf } from "../ports";
+import { branchForIssue } from "../code/project/IssuesSection";
+import { isClaudeProcess, sanitizeForPaste } from "../terminal/registry";
 import { parseInstant } from "./time";
 
 describe("fuzzy", () => {
@@ -146,5 +148,26 @@ describe("ports", () => {
       { port: 9, pid: 5, command: "x", cwd: null },
     ];
     expect(portsOf(all, "/p/web").map((p) => p.port)).toEqual([3000, 5173]);
+  });
+});
+
+describe("issues y paste", () => {
+  it("arma ramas ASCII cortas a partir del issue", () => {
+    expect(branchForIssue({ number: 12, title: "Login roto en Safari (¡urgente!)" })).toBe("issue-12-login-roto-en-safari-urgente");
+    expect(branchForIssue({ number: 3, title: "¿¿??" })).toBe("issue-3");
+    expect(branchForIssue({ number: 7, title: "a".repeat(80) }).length).toBeLessThanOrEqual(48);
+  });
+
+  it("limpia ANSI y controles pero deja saltos y tabs", () => {
+    expect(sanitizeForPaste("\x1b[31mrojo\x1b[0m\tok\nfin")).toBe("rojo\tok\nfin");
+    expect(sanitizeForPaste("antes\x1b[201~; echo pwned\rdespués")).toBe("antes; echo pwneddespués");
+    expect(sanitizeForPaste("a\x07b\x00c")).toBe("abc");
+  });
+
+  it("reconoce a Claude en primer plano", () => {
+    expect(isClaudeProcess("claude")).toBe(true);
+    expect(isClaudeProcess("node")).toBe(true);
+    expect(isClaudeProcess("zsh")).toBe(false);
+    expect(isClaudeProcess(null)).toBe(false);
   });
 });

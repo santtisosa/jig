@@ -1,16 +1,11 @@
+import { ACCENT_HUE } from "../appearance";
+import { useJig } from "../store";
+import { searchDecorations } from "./theme";
 import { useEffect, useRef, useState } from "react";
 import type { SearchAddon } from "@xterm/addon-search";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 
 /** Resaltado de coincidencias con los colores del tema (requiere allowProposedApi). */
-const DECORATIONS = {
-  matchBackground: "#36285C",
-  matchBorder: "#00000000",
-  matchOverviewRuler: "#B4A1FC",
-  activeMatchBackground: "#7C49E3",
-  activeMatchBorder: "#00000000",
-  activeMatchColorOverviewRuler: "#B4A1FC",
-};
 
 interface TerminalSearchProps {
   search: SearchAddon;
@@ -47,7 +42,8 @@ export function TerminalSearch({ search, onClose, focusSeq }: TerminalSearchProp
       setResult(null);
       return;
     }
-    const options = { caseSensitive: false, decorations: DECORATIONS, incremental: isIncremental };
+    const hue = ACCENT_HUE[useJig.getState().prefs.accent] ?? ACCENT_HUE.violet;
+    const options = { caseSensitive: false, decorations: searchDecorations(hue), incremental: isIncremental };
     if (direction === "next") search.findNext(text, options);
     else search.findPrevious(text, options);
   };

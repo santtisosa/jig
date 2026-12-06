@@ -96,8 +96,7 @@ export function DepsSection({ project }: { project: Project }) {
           subtitle={audit.path}
           load={() => depsAudit(audit.path, audit.ecosystem)}
           onSend={(report) => {
-            if (askClaude(project, `Resultado de la auditoría de seguridad de ${audit.ecosystem} en ${audit.path}:\n\n\`\`\`\n${clip(report)}\n\`\`\`\n\nPriorizá lo que afecta al código de verdad y proponé cómo arreglarlo.`))
-              setAudit(null);
+            void askClaude(project, `Resultado de la auditoría de seguridad de ${audit.ecosystem} en ${audit.path}:\n\n\`\`\`\n${clip(report)}\n\`\`\`\n\nPriorizá lo que afecta al código de verdad y proponé cómo arreglarlo.`).then((ok) => ok && setAudit(null));
           }}
           onClose={() => setAudit(null)}
         />

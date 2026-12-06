@@ -119,7 +119,7 @@
   padding: 0 6px;
   border-radius: 8px;
   background: color-mix(in oklch, var(--label) 22%, transparent);
-  color: color-mix(in oklch, var(--label) 70%, white);
+  color: color-mix(in oklch, var(--label) 45%, white);
   font-size: 10px;
   line-height: 15px;
 }

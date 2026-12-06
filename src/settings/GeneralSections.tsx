@@ -148,6 +148,12 @@ export function AppearanceSection() {
         <SettingRow title="Cursor parpadeante">
           <Toggle label="Cursor parpadeante" isOn={prefs.cursorBlink} onChange={(v) => setPrefs({ cursorBlink: v })} />
         </SettingRow>
+        <SettingRow
+          title="Option como tecla Meta"
+          help="Prendido: atajos de línea (Option+←/→, Option+B/F). Apagado: Option escribe caracteres, como @ # [ ] { } con teclado en español."
+        >
+          <Toggle label="Option como tecla Meta" isOn={prefs.optionIsMeta} onChange={(v) => setPrefs({ optionIsMeta: v })} />
+        </SettingRow>
       </div>
 
       <h3 className="settings-h3">Interfaz</h3>

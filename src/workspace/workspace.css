@@ -55,14 +55,16 @@
 }
 
 .header-title {
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 60px;
   display: flex;
   align-items: baseline;
   gap: var(--s-3);
 }
 .header-title h1 {
-  /* El nombre nunca se aplasta: se achica primero la ruta, después la rama. */
-  flex: none;
+  /* Se achica primero la ruta, después la rama y recién al final el nombre. */
+  flex: 0 1 auto;
+  min-width: 40px;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -116,9 +118,27 @@
 }
 
 .header-actions {
+  flex: none;
   margin-left: auto;
   display: flex;
   gap: 2px;
+}
+/* Ventana angosta: los totales y el estado de la revisión son lo primero que sale. */
+.project-header {
+  container-type: inline-size;
+  container-name: header;
+}
+@container header (max-width: 860px) {
+  .header-totals,
+  .header-path {
+    display: none;
+  }
+}
+@container header (max-width: 700px) {
+  .pr-pill .pr-review,
+  .meter-pill .dim {
+    display: none;
+  }
 }
 
 .pr-pill {

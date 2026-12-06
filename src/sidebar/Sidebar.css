@@ -284,7 +284,7 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(145deg, oklch(0.6 0.2 var(--accent-h)), oklch(0.45 0.2 285));
+  background: linear-gradient(145deg, oklch(0.6 0.2 var(--accent-h)), oklch(0.45 0.2 calc(var(--accent-h) - 8)));
   color: oklch(0.98 0.01 var(--accent-h));
   font-weight: 600;
   letter-spacing: 0.02em;

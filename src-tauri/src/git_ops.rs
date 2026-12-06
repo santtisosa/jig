@@ -34,7 +34,7 @@ fn run(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Result<Strin
 }
 
 fn git_cmd(repo: &Path, args: &[&str]) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::tools::git();
     cmd.arg("-C").arg(repo).args(args);
     cmd
 }
@@ -114,6 +114,13 @@ fn staged_outside(repo: &Path, scope: &str) -> Result<Vec<String>, String> {
     Ok(staged.split('\0').filter(|f| !f.is_empty() && !f.starts_with(&prefix)).map(str::to_string).collect())
 }
 
+/// Carpeta del proyecto relativa al repo, si es una subcarpeta (None = el repo entero).
+fn scope_of(roots: &Roots, repo: &Path, scope: Option<String>) -> Result<Option<String>, String> {
+    let Some(dir) = scope else { return Ok(None) };
+    let dir = roots.check(&dir)?;
+    Ok(dir.strip_prefix(repo).ok().map(|r| r.to_string_lossy().into_owned()).filter(|r| !r.is_empty()))
+}
+
 /// `scope`: carpeta del proyecto cuando es una subcarpeta del repo (feedlot dentro
 /// de customERP). Si hay cosas en stage fuera de ella, no se commitea a ciegas.
 #[tauri::command]
@@ -128,13 +135,7 @@ pub async fn git_commit(
     if message.trim().is_empty() {
         return Err("escribí un mensaje de commit".into());
     }
-    let scope_rel = match scope {
-        Some(dir) => {
-            let dir = roots.check(&dir)?;
-            dir.strip_prefix(&repo).ok().map(|r| r.to_string_lossy().into_owned()).filter(|r| !r.is_empty())
-        }
-        None => None,
-    };
+    let scope_rel = scope_of(&roots, &repo, scope)?;
     blocking(move || {
         if let Some(scope) = scope_rel {
             let outside = staged_outside(&repo, &scope)?;
@@ -298,8 +299,14 @@ pub async fn git_worktree_remove(roots: State<'_, Roots>, path: String) -> Resul
         return Err("solo se pueden quitar worktrees creados por Jig".into());
     }
     blocking(move || {
-        let path = dir.to_string_lossy().into_owned();
-        run(git_cmd(&dir, &["worktree", "remove", &path]), None, LOCAL_TIMEOUT).map(|_| ())
+        // El proyecto puede ser una subcarpeta del worktree (feedlot dentro de customERP):
+        // se quita el worktree entero, desde su raíz.
+        let root = run(git_cmd(&dir, &["rev-parse", "--show-toplevel"]), None, LOCAL_TIMEOUT)?;
+        let root = root.trim().to_string();
+        if !root.contains("/.jig-worktrees/") {
+            return Err("solo se pueden quitar worktrees creados por Jig".into());
+        }
+        run(git_cmd(Path::new(&root), &["worktree", "remove", &root]), None, LOCAL_TIMEOUT).map(|_| ())
     })
     .await
 }
@@ -326,7 +333,7 @@ pub async fn git_file_log(roots: State<'_, Roots>, path: String) -> Result<Vec<C
         let dir = file.parent().ok_or("ruta inválida")?;
         let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy().into_owned();
         let raw = run(
-            git_cmd(dir, &["log", "--follow", "-n", "100", "--format=%H%x09%an%x09%ar%x09%s", "--", &name]),
+            git_cmd(dir, &["log", "-n", "100", "--format=%H%x09%an%x09%ar%x09%s", "--", &name]),
             None,
             LOCAL_TIMEOUT,
         )?;
@@ -358,7 +365,13 @@ pub async fn git_file_at(roots: State<'_, Roots>, path: String, rev: String) -> 
         let real = file.canonicalize().unwrap_or_else(|_| file.clone());
         let real_repo = repo.canonicalize().unwrap_or_else(|_| repo.clone());
         let rel = real.strip_prefix(&real_repo).map_err(|_| "fuera del repo")?;
-        run(git_cmd(&repo, &["show", &format!("{rev}:{}", rel.to_string_lossy())]), None, LOCAL_TIMEOUT)
+        let mut cmd = git_cmd(&repo, &["show", &format!("{rev}:{}", rel.to_string_lossy())]);
+        cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        let out = cmd.output().map_err(|e| format!("no pude correr git: {e}"))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        crate::fs::editable_text(out.stdout)
     })
     .await
 }
@@ -366,15 +379,25 @@ pub async fn git_file_at(roots: State<'_, Roots>, path: String, rev: String) -> 
 /// Mensaje de commit escrito por Claude (`claude -p`, modelo chico) a partir del
 /// diff staged y los últimos mensajes del repo (para copiar su estilo e idioma).
 #[tauri::command]
-pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String) -> Result<String, String> {
+pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String, scope: Option<String>) -> Result<String, String> {
     let repo = roots.check(&repo)?;
+    let scope_rel = scope_of(&roots, &repo, scope)?;
     blocking(move || {
+        // Proyecto que es subcarpeta del repo: solo se describe lo de esa carpeta.
+        let spec = scope_rel.unwrap_or_else(|| ".".into());
+        let with_spec = |args: &[&str]| -> Vec<String> {
+            args.iter().map(|a| a.to_string()).chain(["--".to_string(), spec.clone()]).collect()
+        };
+        let git_s = |args: &[&str]| {
+            let full = with_spec(args);
+            let refs: Vec<&str> = full.iter().map(String::as_str).collect();
+            run(git_cmd(&repo, &refs), None, LOCAL_TIMEOUT)
+        };
         // Lo que hay en stage; si no hay nada, todo lo cambiado (sin stagear nada por su cuenta).
-        let mut diff = run(git_cmd(&repo, &["diff", "--cached", "--stat", "--patch"]), None, LOCAL_TIMEOUT)?;
+        let mut diff = git_s(&["diff", "--cached", "--stat", "--patch"])?;
         if diff.trim().is_empty() {
-            diff = run(git_cmd(&repo, &["diff", "HEAD", "--stat", "--patch"]), None, LOCAL_TIMEOUT).unwrap_or_default();
-            let untracked = run(git_cmd(&repo, &["ls-files", "--others", "--exclude-standard"]), None, LOCAL_TIMEOUT)
-                .unwrap_or_default();
+            diff = git_s(&["diff", "HEAD", "--stat", "--patch"]).unwrap_or_default();
+            let untracked = git_s(&["ls-files", "--others", "--exclude-standard"]).unwrap_or_default();
             if !untracked.trim().is_empty() {
                 diff.push_str(&format!("\nArchivos nuevos:\n{untracked}"));
             }

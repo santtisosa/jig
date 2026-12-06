@@ -121,10 +121,35 @@ export function reportInput(project: string): void {
   lastInput.set(project, Date.now());
 }
 
+/**
+ * Con hooks, el fin del turno lo marca Stop. Pero cortar con Esc no dispara
+ * ningún hook: si Claude "trabaja" y la terminal queda en silencio este tiempo
+ * (mientras trabaja siempre redibuja el spinner), se lo da por cortado.
+ */
+const HOOKED_SILENCE_MS = 12_000;
+const silenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function watchSilence(project: string): void {
+  clearTimeout(silenceTimers.get(project));
+  silenceTimers.set(
+    project,
+    setTimeout(() => {
+      silenceTimers.delete(project);
+      if (useAgent.getState().status[project] === "working") {
+        workStarted.delete(project);
+        useAgent.getState().setStatus(project, "idle");
+      }
+    }, HOOKED_SILENCE_MS),
+  );
+}
+
 /** La terminal principal de `project` recibió salida. */
 export function reportActivity(project: string): void {
-  // Con hooks de Claude el estado es exacto: la salida de la terminal ya no se usa.
-  if (hooked.has(project)) return;
+  // Con hooks de Claude el estado es exacto: la salida solo sirve para detectar un Esc.
+  if (hooked.has(project)) {
+    if (useAgent.getState().status[project] === "working") watchSilence(project);
+    return;
+  }
   const isEcho = Date.now() - (lastInput.get(project) ?? 0) < ECHO_WINDOW_MS;
   if (isEcho && !workStarted.has(project)) return;
   if (!workStarted.has(project)) workStarted.set(project, Date.now());
@@ -136,13 +161,20 @@ export function reportActivity(project: string): void {
 /** Al mirar el proyecto, el aviso ya se vio. */
 export function acknowledge(project: string): void {
   if (useAgent.getState().status[project] === "attention") {
-    useAgent.getState().setStatus(project, "idle");
+    // Un permiso aprobado no termina el turno: Claude sigue trabajando.
+    useAgent.getState().setStatus(project, workStarted.has(project) ? "working" : "idle");
+    useAgent.setState((s) => {
+      const { [project]: _seen, ...reason } = s.reason;
+      return { reason };
+    });
   }
 }
 
 /** La terminal principal se cerró (relanzar, renombrar, quitar): sin avisos fantasma. */
 export function resetAgent(project: string): void {
   hooked.delete(project);
+  clearTimeout(silenceTimers.get(project));
+  silenceTimers.delete(project);
   useAgent.setState((s) => {
     const { [project]: _meter, ...meter } = s.meter;
     const { [project]: _reason, ...reason } = s.reason;
@@ -193,7 +225,13 @@ export function unbindAgentPty(pty: number): void {
 }
 
 export type BridgeMsg =
-  | { kind: "event"; pty: number; event: "prompt" | "stop" | "notification"; ts: number; message: string | null }
+  | {
+      kind: "event";
+      pty: number;
+      event: "start" | "prompt" | "stop" | "notification" | "end";
+      ts: number;
+      message: string | null;
+    }
   | {
       kind: "status";
       pty: number;
@@ -226,9 +264,20 @@ function needsYou(project: string, message: string | null): void {
 }
 
 function onEvent(project: string, event: string, message: string | null): void {
-  hooked.add(project);
   clearTimeout(quietTimers.get(project));
   quietTimers.delete(project);
+  clearTimeout(silenceTimers.get(project));
+  silenceTimers.delete(project);
+  // Claude salió (/exit, Ctrl+D): se vuelve a la detección por actividad.
+  if (event === "end") {
+    hooked.delete(project);
+    workStarted.delete(project);
+    setReason(project, null);
+    useAgent.getState().setStatus(project, "idle");
+    return;
+  }
+  hooked.add(project);
+  if (event === "start") return;
   if (event === "prompt") {
     workStarted.set(project, Date.now());
     setReason(project, null);

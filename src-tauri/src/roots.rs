@@ -30,18 +30,24 @@ fn canonical_or_parent(path: &Path) -> Result<PathBuf, String> {
     if let Ok(p) = path.canonicalize() {
         return Ok(p);
     }
-    // Un symlink roto que apunta afuera pasaría validando solo la carpeta padre,
-    // y escribir en él crearía el archivo de destino fuera de los proyectos.
-    if path.symlink_metadata().is_ok() {
-        return Err(format!("symlink roto: {}", path.display()));
+    // Lo que no existe (un archivo nuevo, o uno dentro de una carpeta que Claude
+    // borró): se sube hasta el primer ancestro que existe, se lo resuelve y se le
+    // vuelven a pegar los nombres que faltan.
+    let mut missing: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut current = path;
+    loop {
+        // Existe pero no se resuelve = symlink roto: podría apuntar afuera y
+        // escribir en él crearía el archivo fuera de los proyectos.
+        if current.symlink_metadata().is_ok() {
+            return Err(format!("symlink roto: {}", current.display()));
+        }
+        // `file_name` es None para `..` y `.`: nunca se sube por fuera de la ruta.
+        missing.push(current.file_name().ok_or("ruta inválida")?);
+        current = current.parent().ok_or("ruta inválida")?;
+        if let Ok(base) = current.canonicalize() {
+            return Ok(missing.iter().rev().fold(base, |acc, name| acc.join(name)));
+        }
     }
-    // Archivo que todavía no existe (guardar uno nuevo): validar la carpeta padre.
-    let parent = path.parent().ok_or("ruta inválida")?;
-    let name = path.file_name().ok_or("ruta inválida")?;
-    Ok(parent
-        .canonicalize()
-        .map_err(|e| format!("ruta inválida: {e}"))?
-        .join(name))
 }
 
 impl Roots {
@@ -194,6 +200,10 @@ mod tests {
                 .is_err()
         );
         assert!(roots.check("relativo/x").is_err());
+        // Archivo dentro de una carpeta que ya no existe (Claude la borró): vale.
+        assert!(roots.check(dir.join("borrada/sub/a.ts").to_str().unwrap()).is_ok());
+        // Pero no se puede escapar a través de una carpeta que no existe.
+        assert!(roots.check(dir.join("noexiste/../../../etc/x").to_str().unwrap()).is_err());
         fs::remove_dir_all(&dir).unwrap();
     }
 

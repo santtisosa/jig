@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Serialize;
 use tauri::State;
@@ -50,7 +49,7 @@ pub struct RepoChanges {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let out = Command::new("git")
+    let out = crate::tools::git()
         .arg("--no-optional-locks")
         .arg("-C")
         .arg(dir)
@@ -291,7 +290,11 @@ fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> {
                 .collect()
         });
         for result in results {
-            out.push(result?);
+            // Un repo roto (worktree huérfano, .git dañado) no tumba a los demás.
+            match result {
+                Ok(changes) => out.push(changes),
+                Err(e) => eprintln!("[git] salteo un repo: {e}"),
+            }
         }
     }
     Ok(out)
@@ -343,9 +346,11 @@ pub async fn git_head_file(roots: State<'_, Roots>, path: String) -> Result<Stri
         let dir = file.parent().ok_or("ruta inválida")?;
         let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy();
         // `HEAD:./x` resuelve relativo al -C, así no hace falta calcular la ruta al repo.
-        Ok(git(dir, &["show", &format!("HEAD:./{name}")])
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default())
+        // Sin versión en HEAD (archivo nuevo) = vacío; si existe, con los límites del editor.
+        match git(dir, &["show", &format!("HEAD:./{name}")]) {
+            Ok(bytes) => crate::fs::editable_text(bytes),
+            Err(_) => Ok(String::new()),
+        }
     })
     .await
 }

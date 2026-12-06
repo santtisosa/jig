@@ -120,15 +120,25 @@ async function notify(title: string, body: string): Promise<void> {
  */
 export function startPrWatcher(projects: () => Array<{ name: string; repos: Repo[] | undefined }>): () => void {
   const tick = () => {
+    // Las pestañas que comparten repo y rama (customERP) se consultan una sola vez.
+    const seen = new Set<string>();
     for (const { name, repos } of projects()) {
       const repo = repos?.length === 1 ? repos[0] : null;
-      if (repo?.branch.head) useGithub.getState().loadPr(name, repo.root, repo.branch.head);
+      const id = repo?.branch.head ? `${repo.root}@${repo.branch.head}` : null;
+      if (!repo?.branch.head || !id || seen.has(id)) continue;
+      seen.add(id);
+      useGithub.getState().loadPr(name, repo.root, repo.branch.head);
     }
   };
+  // El mismo cambio de un PR llega por cada pestaña que lo muestra: se avisa una vez.
+  const notified = new Set<string>();
   const unsubscribe = useGithub.subscribe((state, prev) => {
     for (const [key, entry] of Object.entries(state.prs)) {
       const message = prTransition(prev.prs[key]?.pr, entry.pr);
-      if (message) void notify(key, message);
+      const id = `${entry.pr?.url}:${message}`;
+      if (!message || notified.has(id)) continue;
+      notified.add(id);
+      void notify(key, message);
     }
   });
   const first = setTimeout(tick, 15_000);

@@ -16,7 +16,7 @@ pub struct Profile {
 }
 
 fn git_config(key: &str) -> Option<String> {
-    let out = Command::new("git")
+    let out = crate::tools::git()
         .args(["config", "--global", key])
         .output()
         .ok()?;

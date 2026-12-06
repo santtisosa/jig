@@ -1,6 +1,7 @@
 import { renameAgent } from "./agent";
 import { errorText, loadConfig, projectStacks, watchStart, type Config } from "./api";
 import { useGit, useStacks } from "./gitStore";
+import { useGithub } from "./github";
 import { useJig } from "./store";
 
 /** Errores del webview → log en disco (en el .app no hay consola a mano). */
@@ -47,7 +48,13 @@ function migrateProjectState(before: Config | null, after: Config): void {
     restarts: remapKeys(s.restarts, renames, keep),
     tabs: remapKeys(s.tabs, renames, keep),
     expandedDirs: remapKeys(s.expandedDirs, renames, keep),
+    // Terminales: si no se mueven, la de Claude y las tareas se relanzan al renombrar.
+    sessionStartup: remapKeys(s.sessionStartup, renames, keep),
+    mainRestarts: remapKeys(s.mainRestarts, renames, keep),
+    taskPanes: remapKeys(s.taskPanes, renames, keep),
+    activeExtra: remapKeys(s.activeExtra, renames, keep),
   }));
+  useGithub.setState((s) => ({ prs: remapKeys(s.prs, renames, keep) }));
   for (const [from, to] of renames) renameAgent(from, to);
   useGit.setState((s) => ({ byProject: remapKeys(s.byProject, renames, keep) }));
 }

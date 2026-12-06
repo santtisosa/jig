@@ -63,14 +63,17 @@ export function Composer({ project, onClose }: { project: Project; onClose: () =
     });
   };
 
-  const send = () => {
+  const send = async () => {
     const prompt = text.trim();
     if (!prompt) return;
-    snapshotBeforeTurn(project.name);
-    if (!sendRawToClaude(project.path, prompt)) {
-      toast.error("La terminal de Claude no está lista", "Esperá a que arranque e intentá de nuevo.");
+    if (!(await sendRawToClaude(project.path, prompt))) {
+      toast.error(
+        "Claude no está corriendo en este proyecto",
+        "El mensaje sigue acá: esperá a que arranque (o relanzá la terminal) y mandalo de nuevo.",
+      );
       return;
     }
+    snapshotBeforeTurn(project.name);
     const list = history.get(project.path) ?? [];
     history.set(project.path, [prompt, ...list.filter((p) => p !== prompt)].slice(0, MAX_HISTORY));
     setText("");
@@ -93,7 +96,7 @@ export function Composer({ project, onClose }: { project: Project; onClose: () =
     }
     if (e.key === "Enter" && e.metaKey) {
       e.preventDefault();
-      send();
+      void send();
     } else if (e.key === "Escape") {
       e.preventDefault();
       onClose();
@@ -169,7 +172,7 @@ export function Composer({ project, onClose }: { project: Project; onClose: () =
         <span className="composer-hint">
           <Kbd>↑</Kbd> anteriores · <Kbd>esc</Kbd> cerrar
         </span>
-        <button type="button" className="btn btn-primary is-small" onClick={send} disabled={!text.trim()}>
+        <button type="button" className="btn btn-primary is-small" onClick={() => void send()} disabled={!text.trim()}>
           <CornerDownLeft size={12} strokeWidth={2} aria-hidden />
           Enviar <Kbd>⌘↵</Kbd>
         </button>

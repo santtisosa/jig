@@ -52,7 +52,7 @@ function SingleRepoBranch({ project, repo }: { project: Project; repo: RepoChang
   const close = useCallback(() => setIsOpen(false), []);
   const { branch } = repo;
   return (
-    <span className="branch-anchor">
+    <span className="branch-anchor is-branch">
       <button
         type="button"
         className="header-pill"

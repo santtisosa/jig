@@ -3,7 +3,8 @@ import { useState } from "react";
 import type { ContributionDay } from "../api";
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const WEEKDAY_LABELS = ["", "Lun", "", "Mié", "", "Vie", ""];
+/** 8 filas: la primera acompaña la fila de los meses; después domingo a sábado. */
+const WEEKDAY_LABELS = ["", "", "Lun", "", "Mié", "", "Vie", ""];
 const DATE_FORMAT = new Intl.DateTimeFormat("es-UY", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 /** `YYYY-MM-DD` como fecha local (sin el corrimiento de zona de `new Date(iso)`). */

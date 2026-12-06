@@ -13,13 +13,18 @@ export const isJigWorktree = (project: Project) => project.path.includes("/.jig-
 export async function createWorktreeAgent(base: Project, branch: string): Promise<void> {
   const s = useJig.getState();
   const config = s.config;
-  const repo = useGit.getState().byProject[base.name]?.repos?.[0];
+  // El repo que contiene la carpeta del proyecto (no uno anidado adentro).
+  const repo = useGit
+    .getState()
+    .byProject[base.name]?.repos?.find((r) => base.path === r.root || base.path.startsWith(`${r.root}/`));
   if (!config || !repo) {
     toast.error("Este proyecto no tiene un repo git");
     return;
   }
   try {
-    const path = await gitWorktreeAdd(repo.root, branch);
+    const root = await gitWorktreeAdd(repo.root, branch);
+    // Proyecto que es subcarpeta del repo (feedlot en customERP): la misma subcarpeta en el worktree.
+    const path = root + base.path.slice(repo.root.length);
     const name = `${base.name} · ${branch}`;
     const project: Project = { name, path, group: base.group, color: base.color, command: base.command };
     const saved = await saveConfig({ ...config, projects: [...config.projects, project] });

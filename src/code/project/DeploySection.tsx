@@ -137,7 +137,7 @@ function TargetRow({ project, target, gcpProjects, isLoadingProjects, onNeedProj
           load={() => cloudrunLogs(target.service, target.region, gcp)}
           onSend={(logs) => {
             const prompt = `Estos son los logs del último día del servicio de Cloud Run ${target.service} (${gcp}, ${target.region}):\n\n\`\`\`\n${clip(logs)}\n\`\`\`\n\nBuscá errores o advertencias, decime la causa probable y en qué parte del código está.`;
-            if (askClaude(project, prompt)) setIsLogOpen(false);
+            void askClaude(project, prompt).then((ok) => ok && setIsLogOpen(false));
           }}
           onClose={() => setIsLogOpen(false)}
         />

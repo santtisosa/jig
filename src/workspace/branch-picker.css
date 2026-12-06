@@ -1,9 +1,13 @@
 .branch-anchor {
   position: relative;
+  flex: none;
+}
+/* La rama se achica (con ellipsis) antes que el nombre del proyecto. */
+.branch-anchor.is-branch {
   flex: 0 1 auto;
   min-width: 64px;
 }
-.branch-anchor > .header-pill {
+.branch-anchor.is-branch > .header-pill {
   max-width: 100%;
 }
 .branch-anchor > .header-pill {
