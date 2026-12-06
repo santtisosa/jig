@@ -1,112 +1,85 @@
-import {
-  Braces,
-  Database,
-  File,
-  FileCode2,
-  FileImage,
-  FileJson,
-  FileLock2,
-  FileTerminal,
-  FileText,
-  FileType2,
-  Folder,
-  FolderGit2,
-  FolderOpen,
-  Package,
-  Palette,
-  Settings2,
-  type LucideIcon,
-} from "lucide-react";
+/**
+ * Íconos por lenguaje y por carpeta, como en VS Code: usa el manifiesto y los
+ * SVG de Material Icon Theme (MIT) con la misma resolución que el editor:
+ * nombre exacto → extensión más larga (`test.ts` antes que `ts`) → genérico.
+ */
+import manifest from "material-icon-theme/dist/material-icons.json";
 
-interface IconSpec {
-  icon: LucideIcon;
-  /** Tono OKLCH (hue); el brillo y la saturación son fijos para que todos convivan. */
-  hue: number | null;
+interface Manifest {
+  iconDefinitions: Record<string, { iconPath: string }>;
+  fileNames: Record<string, string>;
+  fileExtensions: Record<string, string>;
+  folderNames: Record<string, string>;
+  folderNamesExpanded: Record<string, string>;
+  file: string;
+  folder: string;
+  folderExpanded: string;
 }
 
-const BY_NAME: Record<string, IconSpec> = {
-  "package.json": { icon: Package, hue: 25 },
-  "package-lock.json": { icon: FileLock2, hue: null },
-  "pnpm-lock.yaml": { icon: FileLock2, hue: null },
-  "yarn.lock": { icon: FileLock2, hue: null },
-  "cargo.lock": { icon: FileLock2, hue: null },
-  "cargo.toml": { icon: Package, hue: 45 },
-  dockerfile: { icon: FileTerminal, hue: 235 },
-  makefile: { icon: FileTerminal, hue: 60 },
-  ".env": { icon: Settings2, hue: 85 },
-  ".gitignore": { icon: Settings2, hue: 30 },
-};
+const icons = manifest as unknown as Manifest;
 
-const BY_EXT: Record<string, IconSpec> = {
-  ts: { icon: FileCode2, hue: 240 },
-  tsx: { icon: FileCode2, hue: 215 },
-  js: { icon: FileCode2, hue: 95 },
-  jsx: { icon: FileCode2, hue: 215 },
-  mjs: { icon: FileCode2, hue: 95 },
-  rs: { icon: FileCode2, hue: 40 },
-  go: { icon: FileCode2, hue: 205 },
-  py: { icon: FileCode2, hue: 250 },
-  cs: { icon: FileCode2, hue: 295 },
-  java: { icon: FileCode2, hue: 30 },
-  php: { icon: FileCode2, hue: 280 },
-  rb: { icon: FileCode2, hue: 20 },
-  swift: { icon: FileCode2, hue: 35 },
-  sh: { icon: FileTerminal, hue: 140 },
-  zsh: { icon: FileTerminal, hue: 140 },
-  json: { icon: FileJson, hue: 85 },
-  yaml: { icon: Braces, hue: 0 },
-  yml: { icon: Braces, hue: 0 },
-  toml: { icon: Braces, hue: 45 },
-  css: { icon: Palette, hue: 260 },
-  scss: { icon: Palette, hue: 340 },
-  html: { icon: FileCode2, hue: 35 },
-  md: { icon: FileText, hue: 230 },
-  mdx: { icon: FileText, hue: 230 },
-  txt: { icon: FileText, hue: null },
-  sql: { icon: Database, hue: 200 },
-  prisma: { icon: Database, hue: 190 },
-  png: { icon: FileImage, hue: 150 },
-  jpg: { icon: FileImage, hue: 150 },
-  jpeg: { icon: FileImage, hue: 150 },
-  gif: { icon: FileImage, hue: 150 },
-  svg: { icon: FileImage, hue: 60 },
-  webp: { icon: FileImage, hue: 150 },
-  ico: { icon: FileImage, hue: 150 },
-  woff: { icon: FileType2, hue: null },
-  woff2: { icon: FileType2, hue: null },
-  ttf: { icon: FileType2, hue: null },
-  lock: { icon: FileLock2, hue: null },
-};
+/** Todas las URLs de los SVG (Vite los copia al build; se cargan al usarse). */
+const SVG_URLS = import.meta.glob("/node_modules/material-icon-theme/icons/*.svg", {
+  query: "?url",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
 
-const DEFAULT: IconSpec = { icon: File, hue: null };
+function urlOf(iconId: string): string | undefined {
+  // iconPath es "./../icons/<archivo>.svg"; a veces el archivo no se llama como el id.
+  const file = icons.iconDefinitions[iconId]?.iconPath.split("/").pop();
+  return file ? SVG_URLS[`/node_modules/material-icon-theme/icons/${file}`] : undefined;
+}
 
-function specFor(name: string): IconSpec {
+const fileCache = new Map<string, string>();
+
+export function fileIconId(name: string): string {
   const lower = name.toLowerCase();
-  if (BY_NAME[lower]) return BY_NAME[lower];
-  if (lower.startsWith(".env")) return BY_NAME[".env"];
-  const ext = lower.includes(".") ? lower.slice(lower.lastIndexOf(".") + 1) : "";
-  return BY_EXT[ext] ?? DEFAULT;
+  const cached = fileCache.get(lower);
+  if (cached) return cached;
+  let id = icons.fileNames[lower];
+  // `a.test.tsx` prueba "test.tsx" y después "tsx".
+  for (let dot = lower.indexOf("."); !id && dot !== -1; dot = lower.indexOf(".", dot + 1)) {
+    id = icons.fileExtensions[lower.slice(dot + 1)];
+  }
+  const resolved = id && icons.iconDefinitions[id] ? id : icons.file;
+  fileCache.set(lower, resolved);
+  return resolved;
 }
 
-const colorOf = (hue: number | null) => (hue === null ? "var(--text-3)" : `oklch(0.74 0.11 ${hue})`);
+export function folderIconId(name: string, isOpen: boolean): string {
+  const lower = name.toLowerCase();
+  const id = isOpen ? icons.folderNamesExpanded[lower] : icons.folderNames[lower];
+  return id && icons.iconDefinitions[id] ? id : isOpen ? icons.folderExpanded : icons.folder;
+}
+
+function Icon({ id, size }: { id: string; size: number }) {
+  const url = urlOf(id);
+  if (!url) return <span className="file-icon" style={{ width: size, height: size }} aria-hidden />;
+  return <img className="file-icon" src={url} width={size} height={size} alt="" draggable={false} />;
+}
 
 interface FileIconProps {
+  /** Nombre o ruta relativa; se usa el último segmento. */
   name: string;
   size?: number;
 }
 
-export function FileIcon({ name, size = 15 }: FileIconProps) {
-  const { icon: Icon, hue } = specFor(name);
-  return <Icon size={size} strokeWidth={1.75} color={colorOf(hue)} aria-hidden />;
+export function FileIcon({ name, size = 16 }: FileIconProps) {
+  return <Icon id={fileIconId(name.slice(name.lastIndexOf("/") + 1))} size={size} />;
 }
 
 interface FolderIconProps {
+  name: string;
   isOpen: boolean;
+  /** Raíz de un repo git: ícono de git en vez del genérico. */
   isRepo?: boolean;
   size?: number;
 }
 
-export function FolderIcon({ isOpen, isRepo = false, size = 15 }: FolderIconProps) {
-  const Icon = isRepo ? FolderGit2 : isOpen ? FolderOpen : Folder;
-  return <Icon size={size} strokeWidth={1.75} color="var(--accent-text)" aria-hidden />;
+export function FolderIcon({ name, isOpen, isRepo = false, size = 16 }: FolderIconProps) {
+  const byName = folderIconId(name, isOpen);
+  const isGeneric = byName === icons.folder || byName === icons.folderExpanded;
+  const id = isRepo && isGeneric ? (isOpen ? "folder-git-open" : "folder-git") : byName;
+  return <Icon id={id} size={size} />;
 }

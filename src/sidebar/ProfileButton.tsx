@@ -40,7 +40,13 @@ export function ProfileButton() {
   useEffect(() => loadGithub(), [loadGithub]);
 
   return (
-    <button type="button" className="profile-btn" onClick={() => openSettings("profile")}>
+    <button
+      type="button"
+      className="profile-btn"
+      onClick={() => openSettings("profile")}
+      title="Perfil y ajustes  ⌘,"
+      aria-label="Abrir perfil y ajustes"
+    >
       <Avatar />
       <span className="profile-text">
         <span className="profile-name truncate">{github?.name ?? profile?.name ?? "Tu perfil"}</span>

@@ -93,7 +93,7 @@ function TreeNode({ ctx, entry, depth }: { ctx: TreeContext; entry: DirEntry; de
           )}
         </span>
         {entry.is_dir ? (
-          <FolderIcon isOpen={isOpen} isRepo={ctx.repoRoots.has(entry.path)} />
+          <FolderIcon name={entry.name} isOpen={isOpen} isRepo={ctx.repoRoots.has(entry.path)} />
         ) : (
           <FileIcon name={entry.name} />
         )}

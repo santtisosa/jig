@@ -1,4 +1,4 @@
-import { ChevronRight, PanelLeftClose, Search, Settings } from "lucide-react";
+import { ChevronRight, PanelLeftClose, Search } from "lucide-react";
 
 import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
@@ -137,12 +137,6 @@ export function Sidebar({ config }: { config: Config }) {
 
       <footer className="sidebar-footer">
         <ProfileButton />
-        <IconButton
-          icon={Settings}
-          label="Ajustes"
-          shortcut="⌘,"
-          onClick={() => useJig.getState().openSettings()}
-        />
       </footer>
     </aside>
   );

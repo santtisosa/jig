@@ -151,3 +151,9 @@ mark.hl {
 .splitter:focus-visible {
   outline: none;
 }
+
+.file-icon {
+  flex: none;
+  display: inline-block;
+  object-fit: contain;
+}

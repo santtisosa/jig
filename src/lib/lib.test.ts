@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RepoChanges } from "../api";
+import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
@@ -55,5 +56,22 @@ describe("paths", () => {
     expect(relative("/a/b/c", "/a")).toBe("b/c");
     expect(relative("/ab/c", "/a")).toBe("/ab/c");
     expect(tildify("/Users/x/Documents", "/Users/x")).toBe("~/Documents");
+  });
+});
+
+describe("íconos por lenguaje", () => {
+  it("resuelve como VS Code: nombre exacto, extensión compuesta, extensión, genérico", () => {
+    expect(fileIconId("main.go")).toBe("go");
+    expect(fileIconId("index.js")).toBe("javascript");
+    expect(fileIconId("App.tsx")).toBe("react_ts");
+    expect(fileIconId("package.json")).toBe("nodejs");
+    expect(fileIconId("format.test.ts")).not.toBe(fileIconId("format.ts"));
+    expect(fileIconId("sin-extension")).toBe("file");
+  });
+
+  it("carpetas conocidas tienen su ícono y cambian al abrirse", () => {
+    expect(folderIconId("src", false)).toBe("folder-src");
+    expect(folderIconId("src", true)).toBe("folder-src-open");
+    expect(folderIconId("cualquier-cosa", false)).toBe("folder");
   });
 });
