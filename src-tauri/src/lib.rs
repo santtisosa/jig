@@ -9,6 +9,7 @@ mod profile;
 mod pty;
 mod roots;
 mod search;
+mod sessions;
 mod warp_import;
 mod watch;
 
@@ -63,6 +64,7 @@ pub fn run() {
             fs::list_dir,
             fs::list_files,
             search::search_text,
+            sessions::claude_sessions,
             fs::read_file,
             fs::write_file
         ])
