@@ -280,6 +280,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ["⌘S", "Guardar el archivo (en el editor)"],
   ["⌘W", "Cerrar la pestaña del editor"],
   ["⌘I", "Mencionar el archivo o las líneas seleccionadas en Claude"],
+  ["⌘L", "Escribirle a Claude en el compositor (@archivos, varias líneas)"],
   ["⌘F", "Buscar en la terminal"],
   ["⌘,", "Abrir ajustes"],
   ["esc", "Cerrar la búsqueda o volver de ajustes"],

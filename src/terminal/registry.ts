@@ -32,3 +32,17 @@ export function mentionText(relativePath: string, startLine?: number, endLine?: 
   if (!startLine) return `${quoted} `;
   return endLine && endLine !== startLine ? `${quoted}:${startLine}-${endLine} ` : `${quoted}:${startLine} `;
 }
+
+/**
+ * Manda un mensaje completo a Claude: bracketed paste (los saltos de línea quedan
+ * dentro del mensaje en vez de enviarse como Enter) y después Enter.
+ */
+export function sendRawToClaude(projectPath: string, text: string): boolean {
+  const write = writers.get(projectPath);
+  if (!write) return false;
+  write(`\x1b[200~${text}\x1b[201~`);
+  // El Enter va aparte: si llega pegado al paste, algunas versiones lo toman como parte del texto.
+  setTimeout(() => write("\r"), 60);
+  focusers.get(projectPath)?.();
+  return true;
+}

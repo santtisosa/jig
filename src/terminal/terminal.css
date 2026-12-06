@@ -18,6 +18,7 @@
 }
 
 .term-main {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -147,4 +148,77 @@
 .term-tab-close:hover {
   background: var(--surface-3);
   color: var(--text-1);
+}
+
+/* ── compositor de prompts (⌘L) ─────────────────── */
+.composer {
+  position: absolute;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: var(--s-3);
+  z-index: 12;
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border-radius: var(--r-xl);
+  background: var(--surface-float);
+  backdrop-filter: blur(28px) saturate(1.5);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  box-shadow:
+    var(--shadow-float),
+    inset 0 0 0 1px oklch(1 0 0 / 0.1);
+  animation: palette-in var(--t-base) var(--ease-out);
+}
+.composer-box {
+  position: relative;
+}
+.composer textarea {
+  width: 100%;
+  resize: none;
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  outline: none;
+}
+.composer textarea::placeholder {
+  color: var(--text-4);
+}
+.composer-suggest {
+  position: absolute;
+  left: var(--s-2);
+  bottom: calc(100% + 6px);
+  width: min(420px, 100%);
+  padding: var(--s-1);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-float);
+}
+.composer-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 28px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.composer-option.is-selected {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-1);
+}
+.composer-hint {
+  color: var(--text-4);
+  font-size: var(--text-xs);
 }

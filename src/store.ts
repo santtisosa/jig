@@ -110,6 +110,11 @@ interface JigState {
   route: Route;
   settingsSection: SettingsSection;
   isPaletteOpen: boolean;
+  isComposerOpen: boolean;
+  setComposerOpen: (isOpen: boolean) => void;
+  /** Última selección en el editor (`ruta:10-20`), para citarla desde el compositor. */
+  editorSelection: { projectPath: string; reference: string } | null;
+  setEditorSelection: (selection: { projectPath: string; reference: string } | null) => void;
   /** Sube con cada ⌘⇧F para enfocar el buscador aunque ya esté abierto. */
   searchSeq: number;
   openSearch: () => void;
@@ -187,6 +192,10 @@ export const useJig = create<JigState>()(
       route: "workspace",
       settingsSection: "profile",
       isPaletteOpen: false,
+      isComposerOpen: false,
+      setComposerOpen: (isComposerOpen) => set({ isComposerOpen }),
+      editorSelection: null,
+      setEditorSelection: (editorSelection) => set({ editorSelection }),
       searchSeq: 0,
       openSearch: () =>
         set((s) => ({

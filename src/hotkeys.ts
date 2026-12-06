@@ -51,6 +51,10 @@ export function useGlobalHotkeys(): void {
         s.openSearch();
         return handled();
       }
+      if (key === "l" && !e.shiftKey) {
+        s.setComposerOpen(!s.isComposerOpen);
+        return handled();
+      }
       if (key === "p" && !e.shiftKey) {
         s.openPalette("files");
         return handled();

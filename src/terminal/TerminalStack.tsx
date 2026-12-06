@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Play, SquareTerminal, X } from "lucide-react";
 import type { Project } from "../api";
 import { useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
+import { Composer } from "./Composer";
 import { TerminalPane } from "./TerminalPane";
 import { terminalBackground } from "./theme";
 import "./terminal.css";
@@ -32,6 +33,8 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
   const selectedId = useJig((s) => s.activeExtra[project.name]);
   const setActiveExtra = useJig((s) => s.setActiveExtra);
   const closeTask = useJig((s) => s.closeTask);
+  const isComposerOpen = useJig((s) => s.isComposerOpen);
+  const setComposerOpen = useJig((s) => s.setComposerOpen);
   const extras: ExtraPane[] = useMemo(
     () => [
       ...(project.extra_panes ?? []).map((command, i) => ({
@@ -67,6 +70,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
           agentProject={project.name}
           shouldAutoFocus
         />
+        {isActive && isComposerOpen && <Composer project={project} onClose={() => setComposerOpen(false)} />}
       </div>
       {extras.length > 0 && (
         <>

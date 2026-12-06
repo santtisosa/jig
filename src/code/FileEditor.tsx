@@ -172,6 +172,15 @@ export function FileEditor({ path, line }: FileEditorProps) {
     }
     mentionAction.current?.dispose();
     mentionAction.current = addMentionAction(editor, path);
+    // La selección actual queda disponible para citarla desde el compositor (⌘L).
+    editor.onDidChangeCursorSelection(({ selection }) => {
+      const project = useJig.getState().config?.projects.find((p) => path.startsWith(`${p.path}/`));
+      if (!project) return;
+      const rel = path.slice(project.path.length + 1);
+      const { startLineNumber: a, endLineNumber: b } = selection;
+      const reference = selection.isEmpty() ? rel : a === b ? `${rel}:${a}` : `${rel}:${a}-${b}`;
+      useJig.getState().setEditorSelection({ projectPath: project.path, reference });
+    });
     saveAction.current?.dispose();
     saveAction.current = editor.addAction({
       id: "jig.save",
