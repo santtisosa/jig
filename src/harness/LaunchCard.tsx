@@ -14,7 +14,7 @@ const MODELS = [
   ["sonnet", "Sonnet"],
   ["opus", "Opus"],
 ] as const;
-/** TODO(human): presupuestos que se ofrecen (US$ por tarea). */
+/** Presupuestos que se ofrecen (US$ por tarea). */
 const BUDGETS = [0.5, 2, 5] as const;
 const DEFAULT_TURNS = 40;
 

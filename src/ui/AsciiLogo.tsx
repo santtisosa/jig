@@ -5,7 +5,7 @@ import { isMotionReduced } from "./Ascii";
 /** Matriz Bayer 4×4 (0..15): umbral ordenado, estable entre cuadros (no "hierve"). */
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const BLOCKS = " ░▒▓█";
-// TODO(human): duración del revelado (propuesta: 600 ms).
+// Duración del revelado.
 const REVEAL_MS = 600;
 const STEP_MS = 40;
 

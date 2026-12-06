@@ -7,7 +7,6 @@ import { DockerSection } from "./DockerSection";
 import { DepsSection } from "./DepsSection";
 import { IssuesSection } from "./IssuesSection";
 import { Note, Section } from "./shared";
-import { TodosSection } from "./TodosSection";
 import { ChatsSection } from "./ChatsSection";
 import "./project.css";
 
@@ -30,7 +29,6 @@ function PortsSection({ project }: { project: Project }) {
 export function ProjectView({ project }: { project: Project }) {
   return (
     <div className="project-view">
-      <TodosSection project={project} />
       <ChatsSection project={project} />
       <PortsSection project={project} />
       <DockerSection project={project} />

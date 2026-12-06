@@ -8,7 +8,7 @@ import { useJig } from "../store";
  * Solo se anima transform y opacity; con "Reducir animaciones" Motion apaga
  * transform y layout y deja los fundidos.
  */
-// TODO(human): duración y curva por defecto (propuesta: 0,18 s con la curva de --ease-out).
+// Duración y curva por defecto: 0,18 s con la curva de --ease-out.
 export const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 export const BASE_TRANSITION: Transition = { duration: 0.18, ease: EASE_OUT };
 

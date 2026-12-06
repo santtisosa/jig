@@ -6,7 +6,7 @@ export type DiskChange = "ignore" | "reload" | "conflict" | "deleted";
  * - `saved`: último contenido que cargamos o guardamos.
  * - `buffer`: lo que hay en el editor.
  *
- * TODO(human): la decisión de conflicto. Default:
+ * La decisión de conflicto:
  * igual a lo último cargado/guardado → era nuestro ⌘S; sin cambios sin guardar
  * (o Claude escribió exactamente lo mismo que tu buffer) → recargar; si no, barra.
  */
