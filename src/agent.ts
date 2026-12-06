@@ -7,6 +7,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 
 import { checkpointCreate, errorText } from "./api";
+import { isGitPush, watchCiAfterPush } from "./ciWatch";
 import { useGit } from "./gitStore";
 import { useJig } from "./store";
 
@@ -364,6 +365,7 @@ export function handleBridgeMsg(msg: BridgeMsg): void {
   const project = ptyProject.get(msg.pty);
   if (msg.kind === "tool") {
     if (!project) return;
+    if (msg.tool === "Bash" && msg.target && isGitPush(msg.target)) watchCiAfterPush(project);
     useAgent.setState((s) => ({
       activity: msg.tool
         ? { ...s.activity, [project]: { tool: msg.tool, target: msg.target, agent: msg.agent, since: msg.since * 1000 } }
