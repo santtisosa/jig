@@ -19,7 +19,13 @@ export const usePorts = create<PortsState>()((set) => ({
   error: null,
   refresh: async () => {
     try {
-      set({ all: await listeningPorts(), error: null });
+      const all = await listeningPorts();
+      set({ all, error: null });
+      // Un link público cuyo puerto ya no escucha se corta: si no, lo próximo que use ese puerto quedaría expuesto.
+      const live = new Set(all.map((p) => p.port));
+      for (const port of Object.keys(useTunnels.getState().byPort).map(Number)) {
+        if (!live.has(port)) void useTunnels.getState().unshare(port);
+      }
     } catch (e) {
       set({ error: errorText(e) });
     }

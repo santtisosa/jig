@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::git::blocking;
-use crate::tools::{run, tail_chars, tool};
+use crate::tools::{run, run_full, tail_chars, tool};
 
 const DOCKER_HINT: &str = "Instalá Docker Desktop (o colima) y abrilo.";
 const LIST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -95,8 +95,17 @@ pub async fn docker_logs(id: String) -> Result<String, String> {
         return Err("Id de contenedor inválido.".into());
     }
     blocking(move || {
-        let text = docker(&["logs", "--tail", LOG_LINES, "--timestamps", &id], LIST_TIMEOUT)?;
-        Ok(tail_chars(&text, MAX_LOG_CHARS))
+        // docker logs repite cada stream del contenedor tal cual: mysql (y muchos) escriben todo en stderr.
+        let mut cmd = tool("docker", DOCKER_HINT)?;
+        cmd.args(["logs", "--tail", LOG_LINES, "--timestamps", &id]);
+        let out = run_full(cmd, None, LIST_TIMEOUT)?;
+        if !out.ok && out.stdout.trim().is_empty() {
+            return Err(out.stderr.trim().to_string());
+        }
+        // --timestamps antepone la hora: ordenar junta los dos streams en orden cronológico.
+        let mut lines: Vec<&str> = out.stdout.lines().chain(out.stderr.lines()).collect();
+        lines.sort_unstable();
+        Ok(tail_chars(&lines.join("\n"), MAX_LOG_CHARS))
     })
     .await
 }
@@ -124,6 +133,17 @@ mod tests {
         assert!(!is_container_id("--help"));
         assert!(!is_container_id("abc"));
         assert!(!is_container_id("ef438029cfe7; rm"));
+    }
+
+    #[test]
+    #[ignore = "necesita Docker corriendo"]
+    fn real_docker_logs() {
+        let raw = docker(&["ps", "-q"], LIST_TIMEOUT).unwrap();
+        let Some(id) = raw.lines().next() else { return };
+        let mut cmd = tool("docker", DOCKER_HINT).unwrap();
+        cmd.args(["logs", "--tail", "5", "--timestamps", id]);
+        let out = run_full(cmd, None, LIST_TIMEOUT).unwrap();
+        assert!(!(out.stdout.trim().is_empty() && out.stderr.trim().is_empty()), "logs en algún stream");
     }
 
     #[test]

@@ -193,6 +193,7 @@ export function PortRow({ port }: { port: ListeningPort }) {
       return;
     }
     setIsConfirming(false);
+    if (useTunnels.getState().byPort[port.port]) void useTunnels.getState().unshare(port.port);
     killPort(port.pid, port.port)
       .then(() => {
         toast.ok(`Cortaste ${port.command} en :${port.port}`);

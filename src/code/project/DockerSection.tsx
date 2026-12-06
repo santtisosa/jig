@@ -94,8 +94,9 @@ export function DockerSection({ project }: { project: Project }) {
   const { data: all, error, reload } = useKeyedLoad(project.path, dockerContainers);
   const mine = all?.filter((c) => belongsTo(c, project)) ?? [];
   const running = mine.filter((c) => c.state === "running").length;
-  // Sin contenedores del proyecto (o sin Docker instalado) no ocupa lugar.
-  if ((all && mine.length === 0) || (error && error.includes("Instalá"))) return null;
+  // Sin contenedores del proyecto, sin Docker instalado o con Docker apagado: no ocupa lugar
+  // (si no, todos los proyectos mostrarían el mismo aviso en rojo).
+  if ((all && mine.length === 0) || error) return null;
   return (
     <Section
       title="Docker"
@@ -106,8 +107,7 @@ export function DockerSection({ project }: { project: Project }) {
         </button>
       }
     >
-      {error && <Note tone="error">{error}</Note>}
-      {!all && !error && <Note>Mirando contenedores…</Note>}
+      {!all && <Note>Mirando contenedores…</Note>}
       {mine.map((c) => (
         <ContainerRow key={c.id} container={c} project={project} onChanged={reload} />
       ))}

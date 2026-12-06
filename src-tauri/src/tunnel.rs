@@ -18,6 +18,33 @@ const NGROK_HINT: &str = "Instalalo con `brew install ngrok` y conectá tu cuent
 /// ngrok tarda un par de segundos en publicar el túnel.
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Pids de los ngrok que lanzó Jig: si Jig muere sin cerrar (pkill, crash),
+/// al volver a abrir se cortan, así ningún puerto queda público sin que lo veas.
+fn pid_file() -> Option<std::path::PathBuf> {
+    dirs::home_dir().map(|h| h.join(".config/jig/tunnels.pid"))
+}
+
+fn save_pids(tunnels: &HashMap<u16, (Child, String)>) {
+    if let Some(path) = pid_file() {
+        let text: String = tunnels.values().map(|(c, _)| format!("{}\n", c.id())).collect();
+        let _ = std::fs::write(path, text);
+    }
+}
+
+/// Al arrancar: corta los ngrok de una sesión anterior de Jig (solo si el pid sigue siendo ngrok).
+pub fn reap_orphans() {
+    let Some(path) = pid_file() else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    for pid in text.lines().filter_map(|l| l.trim().parse::<u32>().ok()) {
+        let comm = std::process::Command::new("/bin/ps").args(["-o", "comm=", "-p", &pid.to_string()]).output();
+        let is_ngrok = comm.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim().ends_with("ngrok"));
+        if is_ngrok {
+            let _ = std::process::Command::new("/bin/kill").arg(pid.to_string()).status();
+        }
+    }
+    let _ = std::fs::remove_file(path);
+}
+
 #[derive(Default)]
 pub struct TunnelState {
     tunnels: Mutex<HashMap<u16, (Child, String)>>,
@@ -58,6 +85,7 @@ impl TunnelState {
                 let _ = child.kill();
                 let _ = child.wait();
             }
+            save_pids(&tunnels);
         }
     }
 }
@@ -97,7 +125,9 @@ fn start(state: &TunnelState, port: u16) -> Result<Tunnel, String> {
     let outcome = rx.recv_timeout(START_TIMEOUT).unwrap_or_else(|_| Err("ngrok no publicó el túnel a tiempo.".into()));
     match outcome {
         Ok(url) => {
-            state.tunnels.lock().map_err(|e| e.to_string())?.insert(port, (child, url.clone()));
+            let mut tunnels = state.tunnels.lock().map_err(|e| e.to_string())?;
+            tunnels.insert(port, (child, url.clone()));
+            save_pids(&tunnels);
             Ok(Tunnel { port, url })
         }
         Err(e) => {
@@ -117,7 +147,12 @@ pub async fn tunnel_start(state: State<'_, Tunnels>, port: u16) -> Result<Tunnel
 
 #[tauri::command]
 pub async fn tunnel_stop(state: State<'_, Tunnels>, port: u16) -> Result<(), String> {
-    let removed = state.tunnels.lock().map_err(|e| e.to_string())?.remove(&port);
+    let removed = {
+        let mut tunnels = state.tunnels.lock().map_err(|e| e.to_string())?;
+        let removed = tunnels.remove(&port);
+        save_pids(&tunnels);
+        removed
+    };
     if let Some((mut child, _)) = removed {
         let _ = child.kill();
         let _ = child.wait();

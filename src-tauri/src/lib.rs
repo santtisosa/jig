@@ -44,6 +44,8 @@ pub fn run() {
         .manage::<harness::HarnessState>(std::sync::Arc::new(harness::Harness::load()))
         .manage::<tunnel::Tunnels>(std::sync::Arc::new(tunnel::TunnelState::default()))
         .setup(|app| {
+            // Túneles que quedaron de una sesión que no cerró bien: se cortan.
+            tunnel::reap_orphans();
             // Antes de cualquier terminal: `claude --settings` exige que el archivo exista.
             if let Some(dir) = claude_bridge::bridge_dir()
                 && let Err(e) = claude_bridge::install(&dir)
