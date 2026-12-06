@@ -1,6 +1,14 @@
 /* Harness: un formulario arriba y un tablero de tres columnas; el detalle de la
    tarea elegida se abre a la derecha. */
 
+/* Dirección (de Hermes, en el acento de Jig): bordes del color del acento casi
+   invisibles, brillo solo en lo que corre, datos en mono, ornamento ASCII mínimo. */
+.harness-board,
+.launch-card {
+  --hz-line: oklch(0.75 0.12 var(--accent-h) / 0.1);
+  --hz-line-2: oklch(0.75 0.12 var(--accent-h) / 0.18);
+}
+
 /* ── nueva tarea ──────────────────────────────── */
 .launch-card {
   display: grid;
@@ -141,8 +149,11 @@
   min-height: 120px;
   padding: var(--s-3);
   border-radius: var(--r-lg);
-  background: var(--wash-1);
-  box-shadow: inset 0 0 0 1px var(--wash-3);
+  /* Grilla de puntos: textura de mesa de trabajo, detrás de las tarjetas. */
+  background:
+    radial-gradient(oklch(0.8 0.1 var(--accent-h) / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--wash-1);
+  box-shadow: inset 0 0 0 1px var(--hz-line);
 }
 .harness-column-title {
   display: flex;
@@ -161,7 +172,8 @@
   margin: 0;
   padding: var(--s-3) 0;
   color: var(--text-4);
-  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 
 /* ── tarjeta ──────────────────────────────────── */
@@ -172,22 +184,35 @@
   padding: var(--s-3) var(--s-3) calc(var(--s-3) + 3px);
   border-radius: var(--r-md);
   background: var(--surface-1);
-  box-shadow: inset 0 0 0 1px var(--wash-3);
+  box-shadow: inset 0 0 0 1px var(--hz-line);
   text-align: left;
   overflow: hidden;
   transition: box-shadow var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
 }
 .run-card:hover {
-  box-shadow: inset 0 0 0 1px var(--wash-5);
+  box-shadow: inset 0 0 0 1px var(--hz-line-2);
+}
+.run-card.is-queued {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed var(--hz-line-2);
+  outline-offset: -1px;
 }
 .run-card:active {
   transform: scale(0.99);
 }
-.run-card.is-selected {
-  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-softer);
-}
 .run-card.is-running {
   background: linear-gradient(180deg, oklch(0.55 0.2 var(--accent-h) / 0.08), transparent 60%), var(--surface-1);
+  /* Lo único que brilla es lo que está vivo. */
+  box-shadow:
+    inset 0 0 0 1px var(--hz-line-2),
+    0 0 24px -8px oklch(0.7 0.18 var(--accent-h) / 0.35);
+}
+.run-card.is-selected {
+  background: linear-gradient(90deg, var(--accent-softer), transparent 70%), var(--surface-1);
+  box-shadow:
+    inset 3px 0 0 var(--accent),
+    inset 0 0 0 1px var(--hz-line-2);
 }
 .run-card-head {
   display: flex;
@@ -223,8 +248,8 @@
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  color: var(--text-4);
-  font-size: var(--text-xs);
+  color: var(--text-3);
+  font-size: 10.5px;
 }
 .run-project {
   min-width: 0;
@@ -270,15 +295,36 @@
 .run-detail {
   position: sticky;
   top: 0;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--s-3);
   max-height: calc(100vh - 220px);
   padding: var(--s-4);
   border-radius: var(--r-lg);
   background: var(--surface-1);
-  box-shadow: inset 0 0 0 1px var(--wash-4);
+  box-shadow: inset 0 0 0 1px var(--hz-line-2);
   overflow: hidden;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  animation: run-detail-in 160ms var(--ease-out);
+}
+.run-detail > * {
+  flex: none;
+}
+.run-detail > .run-timeline {
+  flex: 1 1 auto;
+}
+@keyframes run-detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-detail {
+    animation: none;
+  }
+}
+:root[data-motion="reduced"] .run-detail {
+  animation: none;
 }
 .run-detail-head {
   display: flex;
@@ -394,4 +440,58 @@
   opacity: 0.6;
   cursor: not-allowed;
   color: var(--text-4);
+}
+
+/* ── cierre e intentos ────────────────────────── */
+.run-closing {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px var(--s-3);
+  margin: var(--s-3) 0 0;
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--hz-line);
+  font-size: var(--text-sm);
+}
+.run-closing dt {
+  color: var(--text-3);
+}
+.run-closing dd {
+  margin: 0;
+  color: var(--text-1);
+  user-select: text;
+}
+.run-closing ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
+.run-attempts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+.run-attempts li {
+  display: grid;
+  grid-template-columns: 40px 64px 72px minmax(0, 1fr);
+  gap: var(--s-2);
+  align-items: center;
+  padding: 2px var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  box-shadow: inset 2px 0 0 var(--success);
+}
+.run-attempts li.is-bad {
+  box-shadow: inset 2px 0 0 var(--danger);
+}
+.run-event-mark {
+  color: var(--hz-line-2);
+}
+.run-event.is-tool .run-event-mark {
+  color: oklch(0.75 0.12 var(--accent-h) / 0.45);
+}
+.run-followup-prompt {
+  align-self: center;
+  color: var(--accent-text);
 }

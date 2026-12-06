@@ -412,6 +412,10 @@ export interface HarnessRun {
   error: string | null;
   diff_stat: string | null;
   events: Array<{ ts: number; kind: "tool" | "text" | "error" | "user" | "result" | "info"; text: string }>;
+  /** Cierre con forma fija (--json-schema); null en tareas viejas o si no lo devolvió. */
+  closing?: { summary: string; risks: string[]; tests: string; next_steps: string[] } | null;
+  /** Una fila por corrida: la primera y cada "Seguir". */
+  attempts?: Array<{ started_ms: number; finished_ms: number; cost_usd: number; ok: boolean; line: string }>;
 }
 export interface RunSpec {
   title: string;

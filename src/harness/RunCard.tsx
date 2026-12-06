@@ -73,11 +73,16 @@ export function RunCard({ run, isSelected, now, onSelect }: RunCardProps) {
       <span className={`run-headline truncate ${run.status === "running" ? "mono" : ""} ${run.error ? "is-error" : ""}`} title={runHeadline(run)}>
         {runHeadline(run)}
       </span>
-      <span className="run-card-foot tabular">
-        <span className="run-project truncate">{run.project_name}</span>
-        {run.status !== "queued" && <span>{elapsed(since, until)}</span>}
+      {/* Barra de estado tipo TUI: ⏱ corre en vivo, ⏲ queda congelado al terminar. */}
+      <span className="run-card-foot mono tabular">
+        <span className="run-project truncate">⎇ {run.project_name}</span>
+        {run.status !== "queued" && (
+          <span>
+            {run.status === "running" ? "⏱" : "⏲"} {elapsed(since, until)}
+          </span>
+        )}
         <span>
-          US$ {run.cost_usd.toFixed(2).replace(".", ",")} / {run.budget_usd.toFixed(2).replace(".", ",")}
+          US$ {run.cost_usd.toFixed(2).replace(".", ",")}/{run.budget_usd.toFixed(2).replace(".", ",")}
         </span>
       </span>
       <span className="run-budget" aria-hidden>

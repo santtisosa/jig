@@ -197,6 +197,16 @@ const HARNESS_RUNS: Array<Record<string, unknown>> = [
     session_id: "s-a1", cost_usd: 0.42, turns: 11, activity: null,
     summary: "Agregué 9 tests en src/lib/format.test.ts (pesos, dólares, redondeo, negativos). Encontré un bug: percent(0.333) devolvía 33%; lo dejé marcado sin arreglar. npm test: 57 pasan.",
     error: null, diff_stat: "+84 −0 · 1 archivo",
+    closing: {
+      summary: "Agregué 9 tests en src/lib/format.test.ts (pesos, dólares, redondeo, negativos). Encontré un bug: percent(0.333) devolvía 33%; lo dejé marcado sin arreglar.",
+      risks: ["percent() redondea hacia abajo: puede afectar reportes"],
+      tests: "npm test: 57 pasan",
+      next_steps: ["Decidir si percent() redondea o trunca", "Arreglarlo en un PR aparte"],
+    },
+    attempts: [
+      { started_ms: Date.now() - 900_000, finished_ms: Date.now() - 640_000, cost_usd: 0.3, ok: false, line: "Llegó al tope de 30 turnos." },
+      { started_ms: Date.now() - 420_000, finished_ms: Date.now() - 300_000, cost_usd: 0.12, ok: true, line: "Agregué 9 tests en src/lib/format.test.ts" },
+    ],
     events: [
       { ts: 1, kind: "user", text: "Escribí tests para el formato de precios" },
       { ts: 2, kind: "tool", text: "Read · src/lib/format.ts" },

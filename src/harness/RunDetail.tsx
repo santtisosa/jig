@@ -4,12 +4,13 @@ import { Check, Copy, CornerDownLeft, FolderOpen, Square, Trash2 } from "lucide-
 import { errorText, harnessDone, harnessFollowup, harnessStop, type HarnessRun } from "../api";
 import { toast } from "../ui/toast";
 import { openRunInJig } from "./open";
+import { elapsed } from "../lib/activity";
 import { StatusGlyph, statusLabel } from "./RunCard";
 import { discardRun } from "./store";
 
 const KIND_MARK: Record<HarnessRun["events"][number]["kind"], string> = {
-  user: "›",
-  tool: "▸",
+  user: "❯",
+  tool: "┊",
   text: "·",
   error: "!",
   result: "◆",
@@ -92,6 +93,9 @@ function FollowUp({ run }: { run: HarnessRun }) {
   };
   return (
     <div className="run-followup">
+      <span className="run-followup-prompt mono" aria-hidden>
+        ❯
+      </span>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -111,6 +115,64 @@ function FollowUp({ run }: { run: HarnessRun }) {
         Seguir
       </button>
     </div>
+  );
+}
+
+const money = (n: number) => `US$ ${n.toFixed(2).replace(".", ",")}`;
+
+/** Una fila por corrida (como el Run History de Hermes): resultado, duración, costo y primera línea. */
+function Attempts({ run }: { run: HarnessRun }) {
+  const attempts = run.attempts ?? [];
+  if (attempts.length < 2) return null;
+  return (
+    <ol className="run-attempts" aria-label="Intentos">
+      {attempts.map((a, i) => (
+        <li key={a.started_ms} className={a.ok ? "is-ok" : "is-bad"}>
+          <span className="mono tabular">
+            {a.ok ? "✓" : "✗"} {i + 1}
+          </span>
+          <span className="mono tabular">{elapsed(a.started_ms, a.finished_ms)}</span>
+          <span className="mono tabular">{money(a.cost_usd)}</span>
+          <span className="truncate" title={a.line}>
+            {a.line || "—"}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Riesgos, verificación y próximos pasos del cierre estructurado. */
+function ClosingFacts({ closing }: { closing: NonNullable<HarnessRun["closing"]> }) {
+  return (
+    <dl className="run-closing">
+      <dt>Verificación</dt>
+      <dd>{closing.tests || "No dijo"}</dd>
+      {closing.risks.length > 0 && (
+        <>
+          <dt>Riesgos</dt>
+          <dd>
+            <ul>
+              {closing.risks.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </dd>
+        </>
+      )}
+      {closing.next_steps.length > 0 && (
+        <>
+          <dt>Siguiente</dt>
+          <dd>
+            <ul>
+              {closing.next_steps.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </dd>
+        </>
+      )}
+    </dl>
   );
 }
 
@@ -145,8 +207,10 @@ export function RunDetail({ run }: { run: HarnessRun }) {
             </button>
           </div>
           <p>{run.summary}</p>
+          {run.closing && <ClosingFacts closing={run.closing} />}
         </div>
       )}
+      <Attempts run={run} />
       <Timeline run={run} />
       <FollowUp run={run} />
     </section>

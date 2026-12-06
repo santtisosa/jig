@@ -53,6 +53,31 @@ resumí en español: qué cambiaste (archivos), qué riesgos ves y qué tests co
 const PLAN_RULES: &str = "Solo podés leer y analizar: no cambies archivos. Al terminar, entregá en español un informe claro \
 con hallazgos y un plan concreto (archivos y pasos).";
 
+/// Forma fija del cierre (como `kanban_complete` de Hermes): la tarjeta lo lee sin parsear prosa.
+const CLOSING_SCHEMA: &str = r#"{"type":"object","properties":{"summary":{"type":"string","description":"Qué hiciste o encontraste, en español; markdown permitido"},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"string","description":"Qué tests o verificaciones corriste y su resultado, o 'no corrí'"},"next_steps":{"type":"array","items":{"type":"string"}}},"required":["summary","risks","tests","next_steps"]}"#;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct Closing {
+    pub summary: String,
+    #[serde(default)]
+    pub risks: Vec<String>,
+    #[serde(default)]
+    pub tests: String,
+    #[serde(default)]
+    pub next_steps: Vec<String>,
+}
+
+/// Una corrida de claude dentro de la tarea: la primera y cada "Seguir".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Attempt {
+    pub started_ms: u64,
+    pub finished_ms: u64,
+    pub cost_usd: f64,
+    pub ok: bool,
+    /// Primera línea del cierre o del error.
+    pub line: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RunEvent {
     pub ts: u64,
@@ -94,6 +119,10 @@ pub struct HarnessRun {
     /// `+12 −3 · 4 archivos` del worktree al terminar.
     pub diff_stat: Option<String>,
     pub events: Vec<RunEvent>,
+    #[serde(default)]
+    pub closing: Option<Closing>,
+    #[serde(default)]
+    pub attempts: Vec<Attempt>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -188,6 +217,7 @@ pub fn claude_args(run: &HarnessRun, resume: bool) -> Vec<String> {
     args.extend(["--allowedTools".into(), if is_plan { PLAN_TOOLS } else { ALLOWED_TOOLS }.into()]);
     args.extend(["--disallowedTools".into(), DISALLOWED_TOOLS.into()]);
     args.extend(["--append-system-prompt".into(), if is_plan { PLAN_RULES } else { EDIT_RULES }.into()]);
+    args.extend(["--json-schema".into(), CLOSING_SCHEMA.into()]);
     // Sin tus hooks, plugins ni statusLine (más rápido y barato): solo los del proyecto.
     if !run.use_user_settings {
         args.extend(["--setting-sources".into(), "project,local".into()]);
@@ -202,7 +232,7 @@ pub enum Update {
     Text(String),
     ToolError(String),
     Denied(String),
-    Result { ok: bool, subtype: String, cost: f64, turns: u32, text: Option<String> },
+    Result { ok: bool, subtype: String, cost: f64, turns: u32, text: Option<String>, closing: Option<Closing> },
 }
 
 fn tool_target(input: &Value) -> String {
@@ -270,6 +300,7 @@ pub fn parse_line(line: &str) -> Vec<Update> {
             cost: v["total_cost_usd"].as_f64().unwrap_or(0.0),
             turns: v["num_turns"].as_u64().unwrap_or(0) as u32,
             text: v["result"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+            closing: serde_json::from_value::<Closing>(v["structured_output"].clone()).ok().filter(|c| !c.summary.trim().is_empty()),
         }),
         _ => {}
     }
@@ -299,13 +330,18 @@ pub fn apply(run: &mut HarnessRun, update: Update) {
         Update::Text(text) => push_event(run, "text", text),
         Update::ToolError(text) => push_event(run, "error", text),
         Update::Denied(text) => push_event(run, "error", text),
-        Update::Result { ok, subtype, cost, turns, text } => {
-            run.cost_usd += cost;
+        Update::Result { ok, subtype, cost, turns, text, closing } => {
+            // total_cost_usd es el acumulado de la sesión (también con --resume): se asigna, no se suma.
+            let attempt_cost = (cost - run.cost_usd).max(0.0);
+            run.cost_usd = run.cost_usd.max(cost);
             run.turns += turns;
             run.activity = None;
-            if let Some(t) = &text {
+            if let Some(c) = &closing {
+                run.summary = Some(tail_chars(&c.summary, 8000));
+            } else if let Some(t) = &text {
                 run.summary = Some(tail_chars(t, 8000));
             }
+            run.closing = closing;
             if !ok {
                 run.error = Some(match subtype.as_str() {
                     "error_max_turns" => format!("Llegó al tope de {} turnos.", run.max_turns),
@@ -315,8 +351,23 @@ pub fn apply(run: &mut HarnessRun, update: Update) {
                 });
             }
             push_event(run, "result", if ok { "Terminó".into() } else { run.error.clone().unwrap_or_default() });
+            let line = if ok { run.summary.clone().unwrap_or_default() } else { run.error.clone().unwrap_or_default() };
+            let attempt = Attempt {
+                started_ms: attempt_start(run),
+                finished_ms: now_ms(),
+                cost_usd: attempt_cost,
+                ok,
+                line: line.lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(160).collect(),
+            };
+            run.attempts.push(attempt);
         }
     }
+}
+
+/// Empieza con el último "Seguir" (evento user) o, la primera vez, al arrancar.
+fn attempt_start(run: &HarnessRun) -> u64 {
+    // El pedido inicial se registra al crear (antes de la cola): solo cuentan los "Seguir" posteriores al arranque.
+    run.events.iter().rev().find(|e| e.kind == "user" && Some(e.ts) > run.started_ms).map(|e| e.ts).or(run.started_ms).unwrap_or(run.created_ms)
 }
 
 /// `+12 −3 · 4 archivos` (incluye archivos nuevos sin trackear).
@@ -472,6 +523,9 @@ fn finish(state: &HarnessState, id: &str, stderr: &str) {
         r.activity = None;
         r.diff_stat = stat;
         let got_result = r.events.iter().any(|e| e.kind == "result");
+        // Este intento cortó sin resultado (detenido o se cayó): igual queda en el historial.
+        let start = attempt_start(r);
+        let has_attempt = r.attempts.last().is_some_and(|a| a.started_ms == start);
         r.status = if was_stopped.unwrap_or(false) {
             "stopped".into()
         } else if got_result && r.error.is_none() {
@@ -487,6 +541,10 @@ fn finish(state: &HarnessState, id: &str, stderr: &str) {
             }
             "failed".into()
         };
+        if !has_attempt {
+            let line = if r.status == "stopped" { "Detenida".to_string() } else { r.error.clone().unwrap_or_default() };
+            r.attempts.push(Attempt { started_ms: start, finished_ms: now_ms(), cost_usd: 0.0, ok: false, line: line.chars().take(160).collect() });
+        }
     });
     state.save();
     start_queued(state);
@@ -596,6 +654,8 @@ fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, 
             summary: None,
             error: None,
             diff_stat: None,
+            closing: None,
+            attempts: Vec::new(),
             events: vec![RunEvent { ts: now_ms(), kind: "user".into(), text: prompt }],
         };
         state.runs.lock().map_err(|e| e.to_string())?.insert(0, run.clone());
@@ -762,6 +822,8 @@ mod tests {
             summary: None,
             error: None,
             diff_stat: None,
+            closing: None,
+            attempts: Vec::new(),
             events: Vec::new(),
         }
     }
@@ -808,12 +870,21 @@ mod tests {
         assert_eq!(run.turns, 4);
         assert!((run.cost_usd - 0.12).abs() < 1e-9);
         assert_eq!(run.summary.as_deref(), Some("Arreglé el test de pagos."));
+        // "Seguir": claude informa el acumulado de la sesión, no el de esta corrida.
+        apply(&mut run, parse_line(r#"{"type":"result","subtype":"success","is_error":false,"num_turns":2,"total_cost_usd":0.20,"result":"{}","structured_output":{"summary":"Agregué el caso borde.","risks":["toca pagos"],"tests":"go test ./... pasó","next_steps":[]}}"#).remove(0));
+        assert!((run.cost_usd - 0.20).abs() < 1e-9, "no se suma dos veces");
+        assert_eq!(run.attempts.len(), 2);
+        assert!((run.attempts[1].cost_usd - 0.08).abs() < 1e-9);
+        assert_eq!(run.summary.as_deref(), Some("Agregué el caso borde."));
+        assert_eq!(run.closing.as_ref().map(|c| c.risks.len()), Some(1));
         assert!(run.activity.is_none(), "al terminar no queda herramienta en curso");
         let kinds: Vec<&str> = run.events.iter().map(|e| e.kind.as_str()).collect();
-        assert_eq!(kinds, vec!["text", "tool", "error", "result"], "el Read del subagente no cuenta");
+        assert_eq!(kinds, vec!["text", "tool", "error", "result", "result"], "el Read del subagente no cuenta");
         assert!(run.events[1].text.contains("go test ./... más"));
         let mut over = sample();
         apply(&mut over, parse_line(r#"{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":30}"#).remove(0));
+        assert_eq!(over.attempts.len(), 1);
+        assert!(!over.attempts[0].ok);
         assert!(over.error.as_deref().unwrap().contains("30 turnos"));
         assert!(parse_line("no es json").is_empty());
     }

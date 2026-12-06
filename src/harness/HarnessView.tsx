@@ -66,7 +66,7 @@ export function HarnessView() {
                   {col.title}
                   <span className="tabular">{items.length}</span>
                 </h2>
-                {items.length === 0 && <p className="harness-empty">{isReady ? col.empty : "Cargando…"}</p>}
+                {items.length === 0 && <p className="harness-empty">┊ {isReady ? col.empty : "Cargando…"}</p>}
                 {items.map((run) => (
                   <RunCard
                     key={run.id}
