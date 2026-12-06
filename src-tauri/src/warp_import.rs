@@ -65,8 +65,7 @@ fn command_of(pane: &WarpPane) -> String {
         .join(" && ")
 }
 
-/// TODO(human): decidir qué panes de Warp NO pasan a `extra_panes`.
-/// Default: se descartan `lazygit` y `git-resumen`, porque el panel Cambios de
+/// Qué panes de Warp NO pasan a `extra_panes`: se descartan `lazygit` y `git-resumen`, porque el panel Cambios de
 /// Jig los reemplaza. Todo lo demás (ej. `./factory ...`) queda como terminal extra.
 fn is_replaced_by_jig(command: &str) -> bool {
     let program = command.split_whitespace().next().unwrap_or("");

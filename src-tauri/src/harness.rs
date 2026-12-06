@@ -24,8 +24,8 @@ use crate::git_ops::{git_cmd, is_valid_branch, run as git_run, worktree_dir};
 use crate::roots::Roots;
 use crate::tools::{tail_chars, tool};
 
-/// TODO(human): cuántos agentes en paralelo como máximo (el resto espera en cola).
-/// Default 3: más que eso se come los límites de 5 h del plan en una tarde.
+/// Cuántos agentes en paralelo como máximo (el resto espera en cola).
+/// 3: más que eso se come los límites de 5 h del plan en una tarde.
 const MAX_CONCURRENT: usize = 3;
 /// Eventos que se guardan por tarea (lo viejo se descarta).
 const MAX_EVENTS: usize = 300;

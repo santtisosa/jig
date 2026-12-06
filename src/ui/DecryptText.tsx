@@ -4,7 +4,7 @@ import { isMotionReduced } from "./Ascii";
 
 /** Glifos de paso: la misma estética que las texturas ASCII. */
 const GLYPHS = "#%*+=-:·/\\|<>01";
-// TODO(human): cuánto dura el descifrado (propuesta: 300 ms).
+// Cuánto dura el descifrado.
 const DURATION_MS = 300;
 const STEP_MS = 30;
 

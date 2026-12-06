@@ -19,8 +19,8 @@ const DEBOUNCE: Duration = Duration::from_millis(300);
 #[derive(Default)]
 pub struct WatchState(Mutex<Option<Debouncer<RecommendedWatcher, NoCache>>>);
 
-/// TODO(human): qué carpetas son ruido para el watcher, el árbol y la búsqueda de repos.
-/// Default: dependencias y salidas de build típicas de tus proyectos (JS, Rust, Next).
+/// Qué carpetas son ruido para el watcher, el árbol y la búsqueda de repos:
+/// dependencias y salidas de build típicas de tus proyectos (JS, Rust, Next).
 pub fn is_noise_dir(name: &str) -> bool {
     matches!(
         name,

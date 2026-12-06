@@ -208,23 +208,6 @@
   color: var(--text-3);
 }
 
-/* ── te toca a vos (TODO(human)) ─────────────── */
-.todo-row {
-  display: grid;
-  gap: 1px;
-  min-height: 38px;
-  padding: 4px var(--s-2);
-  border-radius: var(--r-md);
-  text-align: left;
-}
-.todo-row:hover {
-  background: var(--wash-2);
-}
-.todo-text {
-  color: var(--text-1);
-  font-size: var(--text-sm);
-}
-
 /* ── conversaciones ───────────────────────────── */
 .chats-search {
   display: flex;
