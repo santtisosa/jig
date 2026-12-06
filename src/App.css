@@ -29,3 +29,33 @@
 .boot-error code {
   font-family: var(--font-mono);
 }
+
+/* Arranque: una textura ASCII que respira detrás del estado. */
+.boot {
+  position: relative;
+  overflow: hidden;
+}
+.boot-art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  mask-image: radial-gradient(ellipse 55% 55% at 50% 50%, #000 20%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 55% 55% at 50% 50%, #000 20%, transparent 70%);
+}
+.boot-status,
+.boot .empty-state {
+  position: relative;
+}
+.boot-status {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-2) var(--s-4);
+  border-radius: 999px;
+  background: oklch(0.16 0.008 290 / 0.6);
+  color: var(--text-2);
+  font-size: var(--text-md);
+}
