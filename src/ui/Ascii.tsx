@@ -67,18 +67,38 @@ export function AsciiField({ pattern = "waves", cols = 96, rows = 10, className 
     let raf = 0;
     let last = 0;
     const started = performance.now();
+    const canRun = () => isVisible && !document.hidden && !isMotionReduced();
+    // En pausa no se pide ningún cuadro: el loop duerme hasta que algo lo despierte.
     const tick = (now: number) => {
+      if (!canRun()) {
+        raf = 0;
+        return;
+      }
       raf = requestAnimationFrame(tick);
-      if (!isVisible || document.hidden || isMotionReduced() || now - last < FRAME_MS) return;
+      if (now - last < FRAME_MS) return;
       last = now;
       el.textContent = frame(pattern, cols, rows, (now - started) / 1000);
     };
-    const observer = new IntersectionObserver(([entry]) => (isVisible = entry.isIntersecting));
+    const wake = () => {
+      if (!raf && canRun()) raf = requestAnimationFrame(tick);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      isVisible = entry.isIntersecting;
+      wake();
+    });
     observer.observe(el);
-    raf = requestAnimationFrame(tick);
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    document.addEventListener("visibilitychange", wake);
+    motion.addEventListener("change", wake);
+    const attrs = new MutationObserver(wake);
+    attrs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
+    wake();
     return () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
+      attrs.disconnect();
+      document.removeEventListener("visibilitychange", wake);
+      motion.removeEventListener("change", wake);
     };
   }, [pattern, cols, rows]);
 
@@ -100,8 +120,9 @@ export function AsciiSpinner({ kind = "braille", label }: { kind?: "braille" | "
         kind === "braille" ? SPIN[i % SPIN.length] : [0, 3, 6].map((o) => BARS[(i + o) % BARS.length]).join("");
     };
     render();
-    if (isMotionReduced()) return;
+    // Se mira en cada paso: si activás "Reducir animaciones", se queda quieto sin remontar.
     const timer = setInterval(() => {
+      if (isMotionReduced()) return;
       i += 1;
       render();
     }, 90);
