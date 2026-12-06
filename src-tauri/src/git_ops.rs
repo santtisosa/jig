@@ -21,7 +21,7 @@ const MAX_DIFF_CHARS: usize = 60_000;
 
 /// `tools::run` con lo propio de git: sin prompts de credenciales y, si se corta
 /// por tiempo, el aviso del index.lock.
-fn run(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Result<String, String> {
+pub(crate) fn run(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Result<String, String> {
     // Sin prompts interactivos: si git necesita credenciales que no tiene, falla en vez de colgar.
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     crate::tools::run(cmd, stdin, timeout).map_err(|e| {
@@ -33,7 +33,7 @@ fn run(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Result<Strin
     })
 }
 
-fn git_cmd(repo: &Path, args: &[&str]) -> Command {
+pub(crate) fn git_cmd(repo: &Path, args: &[&str]) -> Command {
     let mut cmd = crate::tools::git();
     cmd.arg("-C").arg(repo).args(args);
     cmd
@@ -236,7 +236,7 @@ pub async fn git_branches(roots: State<'_, Roots>, repo: String) -> Result<Vec<B
 }
 
 /// Nombre de rama válido para git (sin espacios, sin `..`, sin empezar con `-`).
-fn is_valid_branch(name: &str) -> bool {
+pub(crate) fn is_valid_branch(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')
         && !name.contains("..")
@@ -263,7 +263,7 @@ pub async fn git_switch(roots: State<'_, Roots>, repo: String, branch: String, c
 
 /// Carpeta neutral para los worktrees de Jig: `~/.jig-worktrees/<repo>/<rama>`.
 /// Fuera del repo (y de repos que lo contengan): no ensucia ningún `git status`.
-fn worktree_dir(home: &Path, repo: &Path, branch: &str) -> Result<PathBuf, String> {
+pub(crate) fn worktree_dir(home: &Path, repo: &Path, branch: &str) -> Result<PathBuf, String> {
     let name = repo.file_name().ok_or("ruta inválida")?.to_string_lossy().into_owned();
     Ok(home.join(".jig-worktrees").join(name).join(branch.replace('/', "-")))
 }

@@ -14,6 +14,7 @@ mod config;
 mod fs;
 mod git;
 mod git_ops;
+mod harness;
 mod github;
 mod menu;
 mod profile;
@@ -38,6 +39,7 @@ pub fn run() {
         .manage(roots::Roots::default())
         .manage(watch::WatchState::default())
         .manage(claude_bridge::BridgeState::default())
+        .manage::<harness::HarnessState>(std::sync::Arc::new(harness::Harness::load()))
         .setup(|app| {
             // Antes de cualquier terminal: `claude --settings` exige que el archivo exista.
             if let Some(dir) = claude_bridge::bridge_dir()
@@ -93,6 +95,12 @@ pub fn run() {
             claude_bridge::claude_bridge_start,
             claude_stats::claude_stats,
             claude_agents::claude_agents,
+            harness::harness_watch,
+            harness::harness_start,
+            harness::harness_stop,
+            harness::harness_followup,
+            harness::harness_done,
+            harness::harness_discard,
             ports::listening_ports,
             ports::kill_port,
             ci::ci_runs,
@@ -123,7 +131,10 @@ pub fn run() {
             // Clic en el Dock con la ventana oculta: volver a mostrarla.
             RunEvent::Reopen { .. } => menu::show_main_window(app),
             // Sin esto, cerrar Jig deja `claude` y `factory` corriendo huérfanos.
-            RunEvent::Exit => app.state::<pty::PtyState>().kill_all(),
+            RunEvent::Exit => {
+                app.state::<pty::PtyState>().kill_all();
+                app.state::<harness::HarnessState>().kill_all();
+            }
             _ => {}
         });
 }
