@@ -14,7 +14,7 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  overflow: hidden;
+  overflow: clip;
   /* Transparente: debajo está el vidrio nativo de la ventana. */
   background: transparent;
   color: var(--text-1);
@@ -133,7 +133,7 @@ select {
   z-index: 1;
   padding: 1px;
   border-radius: inherit;
-  background: linear-gradient(160deg, oklch(1 0 0 / 0.28), oklch(1 0 0 / 0.04) 38%, oklch(1 0 0 / 0.02) 70%, oklch(1 0 0 / 0.1));
+  background: linear-gradient(160deg, oklch(1 0 0 / 0.28), var(--wash-2) 38%, var(--wash-1) 70%, var(--wash-4));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;

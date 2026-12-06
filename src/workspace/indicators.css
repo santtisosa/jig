@@ -18,7 +18,7 @@ button.header-pill[aria-expanded="true"] {
 }
 .ring-track {
   fill: none;
-  stroke: oklch(1 0 0 / 0.12);
+  stroke: var(--wash-5);
   stroke-width: 2.25;
 }
 .ring-fill {
@@ -56,7 +56,7 @@ button.header-pill[aria-expanded="true"] {
 .meter-track {
   height: 5px;
   border-radius: 3px;
-  background: oklch(1 0 0 / 0.08);
+  background: var(--wash-4);
   overflow: hidden;
 }
 .meter-track > span {
@@ -64,7 +64,9 @@ button.header-pill[aria-expanded="true"] {
   height: 100%;
   border-radius: 3px;
   background: var(--accent);
-  transition: width var(--t-slow) var(--ease-out);
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left;
+  transition: transform var(--t-slow) var(--ease-out);
 }
 .meter.is-warn .meter-track > span {
   background: var(--warning);
@@ -116,7 +118,7 @@ button.header-pill[aria-expanded="true"] {
   border-radius: var(--r-md);
 }
 .port-row:hover {
-  background: oklch(1 0 0 / 0.04);
+  background: var(--wash-2);
 }
 .live-dot {
   flex: none;

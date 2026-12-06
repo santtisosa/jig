@@ -67,7 +67,7 @@ function Meter({ label, pct, hint }: MeterProps) {
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <span style={{ width: `${Math.min(100, value)}%` }} />
+        <span style={{ "--fill": Math.min(100, value) / 100 } as React.CSSProperties} />
       </div>
       {hint && <span className="meter-hint">{hint}</span>}
     </div>

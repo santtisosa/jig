@@ -9,7 +9,7 @@
   flex-direction: column;
   margin: 6px 6px 6px 0;
   border-radius: var(--r-lg);
-  border: 1px solid oklch(1 0 0 / 0.07);
+  border: 1px solid var(--wash-3);
   background: var(--surface-0);
   overflow: hidden;
   box-shadow: 0 8px 30px -10px oklch(0 0 0 / 0.5);
@@ -55,6 +55,7 @@
   gap: var(--s-3);
 }
 .header-title h1 {
+  text-wrap: balance;
   /* Se achica primero la ruta, después la rama y recién al final el nombre. */
   flex: 0 1 auto;
   min-width: 40px;

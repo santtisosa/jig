@@ -48,7 +48,7 @@
   padding: 0 var(--s-2) 0 var(--s-3);
   border-radius: var(--r-md);
   border: 1px solid var(--line);
-  background: oklch(1 0 0 / 0.04);
+  background: var(--wash-2);
   color: var(--text-3);
   font-size: var(--text-sm);
   transition:
@@ -59,7 +59,7 @@
   flex: 1;
 }
 .search-trigger:hover {
-  background: oklch(1 0 0 / 0.07);
+  background: var(--wash-3);
   border-color: var(--line-strong);
   color: var(--text-2);
 }
@@ -129,16 +129,16 @@
     color var(--t-fast) var(--ease-out);
 }
 .project-row:hover {
-  background: oklch(1 0 0 / 0.06);
+  background: var(--wash-3);
   color: var(--text-1);
 }
 /* Fila activa: píldora de vidrio con un tinte del acento. */
 .project-row.is-active {
-  background: color-mix(in oklch, var(--accent) 16%, oklch(1 0 0 / 0.06));
+  background: color-mix(in oklch, var(--accent) 16%, var(--wash-3));
   color: var(--text-1);
   box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.1),
-    inset 0 0 0 1px oklch(1 0 0 / 0.06);
+    inset 0 1px 0 var(--wash-4),
+    inset 0 0 0 1px var(--wash-3);
 }
 .row-dot {
   width: 8px;
@@ -154,7 +154,7 @@
   width: 22px;
   height: 22px;
   border-radius: var(--r-sm);
-  background: oklch(1 0 0 / 0.05);
+  background: var(--wash-3);
 }
 .row-icon.is-dot {
   background: none;
@@ -218,7 +218,7 @@
   height: 17px;
   padding: 0 5px;
   border-radius: 9px;
-  background: oklch(1 0 0 / 0.07);
+  background: var(--wash-3);
   color: var(--text-3);
   font-size: 10.5px;
   font-weight: 500;
@@ -268,7 +268,7 @@
   transition: background var(--t-fast) var(--ease-out);
 }
 .profile-btn:hover {
-  background: oklch(1 0 0 / 0.06);
+  background: var(--wash-3);
 }
 .profile-text {
   min-width: 0;
@@ -298,7 +298,7 @@
   color: oklch(0.98 0.01 var(--accent-h));
   font-weight: 600;
   letter-spacing: 0.02em;
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.16);
+  box-shadow: inset 0 0 0 1px var(--wash-5);
 }
 
 
@@ -327,13 +327,13 @@
   color: var(--text-3);
 }
 .view-nav-item:hover {
-  background: oklch(1 0 0 / 0.05);
+  background: var(--wash-3);
   color: var(--text-1);
 }
 .view-nav-item.is-active {
-  background: oklch(1 0 0 / 0.09);
+  background: var(--wash-4);
   color: var(--text-1);
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08);
+  box-shadow: inset 0 0 0 1px var(--wash-4);
 }
 .view-nav-item.is-active > svg {
   color: var(--accent-text);

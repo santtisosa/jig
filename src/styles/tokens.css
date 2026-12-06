@@ -39,6 +39,15 @@
 
   --danger: oklch(0.66 0.2 25);
   --danger-soft: oklch(0.66 0.2 25 / 0.14);
+  --success-soft: oklch(0.76 0.15 152 / 0.14);
+  --warning-soft: oklch(0.82 0.13 82 / 0.14);
+  /* Velos de blanco sobre vidrio: seis pasos, de casi nada a separador fuerte. */
+  --wash-1: oklch(1 0 0 / 0.025);
+  --wash-2: oklch(1 0 0 / 0.04);
+  --wash-3: oklch(1 0 0 / 0.07);
+  --wash-4: oklch(1 0 0 / 0.1);
+  --wash-5: oklch(1 0 0 / 0.14);
+  --wash-6: oklch(1 0 0 / 0.18);
   --success: oklch(0.76 0.15 152);
   --warning: oklch(0.82 0.13 82);
 

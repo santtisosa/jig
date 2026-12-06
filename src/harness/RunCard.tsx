@@ -81,7 +81,7 @@ export function RunCard({ run, isSelected, now, onSelect }: RunCardProps) {
         </span>
       </span>
       <span className="run-budget" aria-hidden>
-        <span style={{ width: `${spent * 100}%` }} />
+        <span style={{ "--fill": spent } as React.CSSProperties} />
       </span>
     </button>
   );
