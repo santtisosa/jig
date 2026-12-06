@@ -28,7 +28,7 @@ fn is_safe_name(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || ":_.@/-".contains(c))
 }
 
-fn package_manager(dir: &Path) -> &'static str {
+pub fn package_manager(dir: &Path) -> &'static str {
     if dir.join("pnpm-lock.yaml").exists() {
         "pnpm"
     } else if dir.join("yarn.lock").exists() {
@@ -105,9 +105,9 @@ fn tasks_in(dir: &Path, prefix: &str) -> Vec<Task> {
     out
 }
 
-pub fn detect(root: &Path) -> Vec<Task> {
-    let mut out = tasks_in(root, "");
-    // Subcarpetas directas (siguiendo symlinks): backend/frontend de un mismo proyecto.
+/// La carpeta del proyecto y sus subcarpetas directas (siguiendo symlinks):
+/// backend/frontend de un mismo proyecto. Nombre vacío = la raíz.
+pub fn project_dirs(root: &Path) -> Vec<(String, PathBuf)> {
     let mut subdirs: Vec<PathBuf> = fs::read_dir(root)
         .into_iter()
         .flatten()
@@ -117,11 +117,16 @@ pub fn detect(root: &Path) -> Vec<Task> {
         .filter(|p| p.file_name().is_some_and(|n| !is_noise_dir(&n.to_string_lossy()) && !n.to_string_lossy().starts_with('.')))
         .collect();
     subdirs.sort();
-    for dir in subdirs {
-        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        out.extend(tasks_in(&dir, &format!("{name} · ")));
-    }
+    let mut out = vec![(String::new(), root.to_path_buf())];
+    out.extend(subdirs.into_iter().map(|d| (d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), d)));
     out
+}
+
+pub fn detect(root: &Path) -> Vec<Task> {
+    project_dirs(root)
+        .into_iter()
+        .flat_map(|(name, dir)| tasks_in(&dir, &if name.is_empty() { String::new() } else { format!("{name} · ") }))
+        .collect()
 }
 
 /// Archivo que mejor representa el stack de una carpeta (su ícono se usa en la

@@ -3,6 +3,7 @@ import { ChevronRight, CircleDashed, CircleX, GitFork, PanelLeftClose, Search } 
 import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
 import { useGit, useStacks } from "../gitStore";
+import { portsOf, usePorts } from "../ports";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { FileIcon, FolderIcon } from "../lib/fileIcons";
@@ -63,17 +64,33 @@ function RowStatus({ project }: { project: Project }) {
   return null;
 }
 
+/** "Claude needs your permission to use Bash" → "Pide permiso: Bash". */
+function shortReason(message: string): string {
+  const permission = /permission to use (.+)$/i.exec(message);
+  if (permission) return `Pide permiso: ${permission[1]}`;
+  if (/waiting for your input/i.test(message)) return "Te está esperando";
+  return message;
+}
+
 /**
  * Segunda línea: lo que necesitás saber sin abrir el proyecto. Prioridad:
  * Claude trabajando/esperando → rama y cambios → hace cuánto terminó Claude.
  */
 function RowDetail({ project }: { project: Project }) {
   const status = useAgent((s) => s.status[project.name] ?? "idle");
+  const reason = useAgent((s) => s.reason[project.name]);
   const lastTurn = useAgent((s) => s.lastTurnEnd[project.name]);
+  const firstPort = usePorts((s) => portsOf(s.all, project.path)[0]?.port);
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const pr = useGithub((s) => s.prs[project.name]?.pr);
   if (status === "working") return <span className="row-detail is-accent">Claude trabajando…</span>;
-  if (status === "attention") return <span className="row-detail is-accent">Terminó · te espera</span>;
+  if (status === "attention") {
+    return (
+      <span className="row-detail is-accent" title={reason}>
+        <span className="truncate">{reason ? shortReason(reason) : "Terminó · te espera"}</span>
+      </span>
+    );
+  }
   const t = repos ? totals(repos) : null;
   const branch = repos?.length === 1 ? repos[0].branch.head : repos && repos.length > 1 ? `${repos.length} repos` : null;
   const parts: React.ReactNode[] = [];
@@ -86,6 +103,7 @@ function RowDetail({ project }: { project: Project }) {
     );
   }
   if (pr?.state === "OPEN") parts.push(<span key="pr" className="tabular">#{pr.number}</span>);
+  if (firstPort) parts.push(<span key="port" className="mono row-port">:{firstPort}</span>);
   if (lastTurn) parts.push(<span key="t">{relativeTime(lastTurn)}</span>);
   if (parts.length === 0) return <span className="row-detail">{repos?.length === 0 ? "sin git" : " "}</span>;
   return (

@@ -21,12 +21,14 @@
   --text-4: oklch(0.48 0.012 290);
 
   /* Marca: Kiro violet #8041E6 para superficies; versión clara para texto chico. */
-  --accent: oklch(0.55 0.22 293);
-  --accent-hover: oklch(0.6 0.22 293);
-  --accent-text: oklch(0.76 0.13 293);
-  --accent-soft: oklch(0.55 0.22 293 / 0.22);
-  --accent-softer: oklch(0.55 0.22 293 / 0.12);
-  --focus-ring: oklch(0.7 0.17 293);
+  /* Tono del acento (Ajustes → Apariencia). */
+  --accent-h: 293;
+  --accent: oklch(0.55 0.22 var(--accent-h));
+  --accent-hover: oklch(0.6 0.22 var(--accent-h));
+  --accent-text: oklch(0.76 0.13 var(--accent-h));
+  --accent-soft: oklch(0.55 0.22 var(--accent-h) / 0.22);
+  --accent-softer: oklch(0.55 0.22 var(--accent-h) / 0.12);
+  --focus-ring: oklch(0.7 0.17 var(--accent-h));
 
   /* Estado git: color + letra, nunca solo color. */
   --st-added: oklch(0.76 0.15 152);
@@ -76,4 +78,16 @@
 
   --titlebar-h: 52px;
   --row-h: 26px;
+}
+
+/* Ajustes → Apariencia → Reducir animaciones (además del ajuste del sistema). */
+[data-motion="reduced"] {
+  --t-fast: 0ms;
+  --t-base: 0ms;
+  --t-slow: 0ms;
+}
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+  animation-duration: 0ms !important;
 }

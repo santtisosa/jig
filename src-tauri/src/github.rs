@@ -9,8 +9,6 @@ use serde_json::Value;
 
 use crate::git::blocking;
 
-/// Dónde suele estar `gh`; la app abierta desde el Dock no hereda el PATH.
-const GH_CANDIDATES: [&str; 3] = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"];
 
 const QUERY: &str = r#"query($opened: String!, $merged: String!, $reviewed: String!) {
   viewer {
@@ -49,26 +47,8 @@ pub struct GithubSummary {
     pub reviews_week: u32,
 }
 
-/// Se cachea solo cuando se encuentra: si no estaba, "reintentar" después de
-/// `brew install gh` tiene que poder encontrarlo sin reiniciar Jig.
 pub fn find_gh() -> Option<PathBuf> {
-    static GH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    if let Some(found) = GH.get() {
-        return Some(found.clone());
-    }
-    let found = (|| {
-        if let Some(found) = GH_CANDIDATES.iter().map(PathBuf::from).find(|p| p.is_file()) {
-            return Some(found);
-        }
-        // Último recurso: el shell interactivo (mise/asdf agregan al PATH en .zshrc).
-        // Solo la última línea: un .zprofile que imprime texto no la contamina.
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        let out = Command::new(shell).args(["-l", "-i", "-c", "command -v gh"]).output().ok()?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let path = PathBuf::from(stdout.lines().rev().find(|l| !l.trim().is_empty())?.trim());
-        path.is_file().then_some(path)
-    })()?;
-    Some(GH.get_or_init(|| found).clone())
+    crate::tools::find_tool("gh")
 }
 
 /// `YYYY-MM-DD` estricto: va adentro de una consulta de búsqueda de GitHub.

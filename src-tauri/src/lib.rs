@@ -1,4 +1,11 @@
 mod checkpoints;
+mod ci;
+mod cloudrun;
+mod deps;
+mod issues;
+mod mcp;
+mod ports;
+mod claude_bridge;
 mod claude_assets;
 mod claude_memory;
 mod config;
@@ -13,6 +20,7 @@ mod roots;
 mod search;
 mod sessions;
 mod tasks;
+mod tools;
 mod warp_import;
 mod watch;
 
@@ -27,7 +35,16 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .manage(roots::Roots::default())
         .manage(watch::WatchState::default())
-        .setup(|app| Ok(menu::install(app)?))
+        .manage(claude_bridge::BridgeState::default())
+        .setup(|app| {
+            // Antes de cualquier terminal: `claude --settings` exige que el archivo exista.
+            if let Some(dir) = claude_bridge::bridge_dir()
+                && let Err(e) = claude_bridge::install(&dir)
+            {
+                eprintln!("[bridge] sin puente con Claude: {e}");
+            }
+            Ok(menu::install(app)?)
+        })
         .on_window_event(|window, event| {
             // Cerrar la ventana = ocultarla: las terminales siguen vivas (ver menu.rs).
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -70,6 +87,23 @@ pub fn run() {
             github::github_summary,
             github::github_pr,
             watch::watch_start,
+            claude_bridge::claude_bridge_start,
+            ports::listening_ports,
+            ports::kill_port,
+            ci::ci_runs,
+            ci::ci_failed_log,
+            ci::ci_rerun_failed,
+            issues::github_issues,
+            deps::deps_outdated,
+            deps::deps_audit,
+            cloudrun::cloudrun_targets,
+            cloudrun::cloudrun_status,
+            cloudrun::cloudrun_logs,
+            cloudrun::gcloud_projects,
+            mcp::mcp_servers,
+            mcp::mcp_health,
+            mcp::mcp_remove,
+            mcp::mcp_add,
             fs::list_dir,
             fs::list_files,
             search::search_text,

@@ -1,6 +1,7 @@
 //! Terminales: una PTY por sesión. La salida viaja en bytes crudos por un
 //! `Channel<InvokeResponseBody>` y llega a JS como `ArrayBuffer`.
 
+use crate::claude_bridge;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -97,21 +98,36 @@ fn resolve_startup(command: &str, cwd: &Path) -> String {
     }
 }
 
+/// Agrega el `--settings` de Jig (hooks + statusLine) a `claude …`.
+fn with_bridge(command: &str) -> String {
+    match claude_bridge::bridge_dir() {
+        Some(dir) => claude_bridge::inject_settings(command, &dir.join("settings.json")),
+        None => command.to_string(),
+    }
+}
+
 /// Una app abierta desde el Dock no hereda el PATH de zsh: el shell de login
 /// interactivo (`-l -i`) carga .zprofile/.zshrc, y ahí vive `~/.local/bin`.
 /// El comando de arranque va por `-c` (escribirlo en la TTY lo mostraba dos veces);
 /// cuando termina, `exec` deja un shell normal en su lugar, como en Warp.
-fn login_shell(cwd: &Path, startup: Option<&str>) -> CommandBuilder {
+fn login_shell(cwd: &Path, startup: Option<&str>, id: u32, bridge: bool) -> CommandBuilder {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| FALLBACK_SHELL.to_string());
     let mut cmd = CommandBuilder::new(&shell);
     cmd.args(["-l", "-i"]);
     if let Some(command) = startup {
+        let command = resolve_startup(command, cwd);
+        let command = if bridge { with_bridge(&command) } else { command };
         // Salto de línea, no `;`: un comando que termina en `&` o trae un `# comentario`
         // rompería o se comería el `exec`. `$SHELL` evita citar la ruta del shell.
         cmd.args([
             "-c",
-            &format!("{}\nexec \"$SHELL\" -l -i", resolve_startup(command, cwd)),
+            &format!("{command}\nexec \"$SHELL\" -l -i"),
         ]);
+    }
+    // Los hooks de Claude usan esto para decir de qué terminal vienen.
+    cmd.env("JIG_PTY", id.to_string());
+    if let Some(dir) = claude_bridge::bridge_dir() {
+        cmd.env("JIG_BRIDGE_DIR", dir);
     }
     cmd.env("SHELL", &shell);
     cmd.cwd(cwd);
@@ -140,6 +156,7 @@ fn pump_output(mut reader: Box<dyn Read + Send>, on_data: Channel<InvokeResponse
             }
         }
     }
+    claude_bridge::forget(id);
     // Chunk vacío = el proceso terminó; el frontend ofrece relanzar.
     if let Err(e) = on_data.send(InvokeResponseBody::Raw(Vec::new())) {
         eprintln!("[pty {id}] no pude avisar el fin: {e}");
@@ -153,6 +170,8 @@ pub async fn pty_spawn(
     cols: u16,
     rows: u16,
     startup: Option<String>,
+    // Ajustes → Claude: con el puente apagado, claude arranca sin `--settings`.
+    bridge: Option<bool>,
     on_data: Channel<InvokeResponseBody>,
 ) -> Result<u32, String> {
     let cwd = Path::new(&cwd);
@@ -163,9 +182,11 @@ pub async fn pty_spawn(
     let pair = native_pty_system()
         .openpty(pty_size(cols, rows))
         .map_err(to_err)?;
+    // El id se reserva antes de lanzar: va en JIG_PTY.
+    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     let child = pair
         .slave
-        .spawn_command(login_shell(cwd, startup.as_deref()))
+        .spawn_command(login_shell(cwd, startup.as_deref(), id, bridge.unwrap_or(true)))
         .map_err(to_err)?;
     // El hijo tiene su copia del slave; soltar la nuestra hace que read() termine cuando el hijo sale.
     drop(pair.slave);
@@ -173,7 +194,6 @@ pub async fn pty_spawn(
     let reader = pair.master.try_clone_reader().map_err(to_err)?;
     let writer = pair.master.take_writer().map_err(to_err)?;
 
-    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     thread::spawn(move || pump_output(reader, on_data, id));
 
     let session = PtySession {

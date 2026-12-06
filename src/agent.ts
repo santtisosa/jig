@@ -22,8 +22,30 @@ const QUIET_MS = 2500;
 /** Ráfagas más cortas que esto (eco del teclado, redibujos) no cuentan como trabajo. */
 const MIN_WORK_MS = 4000;
 
+/** Lo que el statusLine de Claude informa de cada proyecto (vía el puente de Jig). */
+export interface ClaudeMeter {
+  model?: string | null;
+  contextPct?: number | null;
+  costUsd?: number | null;
+  linesAdded?: number | null;
+  linesRemoved?: number | null;
+}
+
+/** Límites de la cuenta (los mismos en todas las terminales): el último informe. */
+export interface ClaudeLimits {
+  fiveHourPct?: number | null;
+  fiveHourResets?: string | null;
+  sevenDayPct?: number | null;
+  sevenDayResets?: string | null;
+  at: number;
+}
+
 interface AgentState {
   status: Record<string, AgentStatus>;
+  /** Por qué te espera (ej. "Claude necesita permiso para usar Bash"), si Claude lo dijo. */
+  reason: Record<string, string>;
+  meter: Record<string, ClaudeMeter>;
+  limits: ClaudeLimits | null;
   /** Cuándo terminó el último turno de Claude en cada proyecto (ms). */
   lastTurnEnd: Record<string, number>;
   setStatus: (project: string, status: AgentStatus) => void;
@@ -31,6 +53,9 @@ interface AgentState {
 
 export const useAgent = create<AgentState>()((set) => ({
   status: {},
+  reason: {},
+  meter: {},
+  limits: null,
   lastTurnEnd: {},
   setStatus: (project, status) =>
     set((s) => (s.status[project] === status ? s : { status: { ...s.status, [project]: status } })),
@@ -43,10 +68,10 @@ const lastInput = new Map<string, number>();
 const quietTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const workStarted = new Map<string, number>();
 
-async function notify(project: string): Promise<void> {
+async function notify(project: string, body = "Claude terminó y está esperando."): Promise<void> {
   try {
     const isGranted = (await isPermissionGranted()) || (await requestPermission()) === "granted";
-    if (isGranted) sendNotification({ title: project, body: "Claude terminó y está esperando." });
+    if (isGranted) sendNotification({ title: project, body });
   } catch (e) {
     console.warn("[agent] no pude notificar", e);
   }
@@ -98,6 +123,8 @@ export function reportInput(project: string): void {
 
 /** La terminal principal de `project` recibió salida. */
 export function reportActivity(project: string): void {
+  // Con hooks de Claude el estado es exacto: la salida de la terminal ya no se usa.
+  if (hooked.has(project)) return;
   const isEcho = Date.now() - (lastInput.get(project) ?? 0) < ECHO_WINDOW_MS;
   if (isEcho && !workStarted.has(project)) return;
   if (!workStarted.has(project)) workStarted.set(project, Date.now());
@@ -115,6 +142,12 @@ export function acknowledge(project: string): void {
 
 /** La terminal principal se cerró (relanzar, renombrar, quitar): sin avisos fantasma. */
 export function resetAgent(project: string): void {
+  hooked.delete(project);
+  useAgent.setState((s) => {
+    const { [project]: _meter, ...meter } = s.meter;
+    const { [project]: _reason, ...reason } = s.reason;
+    return { meter, reason };
+  });
   clearTimeout(quietTimers.get(project));
   quietTimers.delete(project);
   workStarted.delete(project);
@@ -124,6 +157,8 @@ export function resetAgent(project: string): void {
 /** Proyecto renombrado en Ajustes: el estado sigue al nuevo nombre. */
 export function renameAgent(from: string, to: string): void {
   const status = useAgent.getState().status[from];
+  for (const [pty, project] of ptyProject) if (project === from) ptyProject.set(pty, to);
+  if (hooked.delete(from)) hooked.add(to);
   resetAgent(from);
   if (status) useAgent.getState().setStatus(to, status);
 }
@@ -140,4 +175,107 @@ export function syncDockBadge(): () => void {
       .setBadgeCount(waiting > 0 ? waiting : undefined)
       .catch((e: unknown) => console.warn("[agent] badge", e));
   });
+}
+
+// ── Puente con Claude (hooks + statusLine, ver claude_bridge.rs) ─────────────
+
+/** Terminal principal → proyecto. Solo esas cuentan para el estado del agente. */
+const ptyProject = new Map<number, string>();
+/** Proyectos cuya terminal ya mandó eventos de hooks. */
+const hooked = new Set<string>();
+
+export function bindAgentPty(pty: number, project: string): void {
+  ptyProject.set(pty, project);
+}
+
+export function unbindAgentPty(pty: number): void {
+  ptyProject.delete(pty);
+}
+
+export type BridgeMsg =
+  | { kind: "event"; pty: number; event: "prompt" | "stop" | "notification"; ts: number; message: string | null }
+  | {
+      kind: "status";
+      pty: number;
+      model: string | null;
+      contextPct: number | null;
+      costUsd: number | null;
+      linesAdded: number | null;
+      linesRemoved: number | null;
+      fiveHourPct: number | null;
+      fiveHourResets: string | null;
+      sevenDayPct: number | null;
+      sevenDayResets: string | null;
+    };
+
+function setReason(project: string, text: string | null): void {
+  useAgent.setState((s) => {
+    const { [project]: _old, ...rest } = s.reason;
+    return { reason: text ? { ...rest, [project]: text } : rest };
+  });
+}
+
+/** Claude avisa "necesita permiso" o "te espera": siempre es para vos. */
+function needsYou(project: string, message: string | null): void {
+  const { activeProject, prefs } = useJig.getState();
+  const isWatching = activeProject === project && document.hasFocus();
+  setReason(project, message);
+  if (isWatching) return;
+  useAgent.getState().setStatus(project, "attention");
+  if (prefs.notifyWhenDone) void notify(project, message ?? "Claude te está esperando.");
+}
+
+function onEvent(project: string, event: string, message: string | null): void {
+  hooked.add(project);
+  clearTimeout(quietTimers.get(project));
+  quietTimers.delete(project);
+  if (event === "prompt") {
+    workStarted.set(project, Date.now());
+    setReason(project, null);
+    useAgent.getState().setStatus(project, "working");
+    return;
+  }
+  if (event === "notification") {
+    needsYou(project, message);
+    return;
+  }
+  // stop: el turno terminó de verdad (no hace falta adivinar con silencios).
+  workStarted.delete(project);
+  setReason(project, null);
+  useAgent.setState((s) => ({ lastTurnEnd: { ...s.lastTurnEnd, [project]: Date.now() } }));
+  const { activeProject, prefs } = useJig.getState();
+  if (activeProject === project && document.hasFocus()) {
+    useAgent.getState().setStatus(project, "idle");
+    return;
+  }
+  useAgent.getState().setStatus(project, "attention");
+  if (prefs.notifyWhenDone) void notify(project);
+}
+
+export function handleBridgeMsg(msg: BridgeMsg): void {
+  const project = ptyProject.get(msg.pty);
+  if (msg.kind === "status") {
+    if (msg.fiveHourPct != null || msg.sevenDayPct != null) {
+      useAgent.setState({
+        limits: {
+          fiveHourPct: msg.fiveHourPct,
+          fiveHourResets: msg.fiveHourResets,
+          sevenDayPct: msg.sevenDayPct,
+          sevenDayResets: msg.sevenDayResets,
+          at: Date.now(),
+        },
+      });
+    }
+    if (!project) return;
+    const meter: ClaudeMeter = {
+      model: msg.model,
+      contextPct: msg.contextPct,
+      costUsd: msg.costUsd,
+      linesAdded: msg.linesAdded,
+      linesRemoved: msg.linesRemoved,
+    };
+    useAgent.setState((s) => ({ meter: { ...s.meter, [project]: meter } }));
+    return;
+  }
+  if (project) onEvent(project, msg.event, msg.message);
 }

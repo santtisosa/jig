@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { acknowledge, syncDockBadge } from "./agent";
+import { acknowledge, handleBridgeMsg, syncDockBadge } from "./agent";
+import { claudeBridgeStart, errorText } from "./api";
+import { startPortsWatcher } from "./ports";
 import { useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { orderedProjects } from "./sidebar/Sidebar";
@@ -98,6 +100,11 @@ export function useGlobalHotkeys(): void {
   }, []);
 
   useEffect(syncDockBadge, []);
+  useEffect(startPortsWatcher, []);
+  // Hooks + statusLine de Claude: estado exacto, contexto y costo por proyecto.
+  useEffect(() => {
+    claudeBridgeStart(handleBridgeMsg).catch((e: unknown) => console.warn("[bridge]", errorText(e)));
+  }, []);
   useEffect(
     () =>
       startPrWatcher(() =>

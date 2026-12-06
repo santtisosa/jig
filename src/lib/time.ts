@@ -17,3 +17,14 @@ export function relativeTime(ms: number, now = Date.now()): string {
   return "recién";
 }
 
+
+/** `resets_at` de Claude: epoch en segundos (o ms) o ISO. `null` si no se entiende. */
+export function parseInstant(value: string | null | undefined): number | null {
+  if (!value) return null;
+  if (/^\d+(\.\d+)?$/.test(value)) {
+    const n = Number(value);
+    return n > 1e12 ? n : n * 1000;
+  }
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+}

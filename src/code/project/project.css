@@ -1,0 +1,209 @@
+/* Pestaña Proyecto: secciones plegables con filas compactas. */
+.project-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-1) var(--s-2) var(--s-6);
+}
+.pv-section + .pv-section {
+  border-top: 1px solid var(--line);
+}
+.pv-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 38px;
+  padding: 0 var(--s-1);
+}
+.pv-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  border-radius: var(--r-md);
+  color: var(--text-1);
+  text-align: left;
+}
+.pv-toggle > svg {
+  flex: none;
+  color: var(--text-4);
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.pv-toggle > svg.is-open {
+  transform: rotate(90deg);
+}
+.pv-toggle h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.pv-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.pv-body {
+  display: grid;
+  gap: 2px;
+  padding: 0 0 var(--s-3);
+}
+.pv-badge {
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+.pv-badge.is-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.pv-badge.is-warn {
+  background: oklch(0.82 0.13 82 / 0.14);
+  color: var(--warning);
+}
+.pv-badge.is-ok {
+  background: oklch(0.76 0.15 152 / 0.14);
+  color: var(--success);
+}
+.pv-note {
+  margin: 0;
+  padding: var(--s-1) var(--s-2) var(--s-2);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.pv-note.tone-error {
+  color: var(--danger);
+  white-space: pre-wrap;
+}
+.pv-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 40px;
+  padding: 3px var(--s-2);
+  border-radius: var(--r-md);
+}
+.pv-row:hover {
+  background: oklch(1 0 0 / 0.04);
+}
+.pv-row > svg {
+  flex: none;
+}
+.pv-row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+.pv-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.pv-num {
+  color: var(--text-3);
+}
+.pv-label {
+  --label: var(--text-3);
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--label) 22%, transparent);
+  color: color-mix(in oklch, var(--label) 70%, white);
+  font-size: 10px;
+  line-height: 15px;
+}
+.pv-section .checkpoint-repos {
+  padding: 0 var(--s-2) var(--s-2);
+}
+
+/* ── deploys ─────────────────────────────────── */
+.deploy-card + .deploy-card {
+  margin-top: var(--s-1);
+}
+.deploy-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-2) var(--s-1) 30px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.deploy-pick select {
+  height: 24px;
+  max-width: 220px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: var(--text-xs);
+}
+.deploy-status {
+  margin: 0;
+  padding: 0 var(--s-2) var(--s-2) 30px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+.deploy-status .tone-error {
+  color: var(--danger);
+}
+
+/* ── dependencias ─────────────────────────────── */
+.deps-group {
+  padding: var(--s-1) 0 var(--s-2);
+}
+.deps-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 30px;
+  padding: 0 var(--s-2);
+}
+.deps-name {
+  flex: 1;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.dep-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 52px;
+  align-items: center;
+  gap: var(--s-2);
+  height: 24px;
+  padding: 0 var(--s-2) 0 var(--s-4);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+.bump {
+  justify-self: end;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 15px;
+}
+.bump.is-major {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.bump.is-minor {
+  background: oklch(0.82 0.13 82 / 0.14);
+  color: var(--warning);
+}
+.bump.is-patch,
+.bump.is-other {
+  background: var(--surface-2);
+  color: var(--text-3);
+}

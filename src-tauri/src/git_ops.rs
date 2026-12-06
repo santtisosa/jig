@@ -1,10 +1,9 @@
 //! Operaciones de git desde la UI (panel Cambios, selector de rama, historial).
 //! Siempre el CLI con argumentos separados (nunca un shell), rutas validadas
 //! contra las raíces y con tope de tiempo: push/pull nunca cuelgan la app.
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::State;
@@ -19,59 +18,19 @@ const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 const AI_TIMEOUT: Duration = Duration::from_secs(60);
 /// El diff que se le pasa a Claude para el mensaje de commit (los gigantes se cortan).
 const MAX_DIFF_CHARS: usize = 60_000;
-const POLL: Duration = Duration::from_millis(50);
 
-/// Corre un comando con stdin opcional y tope de tiempo; devuelve stdout o el stderr como error.
+/// `tools::run` con lo propio de git: sin prompts de credenciales y, si se corta
+/// por tiempo, el aviso del index.lock.
 fn run(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Result<String, String> {
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // Sin prompts interactivos: si git necesita credenciales que no tiene, falla en vez de colgar.
-        .env("GIT_TERMINAL_PROMPT", "0");
-    // Grupo de procesos propio: si hay que cortar, se cortan también los hooks hijos.
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-    let mut child = cmd.spawn().map_err(|e| format!("no pude ejecutar: {e}"))?;
-    if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-    }
-    // stdout/stderr se leen en hilos: si el proceso escribe mucho no se traba.
-    let mut out_pipe = child.stdout.take().ok_or("sin stdout")?;
-    let mut err_pipe = child.stderr.take().ok_or("sin stderr")?;
-    let out_reader = std::thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = out_pipe.read_to_string(&mut buf);
-        buf
-    });
-    let err_reader = std::thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = err_pipe.read_to_string(&mut buf);
-        buf
-    });
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break status;
+    // Sin prompts interactivos: si git necesita credenciales que no tiene, falla en vez de colgar.
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    crate::tools::run(cmd, stdin, timeout).map_err(|e| {
+        if e.starts_with(crate::tools::TIMEOUT_PREFIX) {
+            format!("{e} Si git quedó trabado, puede haber quedado un .git/index.lock")
+        } else {
+            e
         }
-        if started.elapsed() > timeout {
-            // SIGTERM al grupo (git + hooks) para que puedan limpiar (ej. index.lock).
-            let _ = Command::new("kill").args(["-TERM", &format!("-{}", child.id())]).status();
-            std::thread::sleep(Duration::from_millis(500));
-            let _ = child.kill();
-            return Err(format!(
-                "tardó más de {} s y lo corté. Si git quedó trabado, puede haber quedado un .git/index.lock",
-                timeout.as_secs()
-            ));
-        }
-        std::thread::sleep(POLL);
-    };
-    let stdout = out_reader.join().unwrap_or_default();
-    let stderr = err_reader.join().unwrap_or_default();
-    if status.success() {
-        Ok(stdout)
-    } else {
-        let message = if stderr.trim().is_empty() { stdout } else { stderr };
-        Err(message.trim().to_string())
-    }
+    })
 }
 
 fn git_cmd(repo: &Path, args: &[&str]) -> Command {

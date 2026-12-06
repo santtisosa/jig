@@ -8,6 +8,25 @@
   flex-direction: column;
   min-height: 0;
   background: oklch(0.16 0.008 290 / 0.38);
+  transition: background var(--t-base) var(--ease-out);
+}
+/* Ajustes → Apariencia: cuánto deja ver el vidrio de la ventana. */
+[data-glass="subtle"] .sidebar {
+  background: oklch(0.16 0.008 290 / 0.72);
+}
+[data-glass="solid"] .sidebar {
+  background: var(--surface-1);
+}
+/* Compacta: una línea por proyecto, sin el detalle (rama, cambios…). */
+[data-density="compact"] .project-row {
+  height: 30px;
+}
+[data-density="compact"] .row-detail {
+  display: none;
+}
+[data-density="compact"] .row-icon {
+  width: 18px;
+  height: 18px;
 }
 
 .sidebar-top {
@@ -265,16 +284,14 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(145deg, oklch(0.6 0.2 293), oklch(0.45 0.2 285));
-  color: oklch(0.98 0.01 293);
+  background: linear-gradient(145deg, oklch(0.6 0.2 var(--accent-h)), oklch(0.45 0.2 285));
+  color: oklch(0.98 0.01 var(--accent-h));
   font-weight: 600;
   letter-spacing: 0.02em;
   box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.16);
 }
 
-.ci-bad {
-  color: var(--st-deleted);
-}
-.ci-pending {
-  color: var(--st-modified);
+
+.row-port {
+  color: var(--success);
 }

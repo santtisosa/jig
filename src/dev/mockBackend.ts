@@ -154,6 +154,8 @@ declare global {
   interface Window {
     /** Solo dev: simula que alguien (Claude) escribió un archivo y avisa al watcher. */
     __jigWriteFile?: (path: string, text: string | null) => void;
+    /** Simula un mensaje del puente con Claude (hooks / statusLine). */
+    __jigBridge?: (msg: unknown) => void;
   }
 }
 
@@ -229,7 +231,27 @@ export function installMockBackend(): void {
         const startup = args.startup as string;
         const text = startup === "claude" ? BANNER.replace("CWD", args.cwd as string) : `$ ${startup}\r\n`;
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
-        return nextPty++;
+        const id = nextPty++;
+        if (startup.startsWith("claude")) {
+          setTimeout(
+            () =>
+              window.__jigBridge?.({
+                kind: "status",
+                pty: id,
+                model: "Opus 5.5",
+                contextPct: 34 + (id % 4) * 17,
+                costUsd: 1.84,
+                linesAdded: 212,
+                linesRemoved: 48,
+                fiveHourPct: 41,
+                fiveHourResets: String(Math.floor(Date.now() / 1000) + 2 * 3600),
+                sevenDayPct: 63,
+                sevenDayResets: String(Math.floor(Date.now() / 1000) + 3 * 86400),
+              }),
+            900,
+          );
+        }
+        return id;
       }
       case "watch_start": {
         const channel = args.onChange as Channel<string[]>;
@@ -276,6 +298,84 @@ export function installMockBackend(): void {
         ];
       case "checkpoint_create":
         return "c".repeat(40);
+      case "claude_bridge_start": {
+        const channel = args.onMsg as Channel<unknown>;
+        window.__jigBridge = (msg) => channel.onmessage(msg);
+        return null;
+      }
+      case "listening_ports":
+        return [
+          { port: 5173, pid: 4211, command: "node", cwd: `${ROOT}/atlas` },
+          { port: 8080, pid: 4388, command: "air", cwd: `${ROOT}/atlas/api` },
+          { port: 3000, pid: 5120, command: "node", cwd: `${ROOT}/nimbus-app` },
+          { port: 64073, pid: 6162, command: "claude", cwd: `${ROOT}/atlas` },
+        ];
+      case "kill_port":
+        return null;
+      case "ci_runs": {
+        const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+        return [
+          { databaseId: 3, workflowName: "CI", displayTitle: "feat: precios en pesos", status: "completed", conclusion: "failure", headSha: "a1b2c3d4e5", url: "https://github.com", createdAt: ago(12), event: "push" },
+          { databaseId: 2, workflowName: "Deploy preview", displayTitle: "feat: precios en pesos", status: "in_progress", conclusion: "", headSha: "a1b2c3d4e5", url: "https://github.com", createdAt: ago(12), event: "push" },
+          { databaseId: 1, workflowName: "CI", displayTitle: "fix: tabla", status: "completed", conclusion: "success", headSha: "9f8e7d6c5b", url: "https://github.com", createdAt: ago(190), event: "push" },
+        ];
+      }
+      case "ci_failed_log":
+        return "test\tRun npm test\t> vitest run\ntest\tRun npm test\t FAIL  src/lib/format.test.ts > percent > redondea\ntest\tRun npm test\tAssertionError: expected '33%' to be '33.3%'\ntest\tRun npm test\t ❯ src/lib/format.test.ts:14:22\ntest\tRun npm test\tTest Files  1 failed | 11 passed (12)\ntest\tRun npm test\t##[error]Process completed with exit code 1.";
+      case "ci_rerun_failed":
+        return null;
+      case "github_issues":
+        return [
+          { number: 41, title: "Los precios en dólares no muestran decimales", url: "https://github.com", body: "En la tabla de productos…", labels: [{ name: "bug", color: "d73a4a" }], updatedAt: new Date(Date.now() - 3_600_000).toISOString() },
+          { number: 38, title: "Exportar pedidos a CSV", url: "https://github.com", body: "", labels: [{ name: "feature", color: "a2eeef" }, { name: "p2", color: "fbca04" }], updatedAt: new Date(Date.now() - 86_400_000 * 2).toISOString() },
+        ];
+      case "deps_outdated":
+        await new Promise((r) => setTimeout(r, 700));
+        return [
+          { dir: "", path: `${path}`, ecosystem: "pnpm", error: null, packages: [
+            { name: "react", current: "18.3.1", latest: "19.0.0", bump: "major" },
+            { name: "vite", current: "6.0.1", latest: "6.2.0", bump: "minor" },
+            { name: "@tauri-apps/api", current: "2.1.0", latest: "2.1.1", bump: "patch" },
+          ] },
+          { dir: "api", path: `${path}/api`, ecosystem: "go", error: null, packages: [
+            { name: "github.com/jackc/pgx/v5", current: "v5.6.0", latest: "v5.7.1", bump: "minor" },
+          ] },
+        ];
+      case "deps_audit":
+        return "found 0 vulnerabilities";
+      case "cloudrun_targets":
+        return path.endsWith("/atlas")
+          ? [
+              { source: "cloudbuild.yaml", service: "atlas-web", region: "southamerica-east1", project: "atlas-prod" },
+              { source: "api/cloudbuild.yaml", service: "atlas-api", region: "southamerica-east1", project: null },
+            ]
+          : [];
+      case "cloudrun_status":
+        await new Promise((r) => setTimeout(r, 500));
+        return { url: "https://atlas-web-xyz.a.run.app", is_ready: true, message: null, revision: `${args.service}-00042-kq7`, is_rolling_out: false, updated_at: new Date(Date.now() - 5_400_000).toISOString() };
+      case "cloudrun_logs":
+        return "2026-12-05 10:01:02 GET 200 /api/precios 12ms\n2026-12-05 10:01:09 ERROR pq: duplicate key value violates unique constraint \"orders_pkey\"";
+      case "gcloud_projects":
+        return ["atlas-prod", "atlas-staging", "personal-lab"];
+      case "mcp_servers":
+        return [
+          { name: "context7", scope: "user", transport: "stdio", target: "npx -y @upstash/context7-mcp" },
+          { name: "playwright", scope: "user", transport: "stdio", target: "npx -y @playwright/mcp" },
+          { name: "postgres", scope: "project", transport: "stdio", target: "pg-mcp --readonly" },
+          { name: "sentry", scope: "local", transport: "http", target: "https://mcp.sentry.dev/mcp" },
+        ];
+      case "mcp_health":
+        await new Promise((r) => setTimeout(r, 900));
+        return [
+          { name: "context7", target: "npx -y @upstash/context7-mcp", status: "connected", detail: "✔ Connected" },
+          { name: "playwright", target: "npx -y @playwright/mcp", status: "connected", detail: "✔ Connected" },
+          { name: "postgres", target: "pg-mcp --readonly", status: "failed", detail: "✗ Failed to connect" },
+          { name: "sentry", target: "https://mcp.sentry.dev/mcp (HTTP)", status: "auth", detail: "! Needs authentication" },
+          { name: "plugin:vercel:vercel", target: "https://mcp.vercel.com (HTTP)", status: "auth", detail: "! Needs authentication" },
+        ];
+      case "mcp_remove":
+      case "mcp_add":
+        return null;
       case "project_stacks": {
         const markers = ["vite.config.ts", "go.mod", "next.config.js", "Cargo.toml", "package.json", null];
         return Object.fromEntries((args.paths as string[]).map((p, i) => [p, markers[i % markers.length]]));

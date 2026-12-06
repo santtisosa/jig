@@ -227,3 +227,101 @@ export function errorText(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "Error inesperado";
 }
+
+/** Mensajes de los hooks y el statusLine de Claude (ver claude_bridge.rs). */
+export function claudeBridgeStart(onMsg: (msg: import("./agent").BridgeMsg) => void): Promise<void> {
+  const channel = new Channel<import("./agent").BridgeMsg>();
+  channel.onmessage = onMsg;
+  return invoke<void>("claude_bridge_start", { onMsg: channel });
+}
+
+// ── Puertos (dev servers) ────────────────────────────────────────────────────
+export interface ListeningPort {
+  port: number;
+  pid: number;
+  command: string;
+  cwd: string | null;
+}
+export const listeningPorts = () => invoke<ListeningPort[]>("listening_ports");
+export const killPort = (pid: number, port: number) => invoke<void>("kill_port", { pid, port });
+
+// ── CI (GitHub Actions) ──────────────────────────────────────────────────────
+export interface CiRun {
+  databaseId: number;
+  workflowName: string;
+  displayTitle: string;
+  status: string;
+  conclusion: string;
+  headSha: string;
+  url: string;
+  createdAt: string;
+  event: string;
+}
+export const ciRuns = (repo: string, branch: string) => invoke<CiRun[]>("ci_runs", { repo, branch });
+export const ciFailedLog = (repo: string, runId: number) => invoke<string>("ci_failed_log", { repo, runId });
+export const ciRerunFailed = (repo: string, runId: number) => invoke<void>("ci_rerun_failed", { repo, runId });
+
+// ── Issues ───────────────────────────────────────────────────────────────────
+export interface Issue {
+  number: number;
+  title: string;
+  url: string;
+  body: string;
+  labels: Array<{ name: string; color: string }>;
+  updatedAt: string;
+}
+export const githubIssues = (repo: string, mine: boolean) => invoke<Issue[]>("github_issues", { repo, mine });
+
+// ── Dependencias ─────────────────────────────────────────────────────────────
+export type Bump = "major" | "minor" | "patch" | "other";
+export interface DepGroup {
+  dir: string;
+  path: string;
+  ecosystem: string;
+  packages: Array<{ name: string; current: string; latest: string; bump: Bump }>;
+  error: string | null;
+}
+export const depsOutdated = (path: string) => invoke<DepGroup[]>("deps_outdated", { path });
+export const depsAudit = (path: string, ecosystem: string) => invoke<string>("deps_audit", { path, ecosystem });
+
+// ── Cloud Run ────────────────────────────────────────────────────────────────
+export interface DeployTarget {
+  source: string;
+  service: string;
+  region: string;
+  project: string | null;
+}
+export interface ServiceStatus {
+  url: string | null;
+  is_ready: boolean;
+  message: string | null;
+  revision: string | null;
+  is_rolling_out: boolean;
+  updated_at: string | null;
+}
+export const cloudrunTargets = (path: string) => invoke<DeployTarget[]>("cloudrun_targets", { path });
+export const cloudrunStatus = (service: string, region: string, project: string) =>
+  invoke<ServiceStatus>("cloudrun_status", { service, region, project });
+export const cloudrunLogs = (service: string, region: string, project: string) =>
+  invoke<string>("cloudrun_logs", { service, region, project });
+export const gcloudProjects = () => invoke<string[]>("gcloud_projects");
+
+// ── MCP ──────────────────────────────────────────────────────────────────────
+export type McpScope = "local" | "project" | "user";
+export interface McpServer {
+  name: string;
+  scope: McpScope;
+  transport: string;
+  target: string;
+}
+export interface McpHealth {
+  name: string;
+  target: string;
+  status: "connected" | "auth" | "failed" | "other";
+  detail: string;
+}
+export const mcpServers = (path: string) => invoke<McpServer[]>("mcp_servers", { path });
+export const mcpHealth = (path: string) => invoke<McpHealth[]>("mcp_health", { path });
+export const mcpRemove = (path: string, name: string, scope: McpScope) => invoke<void>("mcp_remove", { path, name, scope });
+export const mcpAdd = (path: string, name: string, scope: McpScope, transport: string, target: string) =>
+  invoke<void>("mcp_add", { path, name, scope, transport, target });

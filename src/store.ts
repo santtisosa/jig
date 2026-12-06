@@ -2,13 +2,14 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import type { Config } from "./api";
+import type { Accent, SidebarDensity, SidebarGlass } from "./appearance";
 import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/theme";
 
-export type CodeView = "changes" | "files" | "search";
+export type CodeView = "changes" | "files" | "search" | "project";
 export type OpenMode = "diff" | "edit";
 export type Route = "workspace" | "settings";
 export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree";
-export type SettingsSection = "profile" | "projects" | "appearance" | "shortcuts" | "about";
+export type SettingsSection = "profile" | "projects" | "claude" | "appearance" | "shortcuts" | "about";
 
 export interface OpenTab {
   path: string;
@@ -54,6 +55,12 @@ export interface Prefs {
   notifyWhenDone: boolean;
   /** Qué identifica a cada proyecto en la sidebar: su color (Ajustes → Proyectos) o el ícono del stack. */
   projectMarker: ProjectMarker;
+  /** Lanzar claude con los hooks y el statusLine de Jig (estado exacto, contexto, costo). */
+  claudeBridge: boolean;
+  accent: Accent;
+  sidebarDensity: SidebarDensity;
+  sidebarGlass: SidebarGlass;
+  reduceMotion: boolean;
 }
 
 export type ProjectMarker = "dot" | "stack";
@@ -199,6 +206,11 @@ export const useJig = create<JigState>()(
         diffSideBySide: false,
         notifyWhenDone: true,
         projectMarker: "dot",
+        claudeBridge: true,
+        accent: "violet",
+        sidebarDensity: "detailed",
+        sidebarGlass: "glass",
+        reduceMotion: false,
       },
       route: "workspace",
       settingsSection: "profile",

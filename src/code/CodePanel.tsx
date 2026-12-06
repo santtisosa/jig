@@ -10,6 +10,8 @@ import { ChangesView } from "./ChangesView";
 import { EditorArea } from "./EditorArea";
 import { FileTree } from "./FileTree";
 import { SearchView } from "./SearchView";
+import { ProjectView } from "./project/ProjectView";
+import { portsOf, usePorts } from "../ports";
 import "./code.css";
 
 function ViewSwitch({ project }: { project: Project }) {
@@ -48,12 +50,38 @@ function ViewSwitch({ project }: { project: Project }) {
       >
         Buscar
       </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "project"}
+        className={view === "project" ? "is-on" : ""}
+        onClick={() => setView("project")}
+        title="Servidores, CI, issues, deploys y dependencias"
+      >
+        Proyecto
+        <ProjectAlert project={project} />
+      </button>
     </div>
   );
 }
 
+/** Punto en la pestaña Proyecto cuando hay un dev server corriendo. */
+function ProjectAlert({ project }: { project: Project }) {
+  const all = usePorts((s) => s.all);
+  if (portsOf(all, project.path).length === 0) return null;
+  return (
+    <span className="seg-live" aria-label="Hay un servidor local corriendo" />
+  );
+}
+
 /** Panel derecho: lista (Cambios / Archivos) arriba y editor con pestañas abajo. */
-export function CodePanel({ project, width }: { project: Project; width: number }) {
+export function CodePanel({
+  project,
+  width,
+}: {
+  project: Project;
+  width: number;
+}) {
   const view = useJig((s) => s.codeView);
   const listRatio = useJig((s) => s.layout.listRatio);
   const setLayout = useJig((s) => s.setLayout);
@@ -62,26 +90,51 @@ export function CodePanel({ project, width }: { project: Project; width: number 
   const dragStart = useRef(listRatio);
 
   return (
-    <aside ref={panelRef} className="code-panel" style={{ width }} aria-label="Código">
+    <aside
+      ref={panelRef}
+      className="code-panel"
+      style={{ width }}
+      aria-label="Código"
+    >
       <header className="code-header">
         <ViewSwitch project={project} />
-        <IconButton icon={RefreshCw} label="Actualizar cambios" size={14} onClick={() => refresh(project)} />
+        <IconButton
+          icon={RefreshCw}
+          label="Actualizar cambios"
+          size={14}
+          onClick={() => refresh(project)}
+        />
       </header>
-      <div className="code-list" style={{ flexBasis: `${listRatio * 100}%` }}>
-        {view === "changes" && <ChangesView project={project} />}
-        {view === "files" && <FileTree project={project} />}
-        {view === "search" && <SearchView project={project} />}
-      </div>
-      <Splitter
-        orientation="horizontal"
-        label="Alto de la lista"
-        onDragStart={() => (dragStart.current = listRatio)}
-        onDrag={(delta) => {
-          const height = panelRef.current?.clientHeight ?? 1;
-          setLayout({ listRatio: clamp(dragStart.current + delta / height, LIMITS.listRatio) });
-        }}
-      />
-      <EditorArea project={project} />
+      {view === "project" ? (
+        // El tablero usa todo el alto: no hay editor abajo.
+        <ProjectView project={project} />
+      ) : (
+        <>
+          <div
+            className="code-list"
+            style={{ flexBasis: `${listRatio * 100}%` }}
+          >
+            {view === "changes" && <ChangesView project={project} />}
+            {view === "files" && <FileTree project={project} />}
+            {view === "search" && <SearchView project={project} />}
+          </div>
+          <Splitter
+            orientation="horizontal"
+            label="Alto de la lista"
+            onDragStart={() => (dragStart.current = listRatio)}
+            onDrag={(delta) => {
+              const height = panelRef.current?.clientHeight ?? 1;
+              setLayout({
+                listRatio: clamp(
+                  dragStart.current + delta / height,
+                  LIMITS.listRatio,
+                ),
+              });
+            }}
+          />
+          <EditorArea project={project} />
+        </>
+      )}
     </aside>
   );
 }

@@ -1,6 +1,10 @@
 .branch-anchor {
   position: relative;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 64px;
+}
+.branch-anchor > .header-pill {
+  max-width: 100%;
 }
 .branch-anchor > .header-pill {
   cursor: default;

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+
+import { useAppearance } from "./appearance";
 import { FolderX, LockKeyhole } from "lucide-react";
 
 import { bootConfig } from "./boot";
@@ -56,6 +58,7 @@ function App() {
   const isSidebarOpen = useJig((s) => s.layout.isSidebarOpen);
   const active = config?.projects.find((p) => p.name === activeName);
   useGlobalHotkeys();
+  useAppearance();
 
   useEffect(() => {
     void bootConfig();

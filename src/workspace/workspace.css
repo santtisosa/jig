@@ -61,12 +61,19 @@
   gap: var(--s-3);
 }
 .header-title h1 {
+  /* El nombre nunca se aplasta: se achica primero la ruta, después la rama. */
+  flex: none;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 .header-path {
+  min-width: 0;
   color: var(--text-4);
   font-size: var(--text-xs);
 }

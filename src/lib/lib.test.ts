@@ -8,6 +8,8 @@ import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
+import { portsOf } from "../ports";
+import { parseInstant } from "./time";
 
 describe("fuzzy", () => {
   it("exige las letras en orden", () => {
@@ -121,5 +123,28 @@ describe("vigía de PRs", () => {
     expect(prTransition(pr("pending"), pr("passing"))).toBe("#7: CI en verde");
     expect(prTransition(pr("passing", ""), pr("passing", "APPROVED"))).toBe("#7: aprobado");
     expect(prTransition(undefined, pr("failing"))).toBeNull();
+  });
+});
+
+describe("time", () => {
+  it("parsea resets_at en segundos, ms o ISO", () => {
+    expect(parseInstant("1796519993")).toBe(1796519993000);
+    expect(parseInstant("1796519993000")).toBe(1796519993000);
+    expect(parseInstant("2026-12-05T10:00:00Z")).toBe(Date.parse("2026-12-05T10:00:00Z"));
+    expect(parseInstant("mañana")).toBeNull();
+    expect(parseInstant(null)).toBeNull();
+  });
+});
+
+describe("ports", () => {
+  it("asocia puertos a su proyecto por carpeta y descarta los que no son dev servers", () => {
+    const all = [
+      { port: 5173, pid: 1, command: "node", cwd: "/p/web" },
+      { port: 3000, pid: 2, command: "node", cwd: "/p/web/app" },
+      { port: 8080, pid: 3, command: "go", cwd: "/p/webapp" },
+      { port: 64073, pid: 4, command: "claude.exe", cwd: "/p/web" },
+      { port: 9, pid: 5, command: "x", cwd: null },
+    ];
+    expect(portsOf(all, "/p/web").map((p) => p.port)).toEqual([3000, 5173]);
   });
 });

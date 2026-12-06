@@ -9,7 +9,14 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
-import { reportActivity, reportInput, resetAgent, snapshotBeforeTurn } from "../agent";
+import {
+  bindAgentPty,
+  reportActivity,
+  reportInput,
+  resetAgent,
+  snapshotBeforeTurn,
+  unbindAgentPty,
+} from "../agent";
 import { useJig, type Prefs } from "../store";
 import { fileLinkProvider } from "./fileLinks";
 import { registerMainTerminal } from "./registry";
@@ -113,11 +120,19 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
           return;
         }
         // Chunk vacío = la PTY terminó (ver `pump_output` en pty.rs).
+        if (ptyId !== null) unbindAgentPty(ptyId);
         ptyId = null;
         hasExited = true;
         term.write(EXIT_MESSAGE);
       };
-      invoke<number>("pty_spawn", { cwd, cols: term.cols, rows: term.rows, startup, onData })
+      invoke<number>("pty_spawn", {
+        cwd,
+        cols: term.cols,
+        rows: term.rows,
+        startup,
+        bridge: useJig.getState().prefs.claudeBridge,
+        onData,
+      })
         .then((id) => {
           // StrictMode desmonta antes de que llegue el id: matamos la PTY huérfana.
           if (disposed) {
@@ -128,6 +143,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
           // Un fit que pasó mientras esperábamos el id se perdió (ptyId era null).
           invoke("pty_resize", { id, cols: term.cols, rows: term.rows }).catch(console.error);
           if (agentRef.current) {
+            bindAgentPty(id, agentRef.current);
             unregister();
             // Por carpeta, no por nombre: renombrar el proyecto no la desconecta.
             unregister = registerMainTerminal(
@@ -173,7 +189,10 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       observer.disconnect();
       input.dispose();
       resize.dispose();
-      if (ptyId !== null) invoke("pty_kill", { id: ptyId }).catch(console.error);
+      if (ptyId !== null) {
+        unbindAgentPty(ptyId);
+        invoke("pty_kill", { id: ptyId }).catch(console.error);
+      }
       if (agentRef.current) resetAgent(agentRef.current);
       term.dispose();
       termRef.current = null;

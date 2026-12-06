@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { sendNotification, isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
-import { Minus, Plus } from "lucide-react";
 
 import { configFilePath, errorText } from "../api";
 import { bootConfig } from "../boot";
-import { clamp, LIMITS, useJig, type ProjectMarker } from "../store";
+import { LIMITS, useJig, type ProjectMarker } from "../store";
 import { Kbd } from "../ui/primitives";
+import { ACCENT_HUE, ACCENT_LABEL, type Accent, type SidebarDensity, type SidebarGlass } from "../appearance";
+import { ChoiceGroup, radioKeys, SettingRow, Stepper, Toggle } from "./controls";
 import {
   TERMINAL_FONTS,
   TERMINAL_THEMES,
@@ -16,34 +17,6 @@ import {
   type TerminalThemeId,
 } from "../terminal/theme";
 
-interface StepperProps {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-  step?: number;
-  range?: readonly [number, number];
-  format?: (v: number) => string;
-}
-
-function Stepper({ label, value, onChange, step = 1, range = LIMITS.fontSize, format = (v) => `${v} px` }: StepperProps) {
-  // Redondeo: 1.25 + 0.05 no debe quedar en 1.3000000000000003.
-  const set = (v: number) => onChange(Math.round(clamp(v, range) * 100) / 100);
-  return (
-    <div className="stepper" role="group" aria-label={label}>
-      <button type="button" aria-label={`Bajar ${label}`} onClick={() => set(value - step)} disabled={value <= range[0]}>
-        <Minus size={13} strokeWidth={2} aria-hidden />
-      </button>
-      <span className="stepper-value tabular" aria-live="polite">
-        {format(value)}
-      </span>
-      <button type="button" aria-label={`Subir ${label}`} onClick={() => set(value + step)} disabled={value >= range[1]}>
-        <Plus size={13} strokeWidth={2} aria-hidden />
-      </button>
-    </div>
-  );
-}
-
-/** Muestra de la terminal con el formato elegido, antes de mirarla de verdad. */
 function TerminalPreview() {
   const prefs = useJig((s) => s.prefs);
   const theme = TERMINAL_THEMES[prefs.terminalTheme].theme;
@@ -74,71 +47,6 @@ function TerminalPreview() {
           &nbsp;
         </span>
       </div>
-    </div>
-  );
-}
-
-/** Flechas dentro de un grupo de radios: mueven la selección (patrón ARIA radiogroup). */
-function radioKeys<T>(options: readonly T[], value: T, onChange: (v: T) => void) {
-  return (e: React.KeyboardEvent<HTMLElement>) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = options[(options.indexOf(value) + step + options.length) % options.length];
-    onChange(next);
-    // El foco sigue a la opción elegida.
-    requestAnimationFrame(() =>
-      (e.currentTarget.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus(),
-    );
-  };
-}
-
-function ChoiceGroup<T extends string>({ label, value, options, onChange }: {
-  label: string;
-  value: T;
-  options: Array<[T, string]>;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div
-      className="segmented"
-      role="radiogroup"
-      aria-label={label}
-      onKeyDown={radioKeys(options.map(([id]) => id), value, onChange)}
-    >
-      {options.map(([id, text]) => (
-        <button
-          key={id}
-          type="button"
-          role="radio"
-          aria-checked={value === id}
-          tabIndex={value === id ? 0 : -1}
-          className={value === id ? "is-on" : ""}
-          onClick={() => onChange(id)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Toggle({ label, isOn, onChange }: { label: string; isOn: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={isOn} aria-label={label} className="toggle" onClick={() => onChange(!isOn)}>
-      <span className="toggle-thumb" />
-    </button>
-  );
-}
-
-function SettingRow({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) {
-  return (
-    <div className="setting-row">
-      <div className="setting-text">
-        <span className="setting-title">{title}</span>
-        {help && <span className="setting-help">{help}</span>}
-      </div>
-      <div className="setting-control">{children}</div>
     </div>
   );
 }
@@ -242,8 +150,48 @@ export function AppearanceSection() {
         </SettingRow>
       </div>
 
-      <h3 className="settings-h3">Barra lateral</h3>
+      <h3 className="settings-h3">Interfaz</h3>
       <div className="setting-list">
+        <SettingRow title="Color de acento" help="Botones, selección, foco y el medidor de Claude.">
+          <div className="accent-swatches" role="radiogroup" aria-label="Color de acento">
+            {(Object.keys(ACCENT_HUE) as Accent[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={prefs.accent === id}
+                aria-label={ACCENT_LABEL[id]}
+                title={ACCENT_LABEL[id]}
+                className={`accent-swatch ${prefs.accent === id ? "is-on" : ""}`}
+                style={{ "--swatch": `oklch(0.6 0.2 ${ACCENT_HUE[id]})` } as React.CSSProperties}
+                onClick={() => setPrefs({ accent: id })}
+              />
+            ))}
+          </div>
+        </SettingRow>
+        <SettingRow title="Fondo de la barra lateral" help="Cuánto se ve el escritorio a través del vidrio.">
+          <ChoiceGroup<SidebarGlass>
+            label="Fondo de la barra lateral"
+            value={prefs.sidebarGlass}
+            options={[
+              ["glass", "Vidrio"],
+              ["subtle", "Sutil"],
+              ["solid", "Opaco"],
+            ]}
+            onChange={(v) => setPrefs({ sidebarGlass: v })}
+          />
+        </SettingRow>
+        <SettingRow title="Proyectos en la barra lateral" help="Detallada muestra rama, cambios, PR, puerto y el último turno de Claude.">
+          <ChoiceGroup<SidebarDensity>
+            label="Proyectos en la barra lateral"
+            value={prefs.sidebarDensity}
+            options={[
+              ["detailed", "Detallada"],
+              ["compact", "Compacta"],
+            ]}
+            onChange={(v) => setPrefs({ sidebarDensity: v })}
+          />
+        </SettingRow>
         <SettingRow title="Indicador de cada proyecto" help="Los colores se eligen en Proyectos.">
           <ChoiceGroup<ProjectMarker>
             label="Indicador de cada proyecto"
@@ -254,6 +202,9 @@ export function AppearanceSection() {
             ]}
             onChange={(v) => setPrefs({ projectMarker: v })}
           />
+        </SettingRow>
+        <SettingRow title="Reducir animaciones" help="Sin transiciones ni movimiento (además del ajuste de macOS).">
+          <Toggle label="Reducir animaciones" isOn={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} />
         </SettingRow>
       </div>
 

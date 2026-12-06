@@ -29,6 +29,7 @@ import { IconButton } from "../ui/primitives";
 import { StackIcon } from "../sidebar/Sidebar";
 import { BranchPicker } from "./BranchPicker";
 import { CheckpointPicker } from "./CheckpointPicker";
+import { ClaudeMeter, PortsPill } from "./HeaderIndicators";
 import { SessionPicker } from "./SessionPicker";
 
 function BranchInfo({ project }: { project: Project }) {
@@ -215,6 +216,8 @@ export function ProjectHeader({ project }: { project: Project; groupColor?: stri
       <BranchInfo project={project} />
       <PullRequestPill project={project} />
       <DiffTotals project={project} />
+      <PortsPill project={project} />
+      <ClaudeMeter project={project} />
       <div className="header-actions">
         <SessionsButton project={project} />
         <CheckpointsButton project={project} />
