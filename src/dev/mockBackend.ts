@@ -434,6 +434,11 @@ export function installMockBackend(): void {
             { path: `${args.project}/src/components/Table.tsx`, rel: "src/components/Table.tsx", status: "A", added: 64, removed: 0 },
           ],
         };
+      case "claude_chats":
+        return [
+          { id: "c1", title: "Precios en pesos y tabla de productos", updated_ms: Date.now() - 3_600_000, messages: null, prompts: 12 },
+          { id: "c2", title: "Migrar auth a sesiones con cookies", updated_ms: Date.now() - 86_400_000 * 2, messages: null, prompts: 7 },
+        ];
       case "pty_foreground":
         return "claude";
       case "claude_bridge_start": {

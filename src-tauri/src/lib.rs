@@ -122,6 +122,7 @@ pub fn run() {
             fs::list_files,
             search::search_text,
             sessions::claude_sessions,
+            sessions::claude_chats,
             tasks::detect_tasks,
             fs::read_file,
             fs::write_file

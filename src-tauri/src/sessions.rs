@@ -27,6 +27,46 @@ pub struct Session {
     pub updated_ms: u64,
     /// Cantidad de mensajes; `None` en transcripts grandes (no se cuentan enteros).
     pub messages: Option<usize>,
+    /// Mensajes que escribiste vos (sin resultados de herramientas ni mensajes internos).
+    pub prompts: usize,
+}
+
+/// Prompts tuyos de un transcript. Se lee entero (puede pesar mucho), así que se
+/// recuerda por (ruta, tamaño, fecha): solo se relee lo que cambió.
+fn count_prompts(path: &Path, size: u64, updated_ms: u64) -> usize {
+    use std::collections::HashMap;
+    use std::io::{BufRead, BufReader};
+    use std::sync::Mutex;
+    /// (tamaño, fecha, prompts) por archivo.
+    type Counts = HashMap<PathBuf, (u64, u64, usize)>;
+    static CACHE: Mutex<Option<Counts>> = Mutex::new(None);
+    if let Ok(mut cache) = CACHE.lock()
+        && let Some(&(s, m, n)) = cache.get_or_insert_with(HashMap::new).get(path)
+        && s == size
+        && m == updated_ms
+    {
+        return n;
+    }
+    let Ok(file) = fs::File::open(path) else { return 0 };
+    let mut n = 0;
+    for line in BufReader::new(file).lines().map_while(Result::ok) {
+        // Atajos baratos antes de parsear: los resultados de herramientas son la mayoría.
+        if !line.contains("\"type\":\"user\"") || line.contains("\"tool_result\"") || line.contains("\"isMeta\":true") {
+            continue;
+        }
+        let Ok(record) = serde_json::from_str::<Value>(&line) else { continue };
+        if record["type"] != "user" || record["isSidechain"] == Value::Bool(true) {
+            continue;
+        }
+        // `<command-name>…`, `<local-command-stdout>…`: los arma Claude Code, no vos.
+        if text_of(&record["message"]["content"]).is_some_and(|t| !t.trim().is_empty() && !t.trim_start().starts_with('<')) {
+            n += 1;
+        }
+    }
+    if let Ok(mut cache) = CACHE.lock() {
+        cache.get_or_insert_with(HashMap::new).insert(path.to_path_buf(), (size, updated_ms, n));
+    }
+    n
 }
 
 /// Misma codificación que usa Claude Code para la carpeta de un cwd.
@@ -99,6 +139,7 @@ fn summarize(path: &Path) -> Option<Session> {
         title: title.chars().take(MAX_TITLE_CHARS).collect(),
         updated_ms,
         messages: is_small.then_some(messages),
+        prompts: count_prompts(path, size, updated_ms),
     })
 }
 
@@ -113,6 +154,10 @@ fn session_dirs(home: &Path, cwd: &Path) -> Vec<PathBuf> {
 }
 
 pub fn list_sessions(home: &Path, cwd: &Path) -> Vec<Session> {
+    list_sessions_up_to(home, cwd, MAX_SESSIONS)
+}
+
+pub fn list_sessions_up_to(home: &Path, cwd: &Path, limit: usize) -> Vec<Session> {
     let mut files: Vec<(PathBuf, std::time::SystemTime)> = session_dirs(home, cwd)
         .iter()
         .filter_map(|d| fs::read_dir(d).ok())
@@ -122,7 +167,21 @@ pub fn list_sessions(home: &Path, cwd: &Path) -> Vec<Session> {
         .filter_map(|e| Some((e.path(), e.metadata().ok()?.modified().ok()?)))
         .collect();
     files.sort_by_key(|f| std::cmp::Reverse(f.1));
-    files.iter().take(MAX_SESSIONS).filter_map(|(p, _)| summarize(p)).collect()
+    files.iter().take(limit).filter_map(|(p, _)| summarize(p)).collect()
+}
+
+/// Conversaciones con al menos `min_prompts` mensajes tuyos (las de verdad, no
+/// las de una pregunta suelta), de las últimas `MAX_HISTORY`.
+const MAX_HISTORY: usize = 200;
+
+#[tauri::command]
+pub async fn claude_chats(roots: State<'_, Roots>, path: String, min_prompts: usize) -> Result<Vec<Session>, String> {
+    let cwd = roots.check(&path)?;
+    blocking(move || {
+        let home = dirs::home_dir().ok_or("sin home")?;
+        Ok(list_sessions_up_to(&home, &cwd, MAX_HISTORY).into_iter().filter(|s| s.prompts >= min_prompts).collect())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -146,6 +205,9 @@ mod tests {
                 r#"{"type":"user","isMeta":true,"message":{"content":"<command>meta</command>"}}"#,
                 r#"{"type":"user","message":{"content":[{"type":"text","text":"arreglá el login"}]}}"#,
                 r#"{"type":"assistant","message":{"content":"listo"}}"#,
+                r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}"#,
+                r#"{"type":"user","message":{"content":"<local-command-stdout>x</local-command-stdout>"}}"#,
+                r#"{"type":"user","message":{"content":"y ahora los tests"}}"#,
                 r#"{"type":"custom-title","customTitle":"Mi nombre"}"#,
                 r#"{"type":"ai-title","aiTitle":"Login roto"}"#,
             ]
@@ -153,7 +215,8 @@ mod tests {
         )
         .unwrap();
         let s = summarize(&file).unwrap();
-        assert_eq!((s.id.as_str(), s.title.as_str(), s.messages), ("abc-123", "Mi nombre", Some(3)));
+        assert_eq!((s.id.as_str(), s.title.as_str()), ("abc-123", "Mi nombre"));
+        assert_eq!(s.prompts, 2, "solo lo que escribiste vos");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

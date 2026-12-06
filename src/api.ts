@@ -161,9 +161,13 @@ export interface ClaudeSession {
   title: string;
   updated_ms: number;
   messages: number | null;
+  /** Mensajes que escribiste vos. */
+  prompts: number;
 }
 
 export const claudeSessions = (path: string) => invoke<ClaudeSession[]>("claude_sessions", { path });
+export const claudeChats = (path: string, minPrompts: number) =>
+  invoke<ClaudeSession[]>("claude_chats", { path, minPrompts });
 
 /** Espejo de `tasks.rs`. */
 export interface DetectedTask {
