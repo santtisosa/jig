@@ -3,9 +3,6 @@ import { create } from "zustand";
 import { errorText, gitStatus, type Project, type RepoChanges } from "./api";
 import { touches } from "./store";
 
-/** Archivo representativo del stack de cada proyecto (ruta → p. ej. "go.mod"). */
-export const useStacks = create<{ byPath: Record<string, string | null> }>()(() => ({ byPath: {} }));
-
 export interface ProjectGit {
   repos: RepoChanges[] | null;
   error: string | null;

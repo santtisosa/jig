@@ -5,7 +5,7 @@ import { sendNotification, isPermissionGranted, requestPermission } from "@tauri
 
 import { configFilePath, errorText } from "../api";
 import { bootConfig } from "../boot";
-import { LIMITS, useJig, type ProjectMarker } from "../store";
+import { LIMITS, useJig } from "../store";
 import { Kbd } from "../ui/primitives";
 import { ACCENT_HUE, ACCENT_LABEL, type Accent, type SidebarDensity, type SidebarGlass } from "../appearance";
 import { ChoiceGroup, radioKeys, SettingRow, Stepper, Toggle } from "./controls";
@@ -196,17 +196,6 @@ export function AppearanceSection() {
               ["compact", "Compacta"],
             ]}
             onChange={(v) => setPrefs({ sidebarDensity: v })}
-          />
-        </SettingRow>
-        <SettingRow title="Indicador de cada proyecto" help="Los colores se eligen en Proyectos.">
-          <ChoiceGroup<ProjectMarker>
-            label="Indicador de cada proyecto"
-            value={prefs.projectMarker}
-            options={[
-              ["dot", "Punto de color"],
-              ["stack", "Ícono del lenguaje"],
-            ]}
-            onChange={(v) => setPrefs({ projectMarker: v })}
           />
         </SettingRow>
         <SettingRow title="Reducir animaciones" help="Sin transiciones ni movimiento (además del ajuste de macOS).">

@@ -26,7 +26,7 @@ import { tildify } from "../lib/paths";
 import { useProfile } from "../profile";
 import { useJig } from "../store";
 import { IconButton } from "../ui/primitives";
-import { StackIcon } from "../sidebar/Sidebar";
+import { ProjectDot } from "../sidebar/Sidebar";
 import { BranchPicker } from "./BranchPicker";
 import { CheckpointPicker } from "./CheckpointPicker";
 import { ClaudeMeter, PortsPill } from "./HeaderIndicators";
@@ -206,7 +206,7 @@ export function ProjectHeader({ project }: { project: Project; groupColor?: stri
           />
         </span>
       )}
-      <StackIcon project={project} />
+      <ProjectDot project={project} />
       <div className="header-title" data-tauri-drag-region>
         <h1 className="truncate">{project.name}</h1>
         <span className="header-path mono truncate" title={project.path}>

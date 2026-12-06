@@ -47,13 +47,6 @@
   margin-left: -6px;
 }
 
-.header-dot {
-  width: 9px;
-  height: 9px;
-  flex: none;
-  border-radius: 50%;
-}
-
 .header-title {
   flex: 0 1 auto;
   min-width: 60px;

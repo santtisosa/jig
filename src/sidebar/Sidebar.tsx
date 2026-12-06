@@ -1,12 +1,11 @@
-import { ChevronRight, CircleDashed, CircleX, GitFork, PanelLeftClose, Search } from "lucide-react";
+import { ChevronRight, CircleDashed, CircleX, PanelLeftClose, Search } from "lucide-react";
 
 import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
-import { useGit, useStacks } from "../gitStore";
+import { useGit } from "../gitStore";
 import { portsOf, usePorts } from "../ports";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
-import { FileIcon, FolderIcon } from "../lib/fileIcons";
 import { totals } from "../lib/gitStatus";
 import { relativeTime } from "../lib/time";
 import { useJig } from "../store";
@@ -14,40 +13,14 @@ import { IconButton, Kbd, Spinner } from "../ui/primitives";
 import { ProfileButton } from "./ProfileButton";
 import "./Sidebar.css";
 
-/** Marcadores cuyo ícono es el del archivo de config: se muestra el del lenguaje. */
-const LANGUAGE_ICON: Record<string, string> = {
-  "Cargo.toml": "main.rs",
-  "pyproject.toml": "main.py",
-  "requirements.txt": "main.py",
-  "build.gradle": "Main.java",
-  "pom.xml": "Main.java",
-  Gemfile: "main.rb",
-  "pubspec.yaml": "main.dart",
-};
-
-/** Ícono del stack del proyecto (Go, React, Next, Rust…) en lugar de un punto de color. */
-export function StackIcon({ project }: { project: Project }) {
-  const marker = useStacks((s) => s.byPath[project.path]);
-  const kind = useJig((s) => s.prefs.projectMarker);
+/** Punto con el color del proyecto (o el de su grupo). */
+export function ProjectDot({ project }: { project: Project }) {
   const groupColor = useJig((s) => s.config?.groups.find((g) => g.name === project.group)?.color);
-  if (kind === "dot") {
-    return (
-      <span className="row-icon is-dot">
-        <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
-      </span>
-    );
-  }
-  if (project.path.includes("/.jig-worktrees/")) {
-    return <GitFork size={16} strokeWidth={1.75} className="row-icon is-lucide" aria-hidden />;
-  }
-  if (marker) {
-    return (
-      <span className="row-icon">
-        <FileIcon name={LANGUAGE_ICON[marker] ?? marker} size={18} />
-      </span>
-    );
-  }
-  return <span className="row-icon"><FolderIcon name={project.name} isOpen={false} size={18} /></span>;
+  return (
+    <span className="row-icon is-dot">
+      <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
+    </span>
+  );
 }
 
 /** Estado de la derecha: Claude trabajando / esperándote, o CI fallando/corriendo. */
@@ -136,7 +109,7 @@ function ProjectRow({ project, index }: ProjectRowProps) {
         aria-current={isActive ? "page" : undefined}
         title={shortcut ? `${project.path}  ·  ${shortcut}` : project.path}
       >
-        <StackIcon project={project} />
+        <ProjectDot project={project} />
         <span className="row-text">
           <span className="row-name truncate">{project.name}</span>
           <RowDetail project={project} />

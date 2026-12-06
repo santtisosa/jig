@@ -156,10 +156,6 @@
 .row-icon.is-dot {
   background: none;
 }
-.row-icon.is-lucide {
-  padding: 3px;
-  color: var(--accent-text);
-}
 .row-text {
   flex: 1;
   min-width: 0;
