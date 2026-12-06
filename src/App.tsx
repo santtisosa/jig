@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAppearance } from "./appearance";
 import { AsciiSpinner } from "./ui/Ascii";
 import { AsciiGl } from "./ui/AsciiGl";
+import { AsciiLogo } from "./ui/AsciiLogo";
 import { ClaudeView } from "./claude/ClaudeView";
 import { AgentsView } from "./agents/AgentsView";
 import { HarnessView } from "./harness/HarnessView";
@@ -58,9 +59,12 @@ function BootScreen() {
           Sistema → Privacidad y seguridad → Archivos y carpetas.
         </EmptyState>
       ) : (
-        <p className="boot-status">
-          <AsciiSpinner label="Abriendo" /> Abriendo tus proyectos…
-        </p>
+        <div className="boot-center">
+          <AsciiLogo />
+          <p className="boot-status">
+            <AsciiSpinner label="Abriendo" /> Abriendo tus proyectos…
+          </p>
+        </div>
       )}
     </main>
   );

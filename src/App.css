@@ -44,6 +44,12 @@
   mask-image: radial-gradient(ellipse 55% 55% at 50% 50%, #000 20%, transparent 70%);
   -webkit-mask-image: radial-gradient(ellipse 55% 55% at 50% 50%, #000 20%, transparent 70%);
 }
+.boot-center {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--s-4);
+}
 .boot-status,
 .boot .empty-state {
   position: relative;
