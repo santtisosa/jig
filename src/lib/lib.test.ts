@@ -9,6 +9,7 @@ import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
 import { portsOf } from "../ports";
+import { compact, dailyTotals, modelName, money, streak, weekGrid } from "../claude/aggregate";
 import { branchForIssue } from "../code/project/IssuesSection";
 import { isClaudeProcess, sanitizeForPaste } from "../terminal/registry";
 import { parseInstant } from "./time";
@@ -169,5 +170,31 @@ describe("issues y paste", () => {
     expect(isClaudeProcess("node")).toBe(true);
     expect(isClaudeProcess("zsh")).toBe(false);
     expect(isClaudeProcess(null)).toBe(false);
+  });
+});
+
+describe("uso de Claude", () => {
+  const t = (messages: number, cost = 1) => ({ input: 0, output: 10, cache_read: 0, cache_write: 0, cost, messages });
+  const now = new Date(2026, 11, 5, 18, 0);
+  it("agrupa por día local y cuenta la racha", () => {
+    const hours = {
+      [new Date(2026, 11, 5, 10).toISOString().slice(0, 13)]: t(2),
+      [new Date(2026, 11, 4, 23).toISOString().slice(0, 13)]: t(1),
+      [new Date(2026, 11, 2, 9).toISOString().slice(0, 13)]: t(5),
+    };
+    const days = dailyTotals(hours, 7, now);
+    expect(days).toHaveLength(7);
+    expect(days[6].t.messages).toBe(2);
+    expect(days[5].t.messages).toBe(1);
+    expect(streak(hours, now)).toBe(2);
+    expect(weekGrid(hours).flat().reduce((a, b) => a + b, 0)).toBe(8);
+  });
+  it("nombra modelos y formatea", () => {
+    expect(modelName("claude-opus-5-5")).toBe("Opus 5.5");
+    expect(modelName("claude-sonnet-4-6")).toBe("Sonnet 4.6");
+    expect(modelName("claude-haiku-5-5-20260101")).toBe("Haiku 5.5");
+    expect(compact(1_250_000)).toBe("1,3 M");
+    expect(money(4335.2)).toBe("US$ 4.335");
+    expect(money(1.5)).toBe("US$ 1,50");
   });
 });

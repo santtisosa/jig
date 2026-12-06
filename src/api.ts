@@ -324,3 +324,44 @@ export const mcpHealth = (path: string) => invoke<McpHealth[]>("mcp_health", { p
 export const mcpRemove = (path: string, name: string, scope: McpScope) => invoke<void>("mcp_remove", { path, name, scope });
 export const mcpAdd = (path: string, name: string, scope: McpScope, transport: string, target: string) =>
   invoke<void>("mcp_add", { path, name, scope, transport, target });
+
+// ── Uso de Claude (claude_stats.rs) ─────────────────────────────────────────
+export interface TokenTotals {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+  cost: number;
+  messages: number;
+}
+export interface ClaudeStats {
+  account: {
+    name: string | null;
+    email: string | null;
+    organization: string | null;
+    plan: string | null;
+    rate_tier: string | null;
+    member_since: string | null;
+    startups: number | null;
+  };
+  version: string | null;
+  total: TokenTotals;
+  /** Clave: hora UTC `2026-12-05T22`. */
+  hours: Record<string, TokenTotals>;
+  models: Record<string, TokenTotals>;
+  projects: Array<{ cwd: string; tokens: TokenTotals; sessions: number; last: string | null }>;
+  skills_used: Record<string, number>;
+  agents_used: Record<string, number>;
+  tools_used: Record<string, number>;
+  sessions: number;
+  subagent_runs: number;
+  first: string | null;
+  installed: Array<{ name: string; source: string; description: string }>;
+  plugins: string[];
+  scanned: number;
+}
+export function claudeStats(onProgress: (done: number, total: number) => void): Promise<ClaudeStats> {
+  const channel = new Channel<{ done: number; total: number }>();
+  channel.onmessage = (p) => onProgress(p.done, p.total);
+  return invoke<ClaudeStats>("claude_stats", { onProgress: channel });
+}

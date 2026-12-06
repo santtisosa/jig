@@ -1,0 +1,65 @@
+import type { ReactNode } from "react";
+
+import { AsciiField } from "../ui/Ascii";
+import "./views.css";
+
+interface ViewShellProps {
+  title: string;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  pattern?: "plasma" | "waves" | "rain";
+  children: ReactNode;
+}
+
+/** Página de pantalla completa (Agentes, Harness, Claude): encabezado con textura ASCII viva. */
+export function ViewShell({ title, subtitle, actions, pattern = "waves", children }: ViewShellProps) {
+  return (
+    <section className="workspace view" aria-label={title}>
+      <header className="view-hero" data-tauri-drag-region>
+        <AsciiField pattern={pattern} cols={140} rows={9} className="view-hero-art" />
+        <div className="view-hero-text" data-tauri-drag-region>
+          <h1>{title}</h1>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+        {actions && <div className="view-hero-actions">{actions}</div>}
+      </header>
+      <div className="view-body">{children}</div>
+    </section>
+  );
+}
+
+interface CardProps {
+  title?: string;
+  hint?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}
+
+export function Card({ title, hint, actions, className = "", children }: CardProps) {
+  return (
+    <section className={`card ${className}`}>
+      {(title || actions) && (
+        <header className="card-head">
+          <div>
+            {title && <h2>{title}</h2>}
+            {hint && <p className="card-hint">{hint}</p>}
+          </div>
+          {actions}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** Número grande con su etiqueta (fila de KPIs). */
+export function Stat({ label, value, detail }: { label: string; value: ReactNode; detail?: ReactNode }) {
+  return (
+    <div className="stat">
+      <span className="stat-label">{label}</span>
+      <span className="stat-value tabular">{value}</span>
+      {detail && <span className="stat-detail">{detail}</span>}
+    </div>
+  );
+}

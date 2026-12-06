@@ -6,6 +6,7 @@ mod issues;
 mod mcp;
 mod ports;
 mod claude_bridge;
+mod claude_stats;
 mod claude_assets;
 mod claude_memory;
 mod config;
@@ -89,6 +90,7 @@ pub fn run() {
             github::github_pr,
             watch::watch_start,
             claude_bridge::claude_bridge_start,
+            claude_stats::claude_stats,
             ports::listening_ports,
             ports::kill_port,
             ci::ci_runs,

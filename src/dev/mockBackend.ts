@@ -298,6 +298,46 @@ export function installMockBackend(): void {
         ];
       case "checkpoint_create":
         return "c".repeat(40);
+      case "claude_stats": {
+        const hours: Record<string, unknown> = {};
+        const now = Date.now();
+        for (let h = 0; h < 24 * 30; h++) {
+          const d = new Date(now - h * 3_600_000);
+          const local = d.getHours();
+          const isWork = local >= 9 && local <= 23 && d.getDay() !== 0;
+          if (!isWork || (h * 7919) % 5 === 0) continue;
+          const m = 4 + ((h * 31) % 37);
+          hours[d.toISOString().slice(0, 13)] = { input: m * 20, output: m * 1800, cache_read: m * 300_000, cache_write: m * 4000, cost: m * 0.21, messages: m };
+        }
+        const tok = (cost: number, messages: number) => ({ input: 0, output: messages * 1500, cache_read: 0, cache_write: 0, cost, messages });
+        return {
+          account: { name: "Alex Rivera", email: "alex@example.com", organization: "Studio", plan: "claude_max", rate_tier: "default_claude_max_20x", member_since: "2026-03-18T00:00:00Z", startups: 1383 },
+          version: "2.1.337 (Claude Code)",
+          total: { input: 9e5, output: 58e6, cache_read: 9e9, cache_write: 1e8, cost: 6500, messages: 62000 },
+          hours,
+          models: { "claude-opus-5-5": tok(4335, 49963), "claude-fable-5-2": tok(856, 4554), "claude-sonnet-5-5": tok(109, 3478), "claude-haiku-5-5": tok(3, 283) },
+          projects: [
+            { cwd: `${ROOT}/atlas`, tokens: tok(2100, 20000), sessions: 120, last: new Date().toISOString() },
+            { cwd: `${ROOT}/nimbus`, tokens: tok(1300, 12000), sessions: 80, last: new Date().toISOString() },
+            { cwd: `${ROOT}/marketing`, tokens: tok(400, 3000), sessions: 20, last: new Date().toISOString() },
+          ],
+          skills_used: { diseno: 27, "claude-in-chrome": 17, feature: 16, spec: 14, "code-review": 14, "workflow-authoring": 13 },
+          agents_used: { "general-purpose": 859, "ecc:code-reviewer": 258, "security-reviewer": 162, Explore: 125, researcher: 98 },
+          tools_used: { Bash: 21000, Read: 15000, Edit: 9000, Grep: 4000, Write: 2500, Agent: 1500, Skill: 120 },
+          sessions: 430,
+          subagent_runs: 2113,
+          first: "2026-06-08T15:48:37Z",
+          installed: [
+            { name: "spec", source: "usuario", description: "Spec-first workflow antes de tocar un archivo grande" },
+            { name: "diseno", source: "usuario", description: "Diseño del enfoque" },
+            { name: "code-review", source: "skill", description: "Revisión de código por niveles" },
+            { name: "vercel:deploy", source: "vercel", description: "Deploy a Vercel" },
+            { name: "find-docs", source: "skill", description: "Documentación actualizada de librerías" },
+          ],
+          plugins: ["caveman@x", "ecc@x", "vercel@x"],
+          scanned: 0,
+        };
+      }
       case "pty_foreground":
         return "claude";
       case "claude_bridge_start": {

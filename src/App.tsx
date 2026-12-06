@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useAppearance } from "./appearance";
+import { ClaudeView } from "./claude/ClaudeView";
+import { AgentsView } from "./agents/AgentsView";
+import { HarnessView } from "./harness/HarnessView";
 import { FolderX, LockKeyhole } from "lucide-react";
 
 import { bootConfig } from "./boot";
@@ -99,6 +102,9 @@ function App() {
         )}
       </div>
       {route === "settings" && <Settings />}
+      {route === "claude" && <ClaudeView />}
+      {route === "agents" && <AgentsView />}
+      {route === "harness" && <HarnessView />}
       <CommandPalette />
       <Toaster />
     </main>

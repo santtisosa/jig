@@ -7,7 +7,8 @@ import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/th
 
 export type CodeView = "changes" | "files" | "search" | "project";
 export type OpenMode = "diff" | "edit";
-export type Route = "workspace" | "settings";
+/** Vistas de pantalla completa (además de los proyectos). */
+export type Route = "workspace" | "settings" | "claude" | "agents" | "harness";
 export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree";
 export type SettingsSection = "profile" | "projects" | "claude" | "appearance" | "shortcuts" | "about";
 
@@ -146,6 +147,8 @@ interface JigState {
   setLayout: (patch: Partial<Layout>) => void;
   setPrefs: (patch: Partial<Prefs>) => void;
   openSettings: (section?: SettingsSection) => void;
+  /** Agentes, Harness, Claude: las terminales siguen vivas detrás. */
+  openView: (route: Route) => void;
   closeSettings: () => void;
   openPalette: (mode: PaletteMode) => void;
   closePalette: () => void;
@@ -289,6 +292,7 @@ export const useJig = create<JigState>()(
       openSettings: (section) =>
         set((s) => ({ route: "settings", settingsSection: section ?? s.settingsSection })),
       closeSettings: () => set({ route: "workspace" }),
+      openView: (route) => set({ route }),
       openPalette: (paletteMode) => set({ isPaletteOpen: true, paletteMode }),
       closePalette: () => set({ isPaletteOpen: false }),
       pushFsChanges: (paths) => set((s) => ({ fsSeq: s.fsSeq + 1, fsChanged: paths })),

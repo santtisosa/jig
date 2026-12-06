@@ -1,4 +1,14 @@
-import { ChevronRight, CircleDashed, CircleX, PanelLeftClose, Search } from "lucide-react";
+import {
+  Activity,
+  ChevronRight,
+  CircleDashed,
+  CircleX,
+  PanelLeftClose,
+  Search,
+  Sparkles,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 
 import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
@@ -8,7 +18,7 @@ import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
 import { relativeTime } from "../lib/time";
-import { useJig } from "../store";
+import { useJig, type Route } from "../store";
 import { IconButton, Kbd, Spinner } from "../ui/primitives";
 import { ProfileButton } from "./ProfileButton";
 import "./Sidebar.css";
@@ -122,6 +132,47 @@ function ProjectRow({ project, index }: ProjectRowProps) {
   );
 }
 
+/** Vistas de toda la app: en qué está cada agente, el harness y tu Claude. */
+function ViewNav() {
+  const route = useJig((s) => s.route);
+  const openView = useJig((s) => s.openView);
+  const statuses = useAgent((s) => s.status);
+  const working = Object.values(statuses).filter((st) => st === "working").length;
+  const waiting = Object.values(statuses).filter((st) => st === "attention").length;
+  const items: Array<{ id: Route; label: string; icon: LucideIcon; badge?: React.ReactNode }> = [
+    {
+      id: "agents",
+      label: "Agentes",
+      icon: Activity,
+      badge:
+        waiting > 0 ? (
+          <span className="view-nav-badge is-attention tabular">{waiting}</span>
+        ) : working > 0 ? (
+          <span className="view-nav-badge tabular">{working}</span>
+        ) : undefined,
+    },
+    { id: "harness", label: "Harness", icon: Workflow },
+    { id: "claude", label: "Claude", icon: Sparkles },
+  ];
+  return (
+    <nav className="view-nav" aria-label="Vistas">
+      {items.map(({ id, label, icon: Icon, badge }) => (
+        <button
+          key={id}
+          type="button"
+          className={`view-nav-item ${route === id ? "is-active" : ""}`}
+          aria-current={route === id ? "page" : undefined}
+          onClick={() => openView(id)}
+        >
+          <Icon size={15} strokeWidth={1.75} aria-hidden />
+          <span>{label}</span>
+          {badge}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 /** Orden visual = orden de los atajos ⌘1…⌘9. */
 export function orderedProjects(config: Config): Project[] {
   const grouped = config.groups.flatMap((g) => config.projects.filter((p) => p.group === g.name));
@@ -154,6 +205,8 @@ export function Sidebar({ config }: { config: Config }) {
         <span>Buscar o ir a…</span>
         <Kbd>⌘K</Kbd>
       </button>
+
+      <ViewNav />
 
       <nav className="projects" aria-label="Proyectos">
         {config.groups.map((group) => {

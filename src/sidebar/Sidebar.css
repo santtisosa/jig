@@ -291,3 +291,52 @@
 .row-port {
   color: var(--success);
 }
+
+/* ── vistas (Agentes, Harness, Claude) ────────── */
+.view-nav {
+  display: grid;
+  gap: 1px;
+  margin: var(--s-2) var(--s-2) var(--s-1);
+}
+.view-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 var(--s-2) 0 10px;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  font-size: var(--text-md);
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+.view-nav-item > svg {
+  color: var(--text-3);
+}
+.view-nav-item:hover {
+  background: oklch(1 0 0 / 0.05);
+  color: var(--text-1);
+}
+.view-nav-item.is-active {
+  background: oklch(1 0 0 / 0.09);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08);
+}
+.view-nav-item.is-active > svg {
+  color: var(--accent-text);
+}
+.view-nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  text-align: center;
+}
+.view-nav-badge.is-attention {
+  background: var(--accent);
+  color: oklch(0.99 0.005 var(--accent-h));
+}

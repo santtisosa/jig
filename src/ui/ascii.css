@@ -1,0 +1,24 @@
+/* Texturas ASCII: decorativas, en el tono del acento, nunca compiten con el contenido. */
+.ascii-field {
+  margin: 0;
+  overflow: hidden;
+  color: oklch(0.78 0.12 var(--accent-h) / 0.32);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+  /* Se desvanece hacia los bordes: textura, no bloque. */
+  mask-image: radial-gradient(ellipse 70% 90% at 70% 50%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 90% at 70% 50%, #000 30%, transparent 75%);
+}
+.ascii-spinner {
+  display: inline-block;
+  min-width: 1ch;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+}
