@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
-import type { Project } from "../api";
+import type { Project, RepoChanges } from "../api";
 import { useGit } from "../gitStore";
 import { PR_TTL_MS, useGithub } from "../github";
 import { colorOf } from "../lib/colors";
@@ -25,6 +25,7 @@ import { tildify } from "../lib/paths";
 import { useProfile } from "../profile";
 import { useJig } from "../store";
 import { IconButton } from "../ui/primitives";
+import { BranchPicker } from "./BranchPicker";
 
 function BranchInfo({ project }: { project: Project }) {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
@@ -38,9 +39,23 @@ function BranchInfo({ project }: { project: Project }) {
       </span>
     );
   }
-  const { branch } = repos[0];
+  return <SingleRepoBranch project={project} repo={repos[0]} />;
+}
+
+function SingleRepoBranch({ project, repo }: { project: Project; repo: RepoChanges }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const close = useCallback(() => setIsOpen(false), []);
+  const { branch } = repo;
   return (
-    <span className="header-pill" title={branch.upstream ? `Sigue a ${branch.upstream}` : "Sin upstream"}>
+    <span className="branch-anchor">
+      <button
+        type="button"
+        className="header-pill"
+        title={`${branch.upstream ? `Sigue a ${branch.upstream}` : "Sin upstream"} — clic para cambiar de rama`}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+      >
       <GitBranch size={13} strokeWidth={1.75} aria-hidden />
       <span className="mono truncate">{branch.head ?? "HEAD separado"}</span>
       {branch.ahead > 0 && (
@@ -55,6 +70,8 @@ function BranchInfo({ project }: { project: Project }) {
           {branch.behind}
         </span>
       )}
+      </button>
+      {isOpen && <BranchPicker project={project} repoRoot={repo.root} onClose={close} />}
     </span>
   );
 }

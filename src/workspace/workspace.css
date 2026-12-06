@@ -26,6 +26,9 @@
 }
 
 .project-header {
+  /* Encima del cuerpo: los popovers (rama) no quedan tapados por la terminal. */
+  position: relative;
+  z-index: 20;
   flex: none;
   height: 46px;
   display: flex;
