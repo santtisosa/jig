@@ -1,0 +1,165 @@
+/*
+ * El área de trabajo es una superficie opaca que flota sobre el vidrio de la
+ * ventana: esquinas redondeadas y un borde de 1px la separan de la sidebar.
+ */
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 6px 6px 6px 0;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--wash-3);
+  background: var(--surface-0);
+  overflow: hidden;
+  box-shadow: 0 8px 30px -10px oklch(0 0 0 / 0.5);
+}
+
+.app.is-sidebar-hidden .workspace {
+  margin-left: 6px;
+}
+
+.workspace-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.project-header {
+  /* Encima del cuerpo: los popovers (rama) no quedan tapados por la terminal. */
+  position: relative;
+  z-index: 20;
+  flex: none;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+/* Con la sidebar oculta, los semáforos quedan sobre el encabezado. */
+.app.is-sidebar-hidden .project-header {
+  padding-left: 80px;
+}
+.header-reopen {
+  margin-left: -6px;
+}
+
+.header-title {
+  flex: 0 1 auto;
+  min-width: 60px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+.header-title h1 {
+  text-wrap: balance;
+  /* Se achica primero la ruta, después la rama y recién al final el nombre. */
+  flex: 0 1 auto;
+  min-width: 40px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.header-path {
+  min-width: 0;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+
+.header-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  height: 22px;
+  padding: 0 var(--s-2);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+.ab {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.header-totals {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+.plus {
+  color: var(--st-added);
+}
+.minus {
+  color: var(--st-deleted);
+}
+.header-clean {
+  flex: none;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+
+.header-actions {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+/* Ventana angosta: los totales y el estado de la revisión son lo primero que sale. */
+.project-header {
+  container-type: inline-size;
+  container-name: header;
+}
+@container header (max-width: 860px) {
+  .header-totals,
+  .header-path {
+    display: none;
+  }
+}
+@container header (max-width: 700px) {
+  .pr-pill .pr-review,
+  .meter-pill .dim {
+    display: none;
+  }
+}
+
+.pr-pill {
+  transition: background var(--t-fast) var(--ease-out);
+}
+.pr-pill:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.pr-pill.state-open > svg:first-child {
+  color: var(--st-added);
+}
+.pr-pill.state-merged > svg:first-child {
+  color: var(--accent-text);
+}
+.pr-pill.state-closed > svg:first-child {
+  color: var(--st-deleted);
+}
+.pr-pill .is-ok {
+  color: var(--st-added);
+}
+.pr-pill .is-bad {
+  color: var(--st-deleted);
+}
+.pr-pill .is-pending {
+  color: var(--st-modified);
+}
+.pr-review {
+  color: var(--text-3);
+}

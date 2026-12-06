@@ -1,0 +1,231 @@
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-md);
+  color: var(--text-3);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.icon-btn:active {
+  background: var(--surface-3);
+}
+.icon-btn.is-active {
+  color: var(--accent-text);
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--wash-2);
+  color: var(--text-3);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.status-letter {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.st-added,
+.st-untracked {
+  color: var(--st-added);
+}
+.st-modified {
+  color: var(--st-modified);
+}
+.st-deleted {
+  color: var(--st-deleted);
+}
+.st-renamed {
+  color: var(--st-renamed);
+}
+.st-conflict {
+  color: var(--st-conflict);
+}
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid oklch(0.76 0.13 var(--accent-h) / 0.25);
+  border-top-color: var(--accent-text);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-2);
+  padding: var(--s-8) var(--s-6);
+  text-align: center;
+  color: var(--text-3);
+}
+.empty-state.tone-error {
+  color: var(--danger);
+}
+.empty-title {
+  margin: var(--s-1) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+.empty-body {
+  max-width: 34ch;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.empty-state.tone-error .empty-body {
+  color: var(--text-3);
+}
+
+.splitter {
+  position: relative;
+  flex: none;
+  z-index: 5;
+}
+.splitter-vertical {
+  width: 1px;
+  cursor: col-resize;
+  background: var(--line);
+}
+.splitter-horizontal {
+  height: 1px;
+  cursor: row-resize;
+  background: var(--line);
+}
+/* Zona de agarre más ancha que la línea visible. */
+.splitter::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.splitter:hover,
+.splitter:active,
+.splitter:focus-visible {
+  background: var(--accent);
+  transition: background var(--t-fast) var(--ease-out) 120ms;
+}
+body.is-resizing-vertical,
+body.is-resizing-vertical * {
+  cursor: col-resize !important;
+}
+body.is-resizing-horizontal,
+body.is-resizing-horizontal * {
+  cursor: row-resize !important;
+}
+/* Mientras se arrastra, iframes/canvas no se roban el puntero. */
+body[class*="is-resizing"] .xterm,
+body[class*="is-resizing"] .monaco-editor {
+  pointer-events: none;
+}
+
+mark.hl {
+  background: none;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.splitter:focus-visible {
+  outline: none;
+}
+
+.file-icon {
+  flex: none;
+  display: inline-block;
+  object-fit: contain;
+}
+
+/* ── botones de texto ───────────────────────────── */
+.btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-md);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out),
+    box-shadow var(--t-fast) var(--ease-out);
+}
+.btn-primary {
+  background: var(--accent);
+  color: oklch(0.99 0.005 var(--accent-h));
+}
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+.btn-ghost {
+  color: var(--text-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.btn-ghost:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.btn-danger {
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px oklch(0.66 0.2 25 / 0.4);
+}
+.btn-danger:hover {
+  background: var(--danger-soft);
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.btn.is-small {
+  height: 24px;
+  padding: 0 var(--s-2);
+  font-size: var(--text-xs);
+}
+
+/* Estados de CI/deploy, compartidos (sidebar, encabezado, pestaña Proyecto). */
+.ci-bad {
+  color: var(--st-deleted);
+}
+.ci-pending {
+  color: var(--st-modified);
+}
+.ci-ok {
+  color: var(--success);
+}
+.ci-muted {
+  color: var(--text-4);
+}
+.spin-slow {
+  animation: spin 2.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin-slow {
+    animation: none;
+  }
+}

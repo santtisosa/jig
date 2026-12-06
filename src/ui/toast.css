@@ -1,0 +1,54 @@
+.toaster {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  display: grid;
+  gap: var(--s-2);
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-2) var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--surface-float);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--shadow-float),
+    var(--glass-rim);
+  pointer-events: auto;
+}
+.toast > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.toast.is-ok > svg {
+  color: var(--success);
+}
+.toast.is-error > svg {
+  color: var(--danger);
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.toast-text strong {
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+.toast-text span {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}

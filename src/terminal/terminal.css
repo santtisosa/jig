@@ -1,0 +1,224 @@
+.terminals {
+  position: relative;
+  flex: 1;
+  /* Con la ventana chica, el panel de código cede antes de aplastar a Claude. */
+  min-width: 320px;
+  min-height: 0;
+  background: var(--surface-0);
+}
+
+.project-terms {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.project-terms[hidden] {
+  display: none;
+}
+
+.term-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: var(--s-3) var(--s-2) var(--s-2) var(--s-4);
+}
+
+.terminal-frame {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.terminal-host {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.term-search {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--r-lg);
+  background: var(--surface-float);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--shadow-float),
+    var(--glass-rim);
+  animation: notice-in var(--t-base) var(--ease-out);
+}
+.term-search input {
+  width: 200px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+.term-search input::placeholder {
+  color: var(--text-4);
+}
+.term-search-count {
+  min-width: 72px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.term-extra {
+  flex: none;
+  min-height: 34px;
+  display: flex;
+  flex-direction: column;
+}
+
+.term-extra-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 var(--s-2) 0 var(--s-3);
+  gap: var(--s-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.term-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+}
+
+.term-tab {
+  display: flex;
+  align-items: center;
+  max-width: 340px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+.term-tab:hover,
+.term-tab.is-active {
+  color: var(--text-1);
+  background: var(--surface-2);
+}
+
+.term-extra-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+}
+.term-extra-body[hidden] {
+  display: none;
+}
+.term-tab-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 var(--s-2);
+}
+.term-tab-main svg {
+  flex: none;
+}
+.term-tab-close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 3px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+.term-tab-close:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+/* ── compositor de prompts (⌘L) ─────────────────── */
+.composer {
+  position: absolute;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: var(--s-3);
+  z-index: 12;
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border-radius: var(--r-xl);
+  background: var(--surface-float);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  box-shadow:
+    var(--shadow-float),
+    var(--glass-rim);
+  animation: palette-in var(--t-base) var(--ease-out);
+}
+.composer-box {
+  position: relative;
+}
+.composer textarea {
+  width: 100%;
+  resize: none;
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  outline: none;
+}
+.composer textarea::placeholder {
+  color: var(--text-4);
+}
+.composer-suggest {
+  position: absolute;
+  left: var(--s-2);
+  bottom: calc(100% + 6px);
+  width: min(420px, 100%);
+  padding: var(--s-1);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-float);
+}
+.composer-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 28px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.composer-option.is-selected {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-1);
+}
+.composer-hint {
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}

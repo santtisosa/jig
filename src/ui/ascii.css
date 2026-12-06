@@ -1,0 +1,44 @@
+/* Texturas ASCII: decorativas, en el tono del acento, nunca compiten con el contenido. */
+.ascii-field {
+  margin: 0;
+  overflow: hidden;
+  color: oklch(0.78 0.12 var(--accent-h) / 0.32);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+  /* Se desvanece hacia los bordes: textura, no bloque. */
+  mask-image: radial-gradient(ellipse 70% 90% at 70% 50%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 90% at 70% 50%, #000 30%, transparent 75%);
+}
+.ascii-spinner {
+  display: inline-block;
+  min-width: 1ch;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+}
+/* Versión GPU: un canvas que llena el contenedor (la máscara y el color salen de .ascii-field). */
+.ascii-gl {
+  display: block;
+}
+.ascii-gl > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Logo del arranque: bloques en el acento, más presentes que las texturas. */
+.ascii-logo {
+  margin: 0;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+}

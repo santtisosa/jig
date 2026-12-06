@@ -1,0 +1,163 @@
+.branch-anchor {
+  position: relative;
+  flex: none;
+}
+/* La rama se achica (con ellipsis) antes que el nombre del proyecto. */
+.branch-anchor.is-branch {
+  flex: 0 1 auto;
+  min-width: 64px;
+}
+.branch-anchor.is-branch > .header-pill {
+  max-width: 100%;
+}
+.branch-anchor > .header-pill {
+  cursor: default;
+}
+.branch-anchor > .header-pill:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.branch-picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 380px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-lg);
+  background: var(--surface-float);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--shadow-float),
+    var(--glass-rim);
+  overflow: hidden;
+  animation: palette-in var(--t-base) var(--ease-out);
+}
+.branch-picker input {
+  flex: none;
+  height: 40px;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  outline: 0;
+  background: none;
+  color: var(--text-1);
+  font-size: var(--text-md);
+}
+.branch-picker input::placeholder {
+  color: var(--text-4);
+}
+.branch-list {
+  overflow-y: auto;
+  padding: var(--s-1);
+}
+.branch-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 30px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.branch-item svg {
+  flex: none;
+  color: var(--text-3);
+}
+.branch-item.is-selected {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+.branch-name {
+  flex: 1;
+  min-width: 0;
+}
+.branch-current {
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 10.5px;
+}
+.branch-date {
+  flex: none;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.branch-empty {
+  margin: 0;
+  padding: var(--s-4);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.branch-busy {
+  padding: var(--s-2) var(--s-4);
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.session-picker {
+  left: auto;
+  right: 0;
+  width: 420px;
+}
+.session-new {
+  margin: var(--s-1) var(--s-1) 0;
+  color: var(--accent-text);
+}
+.session-new svg {
+  color: var(--accent-text);
+}
+.session-new:hover,
+.session-item:hover {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+.session-item {
+  width: 100%;
+  height: auto;
+  padding: 6px var(--s-3);
+  align-items: flex-start;
+}
+.session-item svg {
+  margin-top: 2px;
+}
+.session-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+
+.checkpoint-item {
+  align-items: center;
+}
+.checkpoint-item .btn {
+  flex: none;
+}
+
+.checkpoint-repos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: var(--s-2) var(--s-2) 0;
+}
+.checkpoint-repo {
+  height: 22px;
+  padding: 0 var(--s-2);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.checkpoint-repo.is-on {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}

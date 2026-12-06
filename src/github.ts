@@ -1,0 +1,151 @@
+import { create } from "zustand";
+
+import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
+
+import { errorText, githubPr, githubSummary, type ContributionDay, type GithubSummary, type PullRequest } from "./api";
+
+/** El resumen cambia poco: se pide cada 10 minutos como mucho. */
+const SUMMARY_TTL_MS = 10 * 60_000;
+/** El PR (checks, review) cambia seguido: cada 90 s para el proyecto que mirás. */
+export const PR_TTL_MS = 90_000;
+const PR_TTL_SLACK_MS = 10_000;
+
+export type GithubError = "gh-missing" | "gh-no-auth" | string;
+
+interface GithubState {
+  summary: GithubSummary | null;
+  error: GithubError | null;
+  isLoading: boolean;
+  loadedAt: number;
+  prs: Record<string, { pr: PullRequest | null; at: number; branch: string }>;
+  loadSummary: (force?: boolean) => void;
+  /** `branch`: si cambió desde el último pedido, se descarta el PR viejo y se pide ya. */
+  loadPr: (key: string, path: string, branch: string) => void;
+}
+
+/** Lunes de esta semana en tu zona horaria, `YYYY-MM-DD`. */
+export function weekStart(today = new Date()): string {
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
+}
+
+/** Solo la respuesta del último pedido por proyecto vale (un checkout cambia la rama). */
+const prRequestSeq = new Map<string, number>();
+
+export const useGithub = create<GithubState>()((set, get) => ({
+  summary: null,
+  error: null,
+  isLoading: false,
+  loadedAt: 0,
+  prs: {},
+
+  loadSummary: (force = false) => {
+    const { isLoading, loadedAt } = get();
+    if (isLoading || (!force && Date.now() - loadedAt < SUMMARY_TTL_MS)) return;
+    set({ isLoading: true });
+    githubSummary(weekStart())
+      .then((summary) => set({ summary, error: null, loadedAt: Date.now() }))
+      .catch((e: unknown) => set({ error: errorText(e), loadedAt: Date.now() }))
+      .finally(() => set({ isLoading: false }));
+  },
+
+  loadPr: (key, path, branch) => {
+    const cached = get().prs[key];
+    const force = cached?.branch !== branch;
+    // Margen: `at` se marca al responder, y el intervalo de 90 s caería justo antes.
+    if (!force && cached && Date.now() - cached.at < PR_TTL_MS - PR_TTL_SLACK_MS) return;
+    const seq = (prRequestSeq.get(key) ?? 0) + 1;
+    prRequestSeq.set(key, seq);
+    // Forzado (cambio de rama): el PR viejo se borra ya, no queda mostrando otro.
+    // Normal: se marca antes de pedir para que dos montajes no dupliquen la consulta.
+    set((s) => ({ prs: { ...s.prs, [key]: { pr: force ? null : (cached?.pr ?? null), at: Date.now(), branch } } }));
+    githubPr(path)
+      .then((pr) => {
+        if (prRequestSeq.get(key) === seq) set((s) => ({ prs: { ...s.prs, [key]: { pr, at: Date.now(), branch } } }));
+      })
+      .catch((e: unknown) => console.warn("[github] PR", errorText(e)));
+  },
+}));
+
+export interface WeekStats {
+  contributions: number;
+  activeDays: number;
+}
+
+/** Días de esta semana (desde el lunes) en el calendario. */
+export function thisWeek(weeks: ContributionDay[][], start = weekStart()): WeekStats {
+  const days = weeks.flat().filter((d) => d.date >= start);
+  return { contributions: days.reduce((n, d) => n + d.count, 0), activeDays: days.filter((d) => d.count > 0).length };
+}
+
+/** Racha actual: días seguidos con contribuciones, sin cortar si hoy todavía no hay. */
+export function currentStreak(weeks: ContributionDay[][]): number {
+  const days = weeks.flat();
+  let i = days.length - 1;
+  if (days[i]?.count === 0) i -= 1;
+  let streak = 0;
+  for (; i >= 0 && days[i].count > 0; i -= 1) streak += 1;
+  return streak;
+}
+
+/** Cada cuánto se revisan los PRs de todos los proyectos (no solo el que mirás). */
+const WATCH_EVERY_MS = 5 * 60_000;
+
+type Repo = { root: string; branch: { head: string | null } };
+
+/** Qué avisar cuando cambia el estado de un PR (null = nada). */
+export function prTransition(before: PullRequest | null | undefined, after: PullRequest | null): string | null {
+  if (!before || !after || before.number !== after.number) return null;
+  if (before.checks !== "failing" && after.checks === "failing") return `#${after.number}: falló el CI`;
+  if (before.checks !== "passing" && after.checks === "passing") return `#${after.number}: CI en verde`;
+  if (before.review !== "APPROVED" && after.review === "APPROVED") return `#${after.number}: aprobado`;
+  if (before.review !== "CHANGES_REQUESTED" && after.review === "CHANGES_REQUESTED") return `#${after.number}: piden cambios`;
+  if (before.state === "OPEN" && after.state === "MERGED") return `#${after.number}: mergeado`;
+  return null;
+}
+
+async function notify(title: string, body: string): Promise<void> {
+  try {
+    if (await isPermissionGranted()) sendNotification({ title, body });
+  } catch (e) {
+    console.warn("[github] notificación", e);
+  }
+}
+
+/**
+ * Vigía: refresca el PR de la rama de cada proyecto cada 5 min y avisa (macOS)
+ * cuando el CI falla o pasa, lo aprueban o lo mergean. Devuelve cómo apagarlo.
+ */
+export function startPrWatcher(projects: () => Array<{ name: string; repos: Repo[] | undefined }>): () => void {
+  const tick = () => {
+    // Las pestañas que comparten repo y rama (monorepo) se consultan una sola vez.
+    const seen = new Set<string>();
+    for (const { name, repos } of projects()) {
+      const repo = repos?.length === 1 ? repos[0] : null;
+      const id = repo?.branch.head ? `${repo.root}@${repo.branch.head}` : null;
+      if (!repo?.branch.head || !id || seen.has(id)) continue;
+      seen.add(id);
+      useGithub.getState().loadPr(name, repo.root, repo.branch.head);
+    }
+  };
+  // El mismo cambio de un PR llega por cada pestaña que lo muestra: se avisa una vez.
+  const notified = new Set<string>();
+  const unsubscribe = useGithub.subscribe((state, prev) => {
+    for (const [key, entry] of Object.entries(state.prs)) {
+      const message = prTransition(prev.prs[key]?.pr, entry.pr);
+      const id = `${entry.pr?.url}:${message}`;
+      if (!message || notified.has(id)) continue;
+      notified.add(id);
+      void notify(key, message);
+    }
+  });
+  const first = setTimeout(tick, 15_000);
+  const timer = setInterval(tick, WATCH_EVERY_MS);
+  return () => {
+    clearTimeout(first);
+    clearInterval(timer);
+    unsubscribe();
+  };
+}

@@ -1,0 +1,171 @@
+/* Indicadores del encabezado: medidor de Claude y servidores locales. */
+.header-pill.dim,
+.header-pill .dim {
+  color: var(--text-4);
+}
+button.header-pill {
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+button.header-pill:hover,
+button.header-pill[aria-expanded="true"] {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.ring {
+  flex: none;
+  transform: rotate(-90deg);
+}
+.ring-track {
+  fill: none;
+  stroke: var(--wash-5);
+  stroke-width: 2.25;
+}
+.ring-fill {
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--t-slow) var(--ease-out);
+}
+.meter-pill.is-warn .ring-fill {
+  stroke: var(--warning);
+}
+.meter-pill.is-danger .ring-fill {
+  stroke: var(--danger);
+}
+.meter-pill.is-danger {
+  color: var(--danger);
+}
+
+.meter-list {
+  display: grid;
+  gap: var(--s-3);
+  padding: 0 var(--s-3) var(--s-3);
+}
+.meter {
+  display: grid;
+  gap: 5px;
+}
+.meter-row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.meter-track {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--wash-4);
+  overflow: hidden;
+}
+.meter-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left;
+  transition: transform var(--t-slow) var(--ease-out);
+}
+.meter.is-warn .meter-track > span {
+  background: var(--warning);
+}
+.meter.is-danger .meter-track > span {
+  background: var(--danger);
+}
+.meter-hint {
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.meter-section {
+  margin: var(--s-1) 0 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.meter-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px var(--s-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.meter-facts dt {
+  color: var(--text-3);
+}
+.meter-facts dd {
+  margin: 0;
+  color: var(--text-1);
+}
+.meter-facts .add {
+  color: var(--st-added);
+}
+.meter-facts .del {
+  color: var(--st-deleted);
+}
+
+/* ── servidores locales ───────────────────────── */
+.ports-pill > svg {
+  color: var(--success);
+}
+.port-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 34px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-md);
+}
+.port-row:hover {
+  background: var(--wash-2);
+}
+.live-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 var(--s-1);
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px oklch(0.76 0.15 152 / 0.18);
+}
+.port-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  text-align: left;
+}
+.port-number {
+  color: var(--text-1);
+  font-size: var(--text-md);
+}
+.port-cmd {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.port-pid {
+  margin-left: auto;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+
+/* ── link público (ngrok) ─────────────────────── */
+.tunnel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 220px;
+  padding-left: 6px;
+  border-radius: 9px;
+  background: var(--warning-soft);
+}
+.tunnel-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--warning);
+  font-size: var(--text-xs);
+}

@@ -1,0 +1,384 @@
+/*
+ * La sidebar no pinta fondo: deja ver el Liquid Glass nativo de la ventana.
+ * Solo se tiñe apenas para que el texto tenga contraste sobre cualquier fondo.
+ */
+.sidebar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: oklch(0.16 0.008 290 / 0.38);
+  transition: background var(--t-base) var(--ease-out);
+}
+/* Ajustes → Apariencia: cuánto deja ver el vidrio de la ventana. */
+[data-glass="subtle"] .sidebar {
+  background: oklch(0.16 0.008 290 / 0.72);
+}
+[data-glass="solid"] .sidebar {
+  background: var(--surface-1);
+}
+/* Compacta: una línea por proyecto, sin el detalle (rama, cambios…). */
+[data-density="compact"] .project-row {
+  height: 30px;
+}
+[data-density="compact"] .row-detail {
+  display: none;
+}
+[data-density="compact"] .row-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sidebar-top {
+  height: var(--titlebar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  /* Deja lugar a los semáforos (trafficLightPosition x:18). */
+  padding: 0 var(--s-2) 0 84px;
+}
+
+.search-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 var(--s-3) var(--s-3);
+  height: 30px;
+  padding: 0 var(--s-2) 0 var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--wash-2);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out);
+}
+.search-trigger > span:nth-child(2) {
+  flex: 1;
+}
+.search-trigger:hover {
+  background: var(--wash-3);
+  border-color: var(--line-strong);
+  color: var(--text-2);
+}
+
+.projects {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--s-2) var(--s-4);
+}
+
+.group + .group {
+  margin-top: var(--s-3);
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 26px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.group-header:not(.is-static):hover {
+  color: var(--text-2);
+}
+.group-header.is-static {
+  padding-left: 27px;
+}
+.chevron {
+  flex: none;
+  color: var(--text-4);
+  transition: transform var(--t-base) var(--ease-out);
+}
+.chevron.is-open {
+  transform: rotate(90deg);
+}
+.group-count {
+  margin-left: auto;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+
+.project-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 42px;
+  padding: 0 var(--s-2) 0 10px;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+.project-row:hover {
+  background: var(--wash-3);
+  color: var(--text-1);
+}
+/* Fila activa: píldora de vidrio con un tinte del acento. */
+.project-row.is-active {
+  background: color-mix(in oklch, var(--accent) 16%, var(--wash-3));
+  color: var(--text-1);
+  box-shadow:
+    inset 0 1px 0 var(--wash-4),
+    inset 0 0 0 1px var(--wash-3);
+}
+.row-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px oklch(0 0 0 / 0.18);
+}
+.row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: var(--wash-3);
+}
+.row-icon.is-dot {
+  background: none;
+}
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  line-height: 1.25;
+}
+.row-name {
+  font-size: var(--text-md);
+}
+.row-detail {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.row-detail.is-accent {
+  color: var(--accent-text);
+}
+.row-detail-part {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.row-detail-part:first-child {
+  flex-shrink: 1;
+  overflow: hidden;
+}
+/* La rama se acorta; cambios, PR y tiempo se ven siempre enteros. */
+.row-detail-part:not(:first-child) {
+  flex: none;
+}
+.row-detail-part .truncate {
+  max-width: 110px;
+}
+.row-sep {
+  margin: 0 5px;
+  color: var(--text-4);
+  opacity: 0.6;
+}
+.project-row.is-active .row-detail {
+  color: var(--text-3);
+}
+.project-row.is-active .row-name {
+  font-weight: 500;
+}
+.row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.row-count {
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--wash-3);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 17px;
+  text-align: center;
+}
+.attention-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  /* Aparece con resorte y late dos veces: llama la atención sin cansar. */
+  animation:
+    attention-in var(--t-slow) var(--ease-spring),
+    attention-ping 1.6s var(--ease-out) var(--t-slow) 2;
+}
+@keyframes attention-ping {
+  0% {
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 3px oklch(0.7 0.17 var(--accent-h) / 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 10px oklch(0.7 0.17 var(--accent-h) / 0);
+  }
+}
+@keyframes attention-in {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+
+.sidebar-footer {
+  flex: none;
+  padding: var(--s-2) var(--s-2) var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+.profile-btn {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px var(--s-2);
+  border-radius: var(--r-md);
+  transition: background var(--t-fast) var(--ease-out);
+}
+.profile-btn:hover {
+  background: var(--wash-3);
+}
+.profile-text {
+  min-width: 0;
+  display: grid;
+  line-height: 1.25;
+}
+.profile-name {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-1);
+}
+.profile-sub {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.avatar.is-photo {
+  object-fit: cover;
+  background: var(--surface-3);
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(145deg, oklch(0.6 0.2 var(--accent-h)), oklch(0.45 0.2 calc(var(--accent-h) - 8)));
+  color: oklch(0.98 0.01 var(--accent-h));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 0 0 1px var(--wash-5);
+}
+
+
+.row-port {
+  color: var(--success);
+}
+
+/* ── vistas (Agentes, Harness, Claude) ────────── */
+.view-nav {
+  display: grid;
+  gap: 1px;
+  margin: var(--s-2) var(--s-2) var(--s-1);
+}
+.view-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 var(--s-2) 0 10px;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  font-size: var(--text-md);
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+.view-nav-item > svg {
+  color: var(--text-3);
+}
+.view-nav-item:hover {
+  background: var(--wash-3);
+  color: var(--text-1);
+}
+.view-nav-item.is-active {
+  background: var(--wash-4);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--wash-4);
+}
+.view-nav-item.is-active > svg {
+  color: var(--accent-text);
+}
+.view-nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  text-align: center;
+}
+.view-nav-badge.is-attention {
+  background: var(--accent);
+  color: oklch(0.99 0.005 var(--accent-h));
+}
+
+/* Trabajando: un brillo que recorre el texto (se apaga con "Reducir animaciones"). */
+.row-detail.is-working .truncate {
+  background: linear-gradient(90deg, var(--accent-text) 0%, var(--accent-text) 40%, oklch(0.95 0.05 var(--accent-h)) 50%, var(--accent-text) 60%, var(--accent-text) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: row-shimmer 2.4s linear infinite;
+}
+@keyframes row-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-detail.is-working .truncate {
+    animation: none;
+  }
+}
+.row-subagents {
+  flex: none;
+  margin-left: 6px;
+  color: var(--text-3);
+}

@@ -1,0 +1,128 @@
+/* Capa flotante: el vidrio acá tiene función (deja ver el contexto de fondo). */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 14vh;
+  background: oklch(0.1 0.01 290 / 0.35);
+  animation: fade-in var(--t-fast) var(--ease-out);
+}
+
+.palette {
+  width: min(640px, calc(100vw - 48px));
+  max-height: min(520px, 70vh);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-xl);
+  background: var(--surface-float);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  box-shadow:
+    var(--shadow-float),
+    var(--glass-rim);
+  overflow: hidden;
+  animation: palette-in var(--t-slow) var(--ease-spring);
+}
+
+.palette-input {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: 52px;
+  padding: 0 var(--s-4);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+}
+.palette-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text-1);
+  font-size: var(--text-lg);
+}
+.palette-input input::placeholder {
+  color: var(--text-4);
+}
+
+.palette-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-2);
+}
+
+.palette-section {
+  padding: var(--s-2) var(--s-2) var(--s-1);
+  color: var(--text-4);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: 36px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-md);
+  color: var(--text-2);
+}
+.palette-item.is-selected {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+.palette-leading {
+  width: 16px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.palette-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.palette-label {
+  flex: none;
+  max-width: 60%;
+  font-size: var(--text-md);
+}
+.palette-hint {
+  flex: 1;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.palette-enter {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.palette-item .kbd {
+  margin-left: auto;
+}
+
+.palette-empty {
+  margin: 0;
+  padding: var(--s-6) var(--s-4);
+  color: var(--text-3);
+  text-align: center;
+  font-size: var(--text-sm);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}

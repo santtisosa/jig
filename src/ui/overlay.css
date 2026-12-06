@@ -1,0 +1,131 @@
+/* Capas flotantes compartidas: popover anclado y hoja de logs. Vidrio porque
+   flotan sobre el contenido (deja ver el contexto). */
+.popover-anchor {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 40;
+  max-height: min(480px, 70vh);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-lg);
+  background: var(--surface-float);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--shadow-float),
+    var(--glass-rim);
+  overflow: hidden;
+  animation: palette-in var(--t-base) var(--ease-out);
+}
+.popover.align-left {
+  left: 0;
+}
+.popover.align-right {
+  right: 0;
+}
+.popover-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-3) var(--s-2);
+}
+.popover-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-1);
+}
+.popover-body {
+  overflow-y: auto;
+  padding: 0 var(--s-1) var(--s-2);
+}
+.popover-note {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+/* ── hoja de logs ─────────────────────────────── */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: var(--s-8);
+  background: oklch(0.1 0.01 290 / 0.45);
+  animation: fade-in var(--t-fast) var(--ease-out);
+}
+.sheet {
+  width: min(960px, 100%);
+  height: min(720px, 100%);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-xl);
+  background: var(--surface-float);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  box-shadow:
+    var(--shadow-float),
+    var(--glass-rim);
+  overflow: hidden;
+  animation: palette-in var(--t-base) var(--ease-out);
+}
+.sheet-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.sheet-title h2 {
+  text-wrap: balance;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.sheet-title span {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.sheet-body {
+  flex: 1;
+  margin: 0;
+  padding: var(--s-4) var(--s-5);
+  overflow: auto;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+.sheet-loading,
+.sheet-error {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-6) var(--s-5);
+  color: var(--text-3);
+  font-size: var(--text-md);
+}
+.sheet-error {
+  color: var(--danger);
+  white-space: pre-wrap;
+}

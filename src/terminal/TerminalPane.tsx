@@ -1,0 +1,264 @@
+import { useEffect, useRef, useState } from "react";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
+import "@xterm/xterm/css/xterm.css";
+
+import {
+  bindAgentPty,
+  reportActivity,
+  reportInput,
+  resetAgent,
+  snapshotBeforeTurn,
+  unbindAgentPty,
+} from "../agent";
+import { useJig, type Prefs } from "../store";
+import { fileLinkProvider } from "./fileLinks";
+import { registerMainTerminal } from "./registry";
+import { ACCENT_HUE } from "../appearance";
+import { TERMINAL_FONTS, terminalTheme } from "./theme";
+import { TerminalSearch } from "./TerminalSearch";
+
+interface TerminalPaneProps {
+  cwd: string;
+  /** Comando de arranque (ej. "claude"); al terminar queda un shell. */
+  startup?: string;
+  /** Solo el pane visible usa WebGL y se re-mide (los webviews limitan contextos WebGL). */
+  isVisible: boolean;
+  /** Si está, la salida de esta terminal alimenta el estado del agente de ese proyecto. */
+  agentProject?: string;
+  /** Solo la terminal principal toma el foco al mostrarse (si no, gana la última montada). */
+  shouldAutoFocus?: boolean;
+}
+
+const EXIT_MESSAGE =
+  "\r\n\x1b[38;2;180;161;252m●\x1b[0m \x1b[2mEl proceso terminó. Apretá Enter para relanzarlo.\x1b[0m\r\n";
+
+/** Opciones de xterm que salen de Ajustes → Apariencia (se aplican en vivo). */
+function formatOptions(prefs: Prefs) {
+  return {
+    fontFamily: TERMINAL_FONTS[prefs.terminalFont]?.family ?? TERMINAL_FONTS.jetbrains.family,
+    fontSize: prefs.terminalFontSize,
+    lineHeight: prefs.terminalLineHeight,
+    cursorStyle: prefs.cursorStyle,
+    cursorInactiveStyle: "outline" as const,
+    cursorBlink: prefs.cursorBlink,
+    theme: terminalTheme(prefs.terminalTheme, ACCENT_HUE[prefs.accent] ?? ACCENT_HUE.violet),
+    // Con teclados en español (Option+2 = @), Option tiene que escribir caracteres.
+    macOptionIsMeta: prefs.optionIsMeta,
+  };
+}
+
+/** xterm mide la celda con la fuente: hay que esperar a que cargue antes de medir. */
+function loadFont(prefs: Prefs): Promise<unknown> {
+  const font = TERMINAL_FONTS[prefs.terminalFont] ?? TERMINAL_FONTS.jetbrains;
+  return document.fonts.load(`${prefs.terminalFontSize}px '${font.loadName}'`).catch(() => undefined);
+}
+
+export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAutoFocus = false }: TerminalPaneProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+  const searchRef = useRef<SearchAddon | null>(null);
+  const prefs = useJig((s) => s.prefs);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  // Por ref: renombrar el proyecto no debe reiniciar la PTY (claude seguiría vivo).
+  const agentRef = useRef(agentProject);
+  agentRef.current = agentProject;
+  // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
+  const [instance, setInstance] = useState(0);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchFocusSeq, setSearchFocusSeq] = useState(0);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const term = new Terminal({
+      ...formatOptions(prefsRef.current),
+      allowProposedApi: true,
+      scrollback: 10_000,
+    });
+    const fit = new FitAddon();
+    const search = new SearchAddon();
+    term.loadAddon(fit);
+    term.loadAddon(search);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = "11";
+    // Links (ej. el PR que abre Claude): clic abre el navegador.
+    term.loadAddon(new WebLinksAddon((_event, uri) => void openUrl(uri).catch(console.error)));
+    const fileLinks = term.registerLinkProvider(fileLinkProvider(term, cwd));
+    // ⌘F busca en la terminal en vez de llegar al shell.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && e.metaKey && e.key.toLowerCase() === "f") {
+        setIsSearching(true);
+        setSearchFocusSeq((n) => n + 1);
+        return false;
+      }
+      return true;
+    });
+    termRef.current = term;
+    fitRef.current = fit;
+    searchRef.current = search;
+
+    let ptyId: number | null = null;
+    let hasExited = false;
+    let disposed = false;
+    let unregister = () => {};
+
+    const spawn = () => {
+      hasExited = false;
+      // Como en Warp: el cursor arranca en la última línea, así el input de Claude
+      // (y el prompt del shell) queda abajo y la conversación crece hacia arriba.
+      term.write("\r\n".repeat(Math.max(0, term.rows - 1)));
+      const onData = new Channel<ArrayBuffer>();
+      onData.onmessage = (chunk) => {
+        if (chunk.byteLength > 0) {
+          term.write(new Uint8Array(chunk));
+          if (agentRef.current) reportActivity(agentRef.current);
+          return;
+        }
+        // Chunk vacío = la PTY terminó (ver `pump_output` en pty.rs): se libera la
+        // sesión en el backend y nadie más le puede escribir.
+        const dead = ptyId;
+        if (dead !== null) {
+          unbindAgentPty(dead);
+          invoke("pty_kill", { id: dead }).catch(console.error);
+        }
+        unregister();
+        unregister = () => {};
+        if (agentRef.current) resetAgent(agentRef.current);
+        ptyId = null;
+        hasExited = true;
+        term.write(EXIT_MESSAGE);
+      };
+      invoke<number>("pty_spawn", {
+        cwd,
+        cols: term.cols,
+        rows: term.rows,
+        startup,
+        bridge: useJig.getState().prefs.claudeBridge,
+        onData,
+      })
+        .then((id) => {
+          // StrictMode desmonta antes de que llegue el id: matamos la PTY huérfana.
+          if (disposed) {
+            invoke("pty_kill", { id }).catch(console.error);
+            return;
+          }
+          ptyId = id;
+          // Un fit que pasó mientras esperábamos el id se perdió (ptyId era null).
+          invoke("pty_resize", { id, cols: term.cols, rows: term.rows }).catch(console.error);
+          if (agentRef.current) {
+            bindAgentPty(id, agentRef.current);
+            unregister();
+            // Por carpeta, no por nombre: renombrar el proyecto no la desconecta.
+            unregister = registerMainTerminal(
+              cwd,
+              (text) => void invoke("pty_write", { id, data: text }).catch(console.error),
+              () => term.focus(),
+              () => invoke<string | null>("pty_foreground", { id }).catch(() => null),
+            );
+          }
+        })
+        .catch((e) => term.writeln(`\r\n\x1b[31mNo se pudo abrir la terminal: ${e}\x1b[0m`));
+    };
+
+    void loadFont(prefsRef.current).finally(() => {
+      if (disposed) return;
+      term.open(host);
+      if (host.clientWidth > 0) fit.fit();
+      spawn();
+      setInstance((n) => n + 1);
+    });
+
+    const input = term.onData((data) => {
+      if (hasExited && data === "\r") return spawn();
+      if (agentRef.current) {
+        reportInput(agentRef.current);
+        // Enter en la terminal de Claude = empieza un turno: checkpoint antes.
+        if (data.includes("\r")) snapshotBeforeTurn(agentRef.current);
+      }
+      if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
+    });
+    const resize = term.onResize(({ cols, rows }) => {
+      if (ptyId !== null) invoke("pty_resize", { id: ptyId, cols, rows }).catch(console.error);
+    });
+    // Oculto mide 0×0: no re-medir ahí o la PTY recibe un tamaño basura.
+    const observer = new ResizeObserver(() => {
+      if (host.clientWidth > 0 && host.clientHeight > 0 && term.element) fit.fit();
+    });
+    observer.observe(host);
+
+    return () => {
+      disposed = true;
+      unregister();
+      fileLinks.dispose();
+      observer.disconnect();
+      input.dispose();
+      resize.dispose();
+      if (ptyId !== null) {
+        unbindAgentPty(ptyId);
+        invoke("pty_kill", { id: ptyId }).catch(console.error);
+      }
+      if (agentRef.current) resetAgent(agentRef.current);
+      term.dispose();
+      termRef.current = null;
+      fitRef.current = null;
+      searchRef.current = null;
+    };
+  }, [cwd, startup]);
+
+  // Formato en vivo: fuente, tamaño, interlineado, cursor y colores.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    let isCurrent = true;
+    void loadFont(prefs).then(() => {
+      if (!isCurrent || termRef.current !== term) return;
+      Object.assign(term.options, formatOptions(prefs));
+      if (term.element && isVisible) fitRef.current?.fit();
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [prefs, isVisible, instance]);
+
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term || !term.element || !isVisible) return;
+    fitRef.current?.fit();
+    if (shouldAutoFocus) term.focus();
+    let webgl: WebglAddon | null = null;
+    try {
+      webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl?.dispose());
+      term.loadAddon(webgl);
+    } catch (e) {
+      console.warn("[terminal] WebGL no disponible, uso el renderer DOM", e);
+    }
+    return () => webgl?.dispose();
+  }, [isVisible, instance, shouldAutoFocus]);
+
+  return (
+    <div className="terminal-frame">
+      <div ref={hostRef} className="terminal-host" />
+      {isSearching && searchRef.current && (
+        <TerminalSearch
+          search={searchRef.current}
+          focusSeq={searchFocusSeq}
+          onClose={() => {
+            setIsSearching(false);
+            termRef.current?.focus();
+          }}
+        />
+      )}
+    </div>
+  );
+}

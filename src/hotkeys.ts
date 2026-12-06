@@ -1,0 +1,153 @@
+import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
+
+import { acknowledge, handleBridgeMsg, syncDockBadge, watchFocusLoss } from "./agent";
+import { claudeBridgeStart, errorText } from "./api";
+import { startPortsWatcher, useTunnels } from "./ports";
+import { startHarnessWatch } from "./harness/store";
+import { useGit } from "./gitStore";
+import { startPrWatcher } from "./github";
+import { orderedProjects } from "./sidebar/Sidebar";
+import { tabsOf, useJig } from "./store";
+
+/** Mismo nombre que `menu::MENU_EVENT` en Rust. */
+const MENU_EVENT = "jig://menu";
+
+/**
+ * Atajos globales. Se escuchan en captura para ganarle a xterm y a Monaco:
+ * ⌘K dentro de la terminal tiene que abrir la búsqueda, no llegar a Claude.
+ */
+export function useGlobalHotkeys(): void {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const s = useJig.getState();
+      const projects = s.config ? orderedProjects(s.config) : [];
+      const go = (index: number) => {
+        const target = projects[(index + projects.length) % projects.length];
+        if (target) s.activate(target.name);
+      };
+      const handled = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+
+      if (e.key === "Escape" && s.route !== "workspace" && !s.isPaletteOpen) {
+        // No robar el Esc a un control de formulario ni a una hoja abierta (logs).
+        const isFormControl = e.target instanceof Element && e.target.closest("input, select, textarea");
+        const hasSheet = document.querySelector(".sheet-backdrop, .popover") !== null;
+        if (!isFormControl && !hasSheet) {
+          s.closeSettings();
+          return handled();
+        }
+      }
+      if (e.ctrlKey && e.key === "Tab") {
+        const current = projects.findIndex((p) => p.name === s.activeProject);
+        go(current + (e.shiftKey ? -1 : 1));
+        return handled();
+      }
+      if (!e.metaKey || e.altKey || e.ctrlKey) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "k" && !e.shiftKey) {
+        if (s.isPaletteOpen) s.closePalette();
+        else s.openPalette("all");
+        return handled();
+      }
+      if (key === "f" && e.shiftKey) {
+        s.openSearch();
+        return handled();
+      }
+      if (key === "l" && !e.shiftKey) {
+        s.setComposerOpen(!s.isComposerOpen);
+        return handled();
+      }
+      if (key === "p" && !e.shiftKey) {
+        s.openPalette("files");
+        return handled();
+      }
+      // Vistas: ⌘⇧A agentes, ⌘⇧H harness, ⌘⇧U uso de Claude (otra vez = volver).
+      const views: Record<string, "agents" | "harness" | "claude"> = { a: "agents", h: "harness", u: "claude" };
+      if (e.shiftKey && views[key]) {
+        s.openView(s.route === views[key] ? "workspace" : views[key]);
+        return handled();
+      }
+      if (key === "b" && e.shiftKey) {
+        s.openPalette("tasks");
+        return handled();
+      }
+      if (key === "b") {
+        s.setLayout({ isSidebarOpen: !s.layout.isSidebarOpen });
+        return handled();
+      }
+      if (key === "j") {
+        s.setLayout({ isCodeOpen: !s.layout.isCodeOpen });
+        return handled();
+      }
+      if (key === "w" && !e.shiftKey) {
+        // ⌘W cierra la pestaña del editor (la ventana no: ver menu.rs).
+        // Solo con el panel de código visible y el foco fuera de la terminal.
+        const project = s.activeProject;
+        const active = project ? tabsOf(s, project).active : null;
+        const isInTerminal = document.activeElement?.closest(".xterm") != null;
+        if (project && active && s.route === "workspace" && s.layout.isCodeOpen && !isInTerminal) {
+          s.closeTab(project, active);
+        }
+        return handled();
+      }
+      if (key === ",") {
+        s.openSettings();
+        return handled();
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        go(Number(e.key) - 1);
+        return handled();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, []);
+
+  useEffect(syncDockBadge, []);
+  useEffect(watchFocusLoss, []);
+  useEffect(startPortsWatcher, []);
+  // Si la ventana se recargó, los links públicos siguen vivos en Rust: se recuperan.
+  useEffect(() => void useTunnels.getState().sync(), []);
+  useEffect(startHarnessWatch, []);
+  // Hooks + statusLine de Claude: estado exacto, contexto y costo por proyecto.
+  useEffect(() => {
+    claudeBridgeStart(handleBridgeMsg).catch((e: unknown) => console.warn("[bridge]", errorText(e)));
+  }, []);
+  useEffect(
+    () =>
+      startPrWatcher(() =>
+        (useJig.getState().config?.projects ?? []).map((p) => ({
+          name: p.name,
+          repos: useGit.getState().byProject[p.name]?.repos ?? undefined,
+        })),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    const unlisten = listen<string>(MENU_EVENT, (event) => {
+      if (event.payload === "settings") useJig.getState().openSettings();
+    });
+    return () => void unlisten.then((stop) => stop()).catch(() => undefined);
+  }, []);
+
+  // Mirar un proyecto (o volver a la ventana sobre él) apaga su aviso de "te necesita".
+  useEffect(() => {
+    const clear = () => {
+      const { activeProject, route } = useJig.getState();
+      if (activeProject && route === "workspace" && document.hasFocus()) acknowledge(activeProject);
+    };
+    const unsubscribe = useJig.subscribe((s, prev) => {
+      if (s.activeProject !== prev.activeProject || s.route !== prev.route) clear();
+    });
+    window.addEventListener("focus", clear);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("focus", clear);
+    };
+  }, []);
+}

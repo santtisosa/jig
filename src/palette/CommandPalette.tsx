@@ -1,0 +1,496 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Activity,
+  Columns2,
+  CornerDownLeft,
+  FileSearch,
+  FolderGit2,
+  Keyboard,
+  BookOpenText,
+  GitFork,
+  Play,
+  PanelLeft,
+  PanelRight,
+  RotateCw,
+  Search,
+  Settings,
+  Sparkles,
+  SquareSlash,
+  User,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
+
+import {
+  claudeCommands,
+  claudeMemory,
+  detectTasks,
+  errorText,
+  listFiles,
+  type ClaudeCommand,
+  type DetectedTask,
+  type MemoryFile,
+  type Project,
+} from "../api";
+import { sendToClaude } from "../terminal/registry";
+import { createWorktreeAgent, isJigWorktree, removeWorktreeAgent } from "../workspace/worktrees";
+import { colorOf } from "../lib/colors";
+import { FileIcon } from "../lib/fileIcons";
+import { fuzzyRank } from "../lib/fuzzy";
+import { orderedProjects } from "../sidebar/Sidebar";
+import { useJig } from "../store";
+import { Highlight, Kbd } from "../ui/primitives";
+import "./palette.css";
+
+interface Item {
+  id: string;
+  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude" | "Tareas" | "Memoria y reglas" | "Worktree";
+  label: string;
+  /** Texto contra el que se busca; `label` es su final (nombre de archivo). */
+  haystack: string;
+  hint?: string;
+  shortcut?: string;
+  leading: ReactNode;
+  run: () => void;
+}
+
+const FILE_CACHE_MS = 15_000;
+const fileCache = new Map<string, { at: number; files: string[] }>();
+
+interface FilesState {
+  files: string[];
+  error: string | null;
+  isLoading: boolean;
+}
+
+function useProjectFiles(project: Project | undefined): FilesState {
+  const [state, setState] = useState<FilesState>({ files: [], error: null, isLoading: true });
+  useEffect(() => {
+    if (!project) return setState({ files: [], error: null, isLoading: false });
+    const cached = fileCache.get(project.path);
+    if (cached) setState({ files: cached.files, error: null, isLoading: false });
+    if (cached && Date.now() - cached.at < FILE_CACHE_MS) return;
+    listFiles(project.path)
+      .then((files) => {
+        fileCache.set(project.path, { at: Date.now(), files });
+        setState({ files, error: null, isLoading: false });
+      })
+      .catch((e: unknown) => setState({ files: [], error: errorText(e), isLoading: false }));
+  }, [project]);
+  return state;
+}
+
+/** Comandos/skills por proyecto: se leen del disco una vez por apertura de la paleta. */
+function useClaudeCommands(project: Project | undefined, isEnabled: boolean): ClaudeCommand[] {
+  const [commands, setCommands] = useState<ClaudeCommand[]>([]);
+  useEffect(() => {
+    if (!project || !isEnabled) return;
+    claudeCommands(project.path)
+      .then(setCommands)
+      .catch((e: unknown) => console.warn("[palette] comandos", errorText(e)));
+  }, [project, isEnabled]);
+  return commands;
+}
+
+function useMemoryFiles(project: Project | undefined, isEnabled: boolean): MemoryFile[] | null {
+  const [files, setFiles] = useState<MemoryFile[] | null>(null);
+  useEffect(() => {
+    if (!project || !isEnabled) return;
+    claudeMemory(project.path)
+      .then(setFiles)
+      .catch((e: unknown) => {
+        console.warn("[palette] memoria", errorText(e));
+        setFiles([]);
+      });
+  }, [project, isEnabled]);
+  return files;
+}
+
+const GROUP_LABEL: Record<string, string> = {
+  proyecto: "Proyecto",
+  global: "Global",
+  reglas: "Regla",
+  memoria: "Memoria",
+};
+
+function useTasks(project: Project | undefined, isEnabled: boolean): DetectedTask[] | null {
+  const [tasks, setTasks] = useState<DetectedTask[] | null>(null);
+  useEffect(() => {
+    if (!isEnabled) return;
+    if (!project) return setTasks([]);
+    detectTasks(project.path)
+      .then(setTasks)
+      .catch((e: unknown) => {
+        console.warn("[palette] tareas", errorText(e));
+        setTasks([]);
+      });
+  }, [project, isEnabled]);
+  return tasks;
+}
+
+const iconNode = (Icon: LucideIcon) => <Icon size={15} strokeWidth={1.75} aria-hidden />;
+
+function buildActions(active: Project | undefined): Item[] {
+  const s = useJig.getState();
+  const actions: Array<Omit<Item, "section" | "haystack" | "leading"> & { icon: LucideIcon }> = [
+    { id: "a:agents", label: "Ver en qué está cada agente", shortcut: "⌘⇧A", icon: Activity, run: () => s.openView("agents") },
+    { id: "a:harness", label: "Harness: tareas para agentes", shortcut: "⌘⇧H", icon: Workflow, run: () => s.openView("harness") },
+    { id: "a:claude", label: "Uso de Claude: tokens, costo y skills", shortcut: "⌘⇧U", icon: Sparkles, run: () => s.openView("claude") },
+    { id: "a:settings", label: "Abrir ajustes", shortcut: "⌘,", icon: Settings, run: () => s.openSettings() },
+    { id: "a:profile", label: "Ver perfil", icon: User, run: () => s.openSettings("profile") },
+    { id: "a:projects", label: "Administrar proyectos", icon: FolderGit2, run: () => s.openSettings("projects") },
+    { id: "a:shortcuts", label: "Ver atajos de teclado", icon: Keyboard, run: () => s.openSettings("shortcuts") },
+    {
+      id: "a:memory",
+      label: "Memoria y reglas de Claude",
+      icon: BookOpenText,
+      run: () => setTimeout(() => useJig.getState().openPalette("memory"), 0),
+    },
+    { id: "a:tasks", label: "Correr una tarea…", shortcut: "⌘⇧B", icon: Play, run: () => setTimeout(() => useJig.getState().openPalette("tasks"), 0) },
+    {
+      id: "a:sidebar",
+      label: s.layout.isSidebarOpen ? "Ocultar barra lateral" : "Mostrar barra lateral",
+      shortcut: "⌘B",
+      icon: PanelLeft,
+      run: () => s.setLayout({ isSidebarOpen: !s.layout.isSidebarOpen }),
+    },
+    {
+      id: "a:code",
+      label: s.layout.isCodeOpen ? "Ocultar panel de código" : "Mostrar panel de código",
+      shortcut: "⌘J",
+      icon: PanelRight,
+      run: () => s.setLayout({ isCodeOpen: !s.layout.isCodeOpen }),
+    },
+    {
+      id: "a:diff-layout",
+      label: s.prefs.diffSideBySide ? "Ver diffs en una columna" : "Ver diffs lado a lado",
+      icon: Columns2,
+      run: () => s.setPrefs({ diffSideBySide: !s.prefs.diffSideBySide }),
+    },
+  ];
+  if (active) {
+    actions.push({
+      id: "a:worktree",
+      label: "Nuevo agente en worktree…",
+      icon: GitFork,
+      run: () => setTimeout(() => useJig.getState().openPalette("worktree"), 0),
+    });
+    if (isJigWorktree(active)) {
+      actions.push({
+        id: "a:worktree-remove",
+        label: `Quitar el worktree ${active.name}`,
+        icon: GitFork,
+        run: () => void removeWorktreeAgent(active),
+      });
+    }
+    actions.push({
+      id: "a:restart",
+      label: `Relanzar las terminales de ${active.name}`,
+      icon: RotateCw,
+      run: () => s.restartProject(active.name),
+    });
+  }
+  return actions.map(({ icon, ...a }) => ({ ...a, section: "Acciones", haystack: a.label, leading: iconNode(icon) }));
+}
+
+export function CommandPalette() {
+  const isOpen = useJig((s) => s.isPaletteOpen);
+  return isOpen ? <PaletteDialog /> : null;
+}
+
+function PaletteDialog() {
+  const config = useJig((s) => s.config);
+  const mode = useJig((s) => s.paletteMode);
+  const activeName = useJig((s) => s.activeProject);
+  const close = useJig((s) => s.closePalette);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const active = config?.projects.find((p) => p.name === activeName);
+  const { files, error, isLoading } = useProjectFiles(active);
+  // "/" al principio = modo comandos de Claude (como el prompt de Claude Code).
+  const isCommandMode = mode === "all" && query.startsWith("/");
+  const commands = useClaudeCommands(active, isCommandMode);
+  const tasks = useTasks(active, mode === "tasks");
+  const memory = useMemoryFiles(active, mode === "memory");
+  // Al cerrar, el foco vuelve a donde estaba (ej. la terminal de Claude).
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    return () => previous?.focus?.();
+  }, []);
+
+  const items = useMemo<Item[]>(() => {
+    if (!config) return [];
+    const s = useJig.getState();
+    const projectItems: Item[] = orderedProjects(config).map((p, i) => ({
+      id: `p:${p.name}`,
+      section: "Proyectos",
+      label: p.name,
+      haystack: p.name,
+      hint: p.group,
+      shortcut: i < 9 ? `⌘${i + 1}` : undefined,
+      leading: (
+        <span
+          className="palette-dot"
+          style={{ background: colorOf(p.color ?? config.groups.find((g) => g.name === p.group)?.color) }}
+        />
+      ),
+      run: () => s.activate(p.name),
+    }));
+    const fileItems: Item[] = active
+      ? files.map((rel) => ({
+          id: `f:${rel}`,
+          section: "Archivos",
+          label: rel.slice(rel.lastIndexOf("/") + 1),
+          haystack: rel,
+          hint: rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : undefined,
+          leading: <FileIcon name={rel} />,
+          run: () => {
+            s.openTab(active.name, { path: `${active.path}/${rel}`, mode: "edit" });
+            s.setLayout({ isCodeOpen: true });
+          },
+        }))
+      : [];
+    if (mode === "worktree") {
+      return [];
+    }
+    if (mode === "memory") {
+      const missingClaudeMd = memory?.find((f) => f.label.startsWith("CLAUDE.md del proyecto") && !f.exists);
+      const create: Item[] =
+        missingClaudeMd && active
+          ? [
+              {
+                id: "m:init",
+                section: "Memoria y reglas",
+                label: "Crear CLAUDE.md del proyecto con /init",
+                haystack: "crear claude.md init",
+                hint: "Claude lo arma mirando el repo",
+                leading: <SquareSlash size={15} strokeWidth={1.75} aria-hidden />,
+                run: () => void sendToClaude(active.path, "/init"),
+              },
+            ]
+          : [];
+      const existing: Item[] = (memory ?? [])
+        .filter((f) => f.exists)
+        .map((f) => ({
+          id: `m:${f.path}`,
+          section: "Memoria y reglas",
+          label: f.label,
+          haystack: `${f.group} ${f.label}`,
+          // ~4 bytes por token: cuánto contexto ocupa cada archivo cuando se carga.
+          hint: `${GROUP_LABEL[f.group] ?? f.group} · ~${Math.max(1, Math.round(f.bytes / 4)).toLocaleString("es-UY")} tokens`,
+          leading: <FileIcon name={f.path} />,
+          run: () => {
+            if (!active) return;
+            s.openTab(active.name, { path: f.path, mode: "edit" });
+            s.setLayout({ isCodeOpen: true });
+          },
+        }));
+      return [...create, ...existing];
+    }
+    if (mode === "tasks") {
+      return (tasks ?? []).map((t) => ({
+        id: `t:${t.cwd}:${t.command}`,
+        section: "Tareas" as const,
+        label: t.label,
+        haystack: t.label,
+        hint: t.command,
+        leading: <Play size={14} strokeWidth={2} aria-hidden />,
+        run: () => {
+          if (active) s.runTask(active.name, { label: t.label, command: t.command, cwd: t.cwd });
+        },
+      }));
+    }
+    if (mode === "files") return fileItems;
+    return [...projectItems, ...buildActions(active), ...fileItems];
+  }, [config, mode, active, files, tasks, memory]);
+
+  const commandItems = useMemo<Item[]>(
+    () =>
+      active
+        ? commands.map((c) => ({
+            id: `c:${c.name}`,
+            section: "Comandos de Claude" as const,
+            label: `/${c.name}`,
+            haystack: `/${c.name}`,
+            hint: `${c.source} · ${c.description}`,
+            leading: <SquareSlash size={15} strokeWidth={1.75} aria-hidden />,
+            run: () => {
+              // Se escribe en el input de Claude sin Enter: el usuario completa los argumentos.
+              if (!sendToClaude(active.path, `/${c.name} `)) {
+                useJig.getState().activate(active.name);
+              }
+            },
+          }))
+        : [],
+    [commands, active],
+  );
+
+  const results = useMemo(() => {
+    if (mode === "worktree") {
+      const branch = query.trim().replace(/\s+/g, "-");
+      if (!branch || !active) return [];
+      const item: Item = {
+        id: "w:create",
+        section: "Worktree",
+        label: `Crear agente en la rama ${branch}`,
+        haystack: branch,
+        hint: `worktree aparte de ${active.name}: otro Claude en paralelo`,
+        leading: <GitFork size={15} strokeWidth={1.75} aria-hidden />,
+        run: () => void createWorktreeAgent(active, branch),
+      };
+      return [{ item, indices: [] as number[] }];
+    }
+    if (isCommandMode) {
+      const q = query.slice(1).trim();
+      const ranked = q
+        ? fuzzyRank(commandItems, q, (i) => i.haystack, 60).map(({ item, match }) => ({ item, indices: match.indices }))
+        : commandItems.slice(0, 60).map((item) => ({ item, indices: [] as number[] }));
+      return ranked;
+    }
+    const q = query.trim();
+    if (!q) {
+      // Sin búsqueda: proyectos y acciones (o los primeros archivos en modo ⌘P).
+      const base = mode === "all" ? items.filter((i) => i.section !== "Archivos") : items.slice(0, 60);
+      return base.map((item) => ({ item, indices: [] as number[] }));
+    }
+    const ranked = fuzzyRank(items, q, (i) => i.haystack, 60);
+    // Agrupar por sección (en el orden de su mejor resultado) para no repetir encabezados.
+    const sections = [...new Set(ranked.map((r) => r.item.section))];
+    return sections.flatMap((section) =>
+      ranked.filter((r) => r.item.section === section).map(({ item, match }) => ({ item, indices: match.indices })),
+    );
+  }, [items, query, mode, isCommandMode, commandItems, active]);
+
+  useEffect(() => setSelected(0), [query, mode]);
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  const runAt = (index: number) => {
+    const entry = results[index];
+    if (!entry) return;
+    close();
+    entry.item.run();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelected((i) => Math.min(results.length - 1, i + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelected((i) => Math.max(0, i - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      runAt(selected);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    } else if (e.key === "Tab") {
+      // aria-modal: el foco no se escapa detrás del fondo.
+      e.preventDefault();
+    }
+  };
+
+  let lastSection = "";
+  return (
+    <div className="palette-backdrop" onMouseDown={close}>
+      <div
+        className="palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Buscar"
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={onKeyDown}
+      >
+        <div className="palette-input">
+          {mode === "files" ? (
+            <FileSearch size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "tasks" ? (
+            <Play size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "worktree" ? (
+            <GitFork size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "memory" ? (
+            <BookOpenText size={16} strokeWidth={1.75} aria-hidden />
+          ) : (
+            <Search size={16} strokeWidth={1.75} aria-hidden />
+          )}
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={
+              mode === "files"
+                ? `Buscar archivo en ${active?.name ?? "el proyecto"}`
+                : mode === "tasks"
+                ? `Correr una tarea de ${active?.name ?? "el proyecto"}`
+                : mode === "memory"
+                ? "CLAUDE.md, reglas y memoria que Claude lee en este proyecto"
+                : mode === "worktree"
+                ? "Nombre de la rama nueva (ej. fix/login)"
+                : "Buscar proyectos, archivos o acciones — / para comandos de Claude"
+            }
+            aria-label="Buscar"
+            aria-controls="palette-results"
+            aria-activedescendant={results[selected] ? `palette-${selected}` : undefined}
+            spellCheck={false}
+          />
+          <Kbd>esc</Kbd>
+        </div>
+        <div className="palette-results" id="palette-results" role="listbox" ref={listRef}>
+          {results.length === 0 && (
+            <p className="palette-empty">
+              {error
+                ? `No pude listar los archivos: ${error}`
+                : mode === "worktree"
+                  ? "Escribí el nombre de la rama: se crea un worktree aparte con su propio Claude."
+                : mode === "tasks"
+                  ? tasks === null
+                    ? "Buscando tareas…"
+                    : "No encontré tareas (package.json, Makefile, Cargo, go, justfile)."
+                : isLoading
+                  ? "Buscando archivos…"
+                  : !active
+                    ? "Elegí un proyecto primero."
+                    : isCommandMode
+                      ? "Sin comandos que coincidan."
+                      : query.trim()
+                      ? "Nada coincide con tu búsqueda."
+                      : "Este proyecto no tiene archivos para mostrar."}
+            </p>
+          )}
+          {results.map(({ item, indices }, index) => {
+            const header = item.section !== lastSection ? item.section : null;
+            lastSection = item.section;
+            const labelOffset = item.haystack.length - item.label.length;
+            return (
+              <div key={item.id}>
+                {header && <div className="palette-section">{header}</div>}
+                <div
+                  id={`palette-${index}`}
+                  role="option"
+                  aria-selected={index === selected}
+                  data-index={index}
+                  className={`palette-item ${index === selected ? "is-selected" : ""}`}
+                  onMouseMove={() => index !== selected && setSelected(index)}
+                  onClick={() => runAt(index)}
+                >
+                  <span className="palette-leading">{item.leading}</span>
+                  <span className="palette-label truncate">
+                    <Highlight text={item.label} indices={indices} offset={labelOffset} />
+                  </span>
+                  {item.hint && <span className="palette-hint truncate">{item.hint}</span>}
+                  {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
+                  {index === selected && !item.shortcut && (
+                    <CornerDownLeft size={13} strokeWidth={1.75} className="palette-enter" aria-hidden />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,166 @@
+/* Gráficos: marcas finas, un solo tono (el acento), grilla recesiva. */
+.chart-empty {
+  margin: 0;
+  color: var(--text-4);
+  font-size: var(--text-sm);
+}
+
+/* ── barras horizontales ──────────────────────── */
+.bar-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+.bar-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(90px, 32%) 1fr auto;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 26px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  outline: none;
+}
+.bar-row:hover,
+.bar-row:focus-visible {
+  background: var(--wash-2);
+}
+.bar-row:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+.bar-label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.bar-track {
+  height: 12px;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: oklch(0.62 0.17 var(--accent-h));
+  transition: background var(--t-fast);
+}
+.bar-row.is-active .bar-fill {
+  background: oklch(0.7 0.17 var(--accent-h));
+}
+.bar-value {
+  min-width: 48px;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  text-align: right;
+}
+.bar-detail {
+  grid-column: 1 / -1;
+  padding-bottom: 4px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.bar-more {
+  padding: 4px var(--s-2);
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+
+/* ── columnas por día ─────────────────────────── */
+.columns,
+.heatmap {
+  margin: 0;
+}
+.columns-readout {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-height: 24px;
+  margin-bottom: var(--s-2);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.columns-readout strong {
+  color: var(--text-1);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.columns-plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+.column {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  outline: none;
+  cursor: default;
+}
+.column-fill {
+  width: min(100%, 24px);
+  min-height: 1px;
+  border-radius: 4px 4px 0 0;
+  background: oklch(0.62 0.17 var(--accent-h) / 0.75);
+  transition: background var(--t-fast);
+}
+.column.is-active .column-fill,
+.column:focus-visible .column-fill {
+  background: oklch(0.72 0.17 var(--accent-h));
+}
+.columns-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 6px;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.chart-table {
+  margin-top: var(--s-3);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.chart-table summary {
+  cursor: pointer;
+}
+.chart-table table {
+  margin-top: var(--s-2);
+  border-collapse: collapse;
+}
+.chart-table td {
+  padding: 2px var(--s-3) 2px 0;
+}
+
+/* ── mapa de calor ────────────────────────────── */
+.heatmap-grid {
+  display: grid;
+  gap: 3px;
+}
+.heatmap-row {
+  display: grid;
+  grid-template-columns: 34px repeat(24, minmax(0, 1fr));
+  gap: 3px;
+}
+.heatmap-day {
+  color: var(--text-4);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+.heatmap-cell {
+  height: 16px;
+  border-radius: 3px;
+  /* Un solo tono: solo cambia la opacidad (mezclar colores corría el tono). */
+  background: oklch(0.68 0.17 var(--accent-h) / calc(0.06 + var(--level) * 0.94));
+  outline: none;
+}
+.heatmap-cell:hover,
+.heatmap-cell:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+.heatmap-hours span {
+  color: var(--text-4);
+  font-size: 10px;
+}
