@@ -8,6 +8,7 @@ import { basename, relative } from "../lib/paths";
 import { tabsOf, useJig, type OpenTab } from "../store";
 import { EmptyState, IconButton, Kbd } from "../ui/primitives";
 import { DiffView } from "./DiffView";
+import { ReviewBar } from "./ReviewBar";
 import { useDrafts } from "./drafts";
 import { FileEditor } from "./FileEditor";
 import { mentionInClaude } from "./mention";
@@ -151,6 +152,7 @@ export function EditorArea({ project }: { project: Project }) {
           <FileEditor key={current.path} path={current.path} line={current.line} />
         )}
       </div>
+      <ReviewBar project={project} />
     </div>
   );
 }

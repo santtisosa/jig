@@ -9,6 +9,7 @@ import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
 import { portsOf } from "../ports";
+import { reviewPrompt } from "../code/review";
 import { describeActivity, elapsed } from "./activity";
 import { compact, dailyTotals, modelName, money, streak, weekGrid } from "../claude/aggregate";
 import { branchForIssue } from "../code/project/IssuesSection";
@@ -211,5 +212,14 @@ describe("actividad del agente", () => {
     expect(elapsed(0, 42_000)).toBe("42 s");
     expect(elapsed(0, 125_000)).toBe("2 min");
     expect(elapsed(0, 3_900_000)).toBe("1 h 5 min");
+  });
+});
+
+describe("comentarios para Claude", () => {
+  it("arma un solo mensaje ordenado por archivo y línea", () => {
+    const c = (path: string, start: number, end: number, text: string) => ({ id: text, path, start, end, snippet: "", text });
+    const prompt = reviewPrompt([c("/p/b.ts", 3, 3, "uno"), c("/p/a.ts", 20, 22, "dos")], (p) => p.replace("/p/", ""));
+    expect(prompt).toContain("2 comentarios");
+    expect(prompt.indexOf("a.ts:20-22 — dos")).toBeLessThan(prompt.indexOf("b.ts:3 — uno"));
   });
 });
