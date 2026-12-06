@@ -196,6 +196,7 @@ export interface MemoryFile {
   path: string;
   group: string;
   exists: boolean;
+  bytes: number;
 }
 
 export const claudeMemory = (path: string) => invoke<MemoryFile[]>("claude_memory", { path });

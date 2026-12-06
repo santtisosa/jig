@@ -20,6 +20,8 @@ pub struct MemoryFile {
     /// proyecto, global, reglas, memoria.
     pub group: String,
     pub exists: bool,
+    /// Bytes del archivo (para estimar cuánto contexto ocupa: ~4 bytes por token).
+    pub bytes: u64,
 }
 
 fn md_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
@@ -39,6 +41,7 @@ pub fn memory_files(home: &Path, project: &Path) -> Vec<MemoryFile> {
     let entry = |label: &str, path: PathBuf, group: &str| MemoryFile {
         label: label.to_string(),
         exists: path.is_file(),
+        bytes: fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
         path: path.to_string_lossy().into_owned(),
         group: group.to_string(),
     };

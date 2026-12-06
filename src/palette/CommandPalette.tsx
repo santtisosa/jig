@@ -277,7 +277,8 @@ function PaletteDialog() {
           section: "Memoria y reglas",
           label: f.label,
           haystack: `${f.group} ${f.label}`,
-          hint: GROUP_LABEL[f.group] ?? f.group,
+          // ~4 bytes por token: cuánto contexto ocupa cada archivo cuando se carga.
+          hint: `${GROUP_LABEL[f.group] ?? f.group} · ~${Math.max(1, Math.round(f.bytes / 4)).toLocaleString("es-UY")} tokens`,
           leading: <FileIcon name={f.path} />,
           run: () => {
             if (!active) return;

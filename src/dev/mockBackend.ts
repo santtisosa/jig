@@ -321,10 +321,10 @@ export function installMockBackend(): void {
         return `${ROOT}/.jig-worktrees/atlas/${String(args.branch).replace(/\//g, "-")}`;
       case "claude_memory":
         return [
-          { label: "CLAUDE.md del proyecto", path: `${path}/CLAUDE.md`, group: "proyecto", exists: false },
-          { label: "CLAUDE.md global", path: `${HOME}/.claude/CLAUDE.md`, group: "global", exists: true },
-          { label: "ecc/common/coding-style.md", path: `${HOME}/.claude/rules/ecc/common/coding-style.md`, group: "reglas", exists: true },
-          { label: "MEMORY.md", path: `${HOME}/.claude/projects/x/memory/MEMORY.md`, group: "memoria", exists: true },
+          { label: "CLAUDE.md del proyecto", path: `${path}/CLAUDE.md`, group: "proyecto", exists: false, bytes: 0 },
+          { label: "CLAUDE.md global", path: `${HOME}/.claude/CLAUDE.md`, group: "global", exists: true, bytes: 2183 },
+          { label: "ecc/common/coding-style.md", path: `${HOME}/.claude/rules/ecc/common/coding-style.md`, group: "reglas", exists: true, bytes: 3026 },
+          { label: "MEMORY.md", path: `${HOME}/.claude/projects/x/memory/MEMORY.md`, group: "memoria", exists: true, bytes: 640 },
         ];
       case "checkpoint_list":
         return [
