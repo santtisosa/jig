@@ -39,6 +39,8 @@ pub struct Branch {
     pub upstream: Option<String>,
     pub ahead: u32,
     pub behind: u32,
+    /// Sin upstream (rama nunca subida), `ahead` cuenta contra esta rama por defecto (`main`, `origin/main`).
+    pub ahead_base: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -224,6 +226,8 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
         .unwrap_or_default();
     let files = parse_porcelain(&raw)
         .into_iter()
+        // Un repo anidado sin trackear (worktrees de agentes en `.claude/worktrees/`, clones) no es un cambio tuyo.
+        .filter(|e| !(e.status == "?" && e.path.ends_with('/') && repo.join(&e.path).join(".git").exists()))
         .map(|StatusEntry { status, path: rel, is_staged, is_unstaged }| {
             let path = repo.join(&rel);
             let (added, removed) = match stats.get(&rel) {
@@ -242,11 +246,39 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
             }
         })
         .collect();
+    let mut branch = parse_branch(&raw);
+    if branch.upstream.is_none() {
+        if let Some((base, ahead)) = branch.head.as_deref().and_then(|head| ahead_of_default(repo, head)) {
+            branch.ahead = ahead;
+            branch.ahead_base = Some(base);
+        }
+    }
     Ok(RepoChanges {
         root: repo.to_string_lossy().into_owned(),
-        branch: parse_branch(&raw),
+        branch,
         files,
     })
+}
+
+/// Rama sin upstream: cuántos commits tiene por encima de la rama por defecto.
+/// `None` si no hay rama por defecto o si estás parado en ella.
+fn ahead_of_default(repo: &Path, head: &str) -> Option<(String, u32)> {
+    let origin_head = git(repo, &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"])
+        .ok()
+        .map(|raw| String::from_utf8_lossy(&raw).trim().to_string())
+        .filter(|s| !s.is_empty());
+    let base = origin_head.or_else(|| {
+        ["main", "master"]
+            .into_iter()
+            .find(|b| git(repo, &["rev-parse", "--verify", "-q", &format!("refs/heads/{b}")]).is_ok())
+            .map(str::to_string)
+    })?;
+    if base == head || base.strip_prefix("origin/") == Some(head) {
+        return None;
+    }
+    let raw = git(repo, &["rev-list", "--count", &format!("{base}..HEAD")]).ok()?;
+    let ahead = String::from_utf8_lossy(&raw).trim().parse().ok()?;
+    Some((base, ahead))
 }
 
 /// `rev-parse --show-toplevel` devuelve la ruta real; si el proyecto se ve vía
@@ -446,5 +478,36 @@ u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
         assert_eq!(changes.files[0].added, Some(1));
         assert_eq!(changes.branch.ahead, 0);
         fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn unpushed_branch_counts_against_main_and_hides_nested_worktrees() {
+        let repo = std::env::temp_dir().join(format!("jig-ahead-{}", std::process::id()));
+        fs::create_dir_all(&repo).unwrap();
+        let commit = |msg: &str| {
+            fs::write(repo.join("a.txt"), msg).unwrap();
+            git(&repo, &["add", "a.txt"]).unwrap();
+            git(&repo, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", msg]).unwrap();
+        };
+        git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        commit("base");
+        git(&repo, &["checkout", "-q", "-b", "pila/x"]).unwrap();
+        commit("uno");
+        commit("dos");
+        // Un worktree de agente anidado, sin trackear.
+        let nested = repo.join(".claude/worktrees/agent-1");
+        fs::create_dir_all(&nested).unwrap();
+        git(&nested, &["init", "-q"]).unwrap();
+        fs::write(nested.join("x.txt"), "x").unwrap();
+
+        let changes = repo_changes(&repo, &repo).unwrap();
+        assert_eq!(changes.branch.upstream, None);
+        assert_eq!((changes.branch.ahead, changes.branch.ahead_base.as_deref()), (2, Some("main")));
+        assert!(changes.files.is_empty(), "el worktree anidado no es un cambio: {:?}", changes.files.iter().map(|f| &f.rel).collect::<Vec<_>>());
+
+        git(&repo, &["checkout", "-q", "main"]).unwrap();
+        let on_main = repo_changes(&repo, &repo).unwrap();
+        assert_eq!((on_main.branch.ahead, on_main.branch.ahead_base), (0, None));
+        fs::remove_dir_all(&repo).unwrap();
     }
 }
