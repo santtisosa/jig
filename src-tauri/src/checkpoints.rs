@@ -137,6 +137,61 @@ fn list(repo: &Path, scope: &str) -> Result<Vec<Checkpoint>, String> {
         .collect()
 }
 
+#[derive(Debug, Serialize, PartialEq)]
+pub struct TurnFile {
+    pub path: String,
+    pub rel: String,
+    /// A, M, D, R…
+    pub status: String,
+    pub added: u64,
+    pub removed: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TurnDiff {
+    pub sha: String,
+    pub label: String,
+    pub created_ms: u64,
+    pub files: Vec<TurnFile>,
+}
+
+/// Qué cambió desde la última foto (la de antes del turno de Claude) hasta ahora.
+fn turn(repo: &Path, scope: &str) -> Result<Option<TurnDiff>, String> {
+    let Some((refname, sha)) = list_refs(repo)?.into_iter().next() else { return Ok(None) };
+    let current = snapshot_tree(repo)?;
+    let spec = pathspec(scope);
+    let status = git(repo, &["diff-tree", "-r", "-z", "--name-status", "--no-renames", &sha, &current, "--", spec])?;
+    let numstat = git(repo, &["diff-tree", "-r", "-z", "--numstat", "--no-renames", &sha, &current, "--", spec])?;
+    // -z: "estado\0ruta\0" y "agregadas\tquitadas\truta\0".
+    let mut counts = std::collections::HashMap::new();
+    for rec in numstat.split('\0').filter(|r| !r.is_empty()) {
+        let mut parts = rec.splitn(3, '\t');
+        let (Some(a), Some(r), Some(path)) = (parts.next(), parts.next(), parts.next()) else { continue };
+        counts.insert(path.to_string(), (a.parse().unwrap_or(0), r.parse().unwrap_or(0)));
+    }
+    let fields: Vec<&str> = status.split('\0').filter(|f| !f.is_empty()).collect();
+    let files = fields
+        .chunks(2)
+        .filter_map(|pair| {
+            let (st, rel) = (pair.first()?, pair.get(1)?);
+            let (added, removed) = counts.get(*rel).copied().unwrap_or((0, 0));
+            Some(TurnFile {
+                path: repo.join(rel).to_string_lossy().into_owned(),
+                rel: rel.to_string(),
+                status: st.to_string(),
+                added,
+                removed,
+            })
+        })
+        .collect();
+    Ok(Some(TurnDiff {
+        created_ms: refname.trim_start_matches(REF_PREFIX).parse().unwrap_or(0),
+        label: git(repo, &["log", "-1", "--format=%s", &sha]).unwrap_or_default(),
+        sha,
+        files,
+    }))
+}
+
 /// Vuelve el working tree a la foto: restaura todo y borra los archivos que no
 /// existían en ella (no ignorados). El index queda como estaba.
 fn pathspec(scope: &str) -> &str {
@@ -194,6 +249,13 @@ pub async fn checkpoint_list(roots: State<'_, Roots>, repo: String, project: Str
 }
 
 #[tauri::command]
+pub async fn checkpoint_turn(roots: State<'_, Roots>, repo: String, project: String) -> Result<Option<TurnDiff>, String> {
+    let repo = roots.check(&repo)?;
+    let scope = scope_of(&roots, &repo, &project)?;
+    blocking(move || turn(&repo, &scope)).await
+}
+
+#[tauri::command]
 pub async fn checkpoint_restore(
     roots: State<'_, Roots>,
     repo: String,
@@ -245,6 +307,10 @@ mod tests {
         fs::write(repo.join("otra/trabajo.txt"), "de otra pestaña").unwrap();
         restore(&repo, &sha, "sub-inexistente").unwrap();
         assert!(repo.join("otra/trabajo.txt").exists(), "scope respeta lo de afuera");
+        let t = turn(&repo, "").unwrap().unwrap();
+        let mut rels: Vec<(&str, &str)> = t.files.iter().map(|f| (f.rel.as_str(), f.status.as_str())).collect();
+        rels.sort();
+        assert_eq!(rels, vec![("a.txt", "M"), ("basura.txt", "A"), ("migración.sql", "A"), ("otra/trabajo.txt", "A")]);
         restore(&repo, &sha, "").unwrap();
         assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "dos");
         assert!(repo.join("nuevo.txt").exists());

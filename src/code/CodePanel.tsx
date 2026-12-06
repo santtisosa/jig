@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import type { Project } from "../api";
@@ -7,6 +7,7 @@ import { totals } from "../lib/gitStatus";
 import { clamp, LIMITS, useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
 import { ChangesView } from "./ChangesView";
+import { TurnView } from "./TurnView";
 import { EditorArea } from "./EditorArea";
 import { FileTree } from "./FileTree";
 import { SearchView } from "./SearchView";
@@ -74,6 +75,24 @@ function ProjectAlert({ project }: { project: Project }) {
   );
 }
 
+/** Cambios: lo sin commitear, o solo lo que hizo Claude en el último turno. */
+function ChangesPanel({ project }: { project: Project }) {
+  const [scope, setScope] = useState<"uncommitted" | "turn">("uncommitted");
+  return (
+    <div className="changes-panel">
+      <div className="segmented changes-scope" role="radiogroup" aria-label="Qué cambios">
+        <button type="button" role="radio" aria-checked={scope === "uncommitted"} className={scope === "uncommitted" ? "is-on" : ""} onClick={() => setScope("uncommitted")}>
+          Sin commitear
+        </button>
+        <button type="button" role="radio" aria-checked={scope === "turn"} className={scope === "turn" ? "is-on" : ""} onClick={() => setScope("turn")} title="Lo que cambió desde antes de tu último mensaje a Claude">
+          Último turno
+        </button>
+      </div>
+      {scope === "uncommitted" ? <ChangesView project={project} /> : <TurnView project={project} />}
+    </div>
+  );
+}
+
 /** Panel derecho: lista (Cambios / Archivos) arriba y editor con pestañas abajo. */
 export function CodePanel({
   project,
@@ -114,7 +133,7 @@ export function CodePanel({
             className="code-list"
             style={{ flexBasis: `${listRatio * 100}%` }}
           >
-            {view === "changes" && <ChangesView project={project} />}
+            {view === "changes" && <ChangesPanel project={project} />}
             {view === "files" && <FileTree project={project} />}
             {view === "search" && <SearchView project={project} />}
           </div>

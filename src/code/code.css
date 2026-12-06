@@ -793,3 +793,20 @@
   border-left: 5px solid #f75d59;
   transform: translateY(calc(100% - 4px));
 }
+
+/* ── alcance de Cambios (sin commitear / último turno) ── */
+.changes-panel {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.changes-scope {
+  flex: none;
+  align-self: flex-start;
+  margin: var(--s-2) var(--s-3) var(--s-1);
+}
+.changes-panel > :last-child {
+  flex: 1;
+  min-height: 0;
+}

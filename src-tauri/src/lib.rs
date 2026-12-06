@@ -62,6 +62,7 @@ pub fn run() {
             checkpoints::checkpoint_create,
             checkpoints::checkpoint_list,
             checkpoints::checkpoint_restore,
+            checkpoints::checkpoint_turn,
             claude_assets::claude_commands,
             claude_memory::claude_memory,
             config::load_config,

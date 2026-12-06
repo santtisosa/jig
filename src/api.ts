@@ -430,3 +430,20 @@ export const harnessStop = (id: string) => invoke<void>("harness_stop", { id });
 export const harnessFollowup = (id: string, prompt: string) => invoke<void>("harness_followup", { id, prompt });
 export const harnessDone = (id: string) => invoke<void>("harness_done", { id });
 export const harnessDiscard = (id: string) => invoke<void>("harness_discard", { id });
+
+// ── Último turno (checkpoints.rs) ───────────────────────────────────────────
+export interface TurnFile {
+  path: string;
+  rel: string;
+  status: string;
+  added: number;
+  removed: number;
+}
+export interface TurnDiff {
+  sha: string;
+  label: string;
+  created_ms: number;
+  files: TurnFile[];
+}
+export const checkpointTurn = (repo: string, project: string) =>
+  invoke<TurnDiff | null>("checkpoint_turn", { repo, project });

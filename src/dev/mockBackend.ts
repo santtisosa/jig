@@ -424,6 +424,16 @@ export function installMockBackend(): void {
       case "harness_done":
       case "harness_discard":
         return null;
+      case "checkpoint_turn":
+        return {
+          sha: "a".repeat(40),
+          label: "Antes del turno de Claude · 22:41",
+          created_ms: Date.now() - 600_000,
+          files: [
+            { path: `${args.project}/src/lib/format.ts`, rel: "src/lib/format.ts", status: "M", added: 9, removed: 2 },
+            { path: `${args.project}/src/components/Table.tsx`, rel: "src/components/Table.tsx", status: "A", added: 64, removed: 0 },
+          ],
+        };
       case "pty_foreground":
         return "claude";
       case "claude_bridge_start": {
