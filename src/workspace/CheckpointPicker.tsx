@@ -12,11 +12,14 @@ const CONFIRM_MS = 3000;
 interface CheckpointPickerProps {
   project: Project;
   repoRoot: string;
+  /** Todos los repos del proyecto: si hay más de uno, se elige cuál. */
+  repos: string[];
+  onChooseRepo: (root: string) => void;
   onClose: () => void;
 }
 
 /** Fotos del working tree tomadas antes de cada turno de Claude; restaurar vuelve a esa foto. */
-export function CheckpointPicker({ project, repoRoot, onClose }: CheckpointPickerProps) {
+export function CheckpointPicker({ project, repoRoot, repos, onChooseRepo, onClose }: CheckpointPickerProps) {
   const [items, setItems] = useState<Checkpoint[] | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -24,7 +27,7 @@ export function CheckpointPicker({ project, repoRoot, onClose }: CheckpointPicke
   const rootRef = useRef<HTMLDivElement>(null);
 
   const load = () =>
-    checkpointList(repoRoot)
+    checkpointList(repoRoot, project.path)
       .then(setItems)
       .catch((e: unknown) => {
         toast.error("No pude leer los checkpoints", errorText(e));
@@ -62,7 +65,7 @@ export function CheckpointPicker({ project, repoRoot, onClose }: CheckpointPicke
     if (confirming !== c.sha) return setConfirming(c.sha);
     setConfirming(null);
     setIsBusy(true);
-    checkpointRestore(repoRoot, c.sha)
+    checkpointRestore(repoRoot, project.path, c.sha)
       .then(() => {
         toast.ok("Volviste al checkpoint", "El estado de recién quedó guardado como otro checkpoint.");
         void load();
@@ -85,6 +88,22 @@ export function CheckpointPicker({ project, repoRoot, onClose }: CheckpointPicke
 
   return (
     <div ref={rootRef} className="branch-picker session-picker" role="dialog" aria-label="Checkpoints">
+      {repos.length > 1 && (
+        <div className="checkpoint-repos" role="radiogroup" aria-label="Repo">
+          {repos.map((root) => (
+            <button
+              key={root}
+              type="button"
+              role="radio"
+              aria-checked={root === repoRoot}
+              className={`checkpoint-repo ${root === repoRoot ? "is-on" : ""}`}
+              onClick={() => onChooseRepo(root)}
+            >
+              {root.slice(root.lastIndexOf("/") + 1)}
+            </button>
+          ))}
+        </div>
+      )}
       <button type="button" className="branch-item session-new" onClick={() => void snapshotNow()} disabled={isBusy}>
         <Camera size={14} strokeWidth={1.75} aria-hidden />
         <span className="branch-name">Guardar checkpoint ahora</span>

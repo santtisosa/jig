@@ -184,8 +184,10 @@ export interface Checkpoint {
 
 export const checkpointCreate = (repo: string, label: string) =>
   invoke<string | null>("checkpoint_create", { repo, label });
-export const checkpointList = (repo: string) => invoke<Checkpoint[]>("checkpoint_list", { repo });
-export const checkpointRestore = (repo: string, sha: string) => invoke<void>("checkpoint_restore", { repo, sha });
+export const checkpointList = (repo: string, project: string) =>
+  invoke<Checkpoint[]>("checkpoint_list", { repo, project });
+export const checkpointRestore = (repo: string, project: string, sha: string) =>
+  invoke<void>("checkpoint_restore", { repo, project, sha });
 
 /** Espejo de `claude_memory.rs`. */
 export interface MemoryFile {

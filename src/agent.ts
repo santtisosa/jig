@@ -69,7 +69,15 @@ function finish(project: string): void {
  * sale mal, se vuelve atrás desde el encabezado. Repos sin cambios no se fotografían
  * dos veces (el backend descarta fotos idénticas).
  */
-function snapshotBeforeTurn(project: string): void {
+/** Un checkpoint por turno como mucho cada tanto (Enter repetidos, correcciones rápidas). */
+const SNAPSHOT_MIN_GAP_MS = 20_000;
+const lastSnapshot = new Map<string, number>();
+
+/** Se llama cuando el usuario manda un mensaje a Claude (Enter o compositor). */
+export function snapshotBeforeTurn(project: string): void {
+  const now = Date.now();
+  if (now - (lastSnapshot.get(project) ?? 0) < SNAPSHOT_MIN_GAP_MS) return;
+  lastSnapshot.set(project, now);
   const repos = useGit.getState().byProject[project]?.repos ?? [];
   const label = `Antes del turno de Claude · ${new Date().toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" })}`;
   for (const repo of repos) {
@@ -86,10 +94,7 @@ export function reportInput(project: string): void {
 export function reportActivity(project: string): void {
   const isEcho = Date.now() - (lastInput.get(project) ?? 0) < ECHO_WINDOW_MS;
   if (isEcho && !workStarted.has(project)) return;
-  if (!workStarted.has(project)) {
-    workStarted.set(project, Date.now());
-    snapshotBeforeTurn(project);
-  }
+  if (!workStarted.has(project)) workStarted.set(project, Date.now());
   useAgent.getState().setStatus(project, "working");
   clearTimeout(quietTimers.get(project));
   quietTimers.set(project, setTimeout(() => finish(project), QUIET_MS));

@@ -95,6 +95,7 @@ interface JigState {
   /** Comando de arranque elegido para la terminal de Claude (retomar una conversación). */
   sessionStartup: Record<string, string>;
   setSessionStartup: (project: string, startup: string) => void;
+  mainRestarts: Record<string, number>;
   taskPanes: Record<string, TaskPane[]>;
   /** Pestaña de terminal extra elegida por proyecto (`cfg:<i>` o el id de la tarea). */
   activeExtra: Record<string, string>;
@@ -166,7 +167,12 @@ export const useJig = create<JigState>()(
         set((s) => ({ taskPanes: { ...s.taskPanes, [project]: (s.taskPanes[project] ?? []).filter((t) => t.id !== id) } })),
       setActiveExtra: (project, id) => set((s) => ({ activeExtra: { ...s.activeExtra, [project]: id } })),
       setSessionStartup: (project, startup) =>
-        set((s) => ({ sessionStartup: { ...s.sessionStartup, [project]: startup } })),
+        set((s) => ({
+          sessionStartup: { ...s.sessionStartup, [project]: startup },
+          // Solo la terminal de Claude se relanza (las extra, ej. factory, siguen).
+          mainRestarts: { ...s.mainRestarts, [project]: (s.mainRestarts[project] ?? 0) + 1 },
+        })),
+      mainRestarts: {},
       collapsedGroups: [],
       codeView: "changes",
       tabs: {},

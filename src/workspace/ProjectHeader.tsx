@@ -160,10 +160,11 @@ function SessionsButton({ project }: { project: Project }) {
 function CheckpointsButton({ project }: { project: Project }) {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const [isOpen, setIsOpen] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
   const close = useCallback(() => setIsOpen(false), []);
-  // Un repo: ese. Varios (Entraste UY): el que tiene cambios (o el primero).
-  const repo = repos?.find((r) => r.files.length > 0) ?? repos?.[0];
-  if (!repo) return null;
+  // Varios repos (feedlot: customERP + backend + frontend): se elige cuál; por defecto el que tiene cambios.
+  const repo = repos?.find((r) => r.root === chosen) ?? repos?.find((r) => r.files.length > 0) ?? repos?.[0];
+  if (!repo || !repos) return null;
   return (
     <span className="branch-anchor">
       <IconButton
@@ -172,7 +173,16 @@ function CheckpointsButton({ project }: { project: Project }) {
         isActive={isOpen}
         onClick={() => setIsOpen(!isOpen)}
       />
-      {isOpen && <CheckpointPicker project={project} repoRoot={repo.root} onClose={close} />}
+      {isOpen && (
+        <CheckpointPicker
+          key={repo.root}
+          project={project}
+          repoRoot={repo.root}
+          repos={repos.map((r) => r.root)}
+          onChooseRepo={setChosen}
+          onClose={close}
+        />
+      )}
     </span>
   );
 }

@@ -33,7 +33,6 @@ const SESSION_ID = /^[0-9a-f-]{8,64}$/i;
 export function SessionPicker({ project, onClose }: { project: Project; onClose: () => void }) {
   const [sessions, setSessions] = useState<ClaudeSession[] | null>(null);
   const setSessionStartup = useJig((s) => s.setSessionStartup);
-  const restartProject = useJig((s) => s.restartProject);
   // Se respeta el comando del proyecto (flags, wrappers): solo se le agrega --resume.
   const base = project.command?.trim() || "claude";
   const rootRef = useRef<HTMLDivElement>(null);
@@ -64,9 +63,8 @@ export function SessionPicker({ project, onClose }: { project: Project; onClose:
   }, [onClose]);
 
   const start = (startup: string) => {
+    // Siempre relanza la terminal de Claude (elegir la misma o "Nueva" dos veces también).
     setSessionStartup(project.name, startup);
-    // Siempre relanza (elegir la misma o "Nueva" dos veces no puede quedar sin efecto).
-    restartProject(project.name);
     onClose();
   };
 

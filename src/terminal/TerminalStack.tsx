@@ -29,6 +29,7 @@ interface ExtraPane {
 function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
   // Cambiar de conversación cambia el comando: TerminalPane relanza la PTY sola.
   const sessionStartup = useJig((s) => s.sessionStartup[project.name]);
+  const mainRestart = useJig((s) => s.mainRestarts[project.name] ?? 0);
   const tasks = useJig((s) => s.taskPanes[project.name]);
   const selectedId = useJig((s) => s.activeExtra[project.name]);
   const setActiveExtra = useJig((s) => s.setActiveExtra);
@@ -64,6 +65,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
     <div ref={containerRef} className="project-terms" hidden={!isActive}>
       <div className="term-main">
         <TerminalPane
+          key={mainRestart}
           cwd={project.path}
           startup={sessionStartup ?? project.command ?? DEFAULT_COMMAND}
           isVisible={isActive}

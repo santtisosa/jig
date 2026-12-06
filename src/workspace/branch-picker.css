@@ -134,3 +134,22 @@
 .checkpoint-item .btn {
   flex: none;
 }
+
+.checkpoint-repos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: var(--s-2) var(--s-2) 0;
+}
+.checkpoint-repo {
+  height: 22px;
+  padding: 0 var(--s-2);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.checkpoint-repo.is-on {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}

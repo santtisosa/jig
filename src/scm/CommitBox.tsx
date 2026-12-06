@@ -61,7 +61,7 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
   const generate = () =>
     withBusy("ai", async () => {
       try {
-        if (staged.length === 0) await gitStage(repo.root, repo.files.map((f) => f.path));
+        // Sin nada en stage, el backend describe todo lo cambiado (no stagea por su cuenta).
         setMessage(await aiCommitMessage(repo.root));
       } catch (e) {
         toast.error("Claude no pudo escribir el mensaje", errorText(e));

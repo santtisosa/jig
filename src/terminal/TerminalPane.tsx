@@ -9,7 +9,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
-import { reportActivity, reportInput, resetAgent } from "../agent";
+import { reportActivity, reportInput, resetAgent, snapshotBeforeTurn } from "../agent";
 import { useJig, type Prefs } from "../store";
 import { fileLinkProvider } from "./fileLinks";
 import { registerMainTerminal } from "./registry";
@@ -150,7 +150,11 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
 
     const input = term.onData((data) => {
       if (hasExited && data === "\r") return spawn();
-      if (agentRef.current) reportInput(agentRef.current);
+      if (agentRef.current) {
+        reportInput(agentRef.current);
+        // Enter en la terminal de Claude = empieza un turno: checkpoint antes.
+        if (data.includes("\r")) snapshotBeforeTurn(agentRef.current);
+      }
       if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
     });
     const resize = term.onResize(({ cols, rows }) => {

@@ -96,14 +96,17 @@ pub struct Checkpoint {
     pub changed_files: usize,
 }
 
-fn list(repo: &Path) -> Result<Vec<Checkpoint>, String> {
+/// `scope`: carpeta del proyecto relativa al repo (vacía = todo el repo). Varias
+/// pestañas comparten el repo de customERP: cada una ve y restaura solo lo suyo.
+fn list(repo: &Path, scope: &str) -> Result<Vec<Checkpoint>, String> {
     let current = snapshot_tree(repo)?;
     list_refs(repo)?
         .into_iter()
         .map(|(refname, sha)| {
             let created_ms = refname.trim_start_matches(REF_PREFIX).parse().unwrap_or(0);
             let label = git(repo, &["log", "-1", "--format=%s", &sha]).unwrap_or_default();
-            let names = git(repo, &["diff-tree", "-r", "--name-only", &sha, &current]).unwrap_or_default();
+            let names = git(repo, &["diff-tree", "-r", "--name-only", &sha, &current, "--", pathspec(scope)])
+                .unwrap_or_default();
             let changed_files = names.lines().filter(|l| !l.is_empty()).count();
             Ok(Checkpoint { sha, created_ms, label, changed_files })
         })
@@ -112,21 +115,29 @@ fn list(repo: &Path) -> Result<Vec<Checkpoint>, String> {
 
 /// Vuelve el working tree a la foto: restaura todo y borra los archivos que no
 /// existían en ella (no ignorados). El index queda como estaba.
-fn restore(repo: &Path, sha: &str) -> Result<(), String> {
+fn pathspec(scope: &str) -> &str {
+    if scope.is_empty() { "." } else { scope }
+}
+
+fn restore(repo: &Path, sha: &str, scope: &str) -> Result<(), String> {
+    let spec = pathspec(scope);
     // -z: rutas con acentos o espacios llegan tal cual (sin las comillas de core.quotePath).
-    let in_snapshot: std::collections::HashSet<String> = git(repo, &["ls-tree", "-r", "-z", "--name-only", sha])?
+    let in_snapshot: std::collections::HashSet<String> = git(repo, &["ls-tree", "-r", "-z", "--name-only", sha, "--", spec])?
         .split('\0')
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .collect();
-    let now = git(repo, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
+    let now = git(repo, &["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", spec])?;
     for rel in now.split('\0').filter(|r| !r.is_empty() && !in_snapshot.contains(*r)) {
         let path = repo.join(rel);
         if path.is_file() {
             fs::remove_file(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;
         }
     }
-    git(repo, &["restore", &format!("--source={sha}"), "--worktree", "--", "."])?;
+    // Si la carpeta no existía en la foto, no hay nada que restaurar (solo se borró lo nuevo).
+    if !in_snapshot.is_empty() {
+        git(repo, &["restore", &format!("--source={sha}"), "--worktree", "--", spec])?;
+    }
     Ok(())
 }
 
@@ -140,22 +151,35 @@ pub async fn checkpoint_create(roots: State<'_, Roots>, repo: String, label: Str
     blocking(move || create(&repo, &label)).await
 }
 
-#[tauri::command]
-pub async fn checkpoint_list(roots: State<'_, Roots>, repo: String) -> Result<Vec<Checkpoint>, String> {
-    let repo = roots.check(&repo)?;
-    blocking(move || list(&repo)).await
+/// Carpeta del proyecto relativa al repo ("" si el proyecto es el repo entero).
+fn scope_of(roots: &Roots, repo: &Path, project: &str) -> Result<String, String> {
+    let project = roots.check(project)?;
+    Ok(project.strip_prefix(repo).map(|r| r.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
 #[tauri::command]
-pub async fn checkpoint_restore(roots: State<'_, Roots>, repo: String, sha: String) -> Result<(), String> {
+pub async fn checkpoint_list(roots: State<'_, Roots>, repo: String, project: String) -> Result<Vec<Checkpoint>, String> {
     let repo = roots.check(&repo)?;
+    let scope = scope_of(&roots, &repo, &project)?;
+    blocking(move || list(&repo, &scope)).await
+}
+
+#[tauri::command]
+pub async fn checkpoint_restore(
+    roots: State<'_, Roots>,
+    repo: String,
+    project: String,
+    sha: String,
+) -> Result<(), String> {
+    let repo = roots.check(&repo)?;
+    let scope = scope_of(&roots, &repo, &project)?;
     if !is_sha(&sha) {
         return Err("checkpoint inválido".into());
     }
     blocking(move || {
         // Red de seguridad: antes de volver atrás, se guarda el estado actual.
         create(&repo, "Antes de restaurar un checkpoint")?;
-        restore(&repo, &sha)
+        restore(&repo, &sha, &scope)
     })
     .await
 }
@@ -186,8 +210,13 @@ mod tests {
         fs::write(repo.join("a.txt"), "tres").unwrap();
         fs::write(repo.join("basura.txt"), "x").unwrap();
         fs::write(repo.join("migración.sql"), "x").unwrap();
-        assert_eq!(list(&repo).unwrap()[0].changed_files, 3);
-        restore(&repo, &sha).unwrap();
+        assert_eq!(list(&repo, "").unwrap()[0].changed_files, 3);
+        // Restaurar solo una subcarpeta no toca lo de afuera.
+        fs::create_dir_all(repo.join("otra")).unwrap();
+        fs::write(repo.join("otra/trabajo.txt"), "de otra pestaña").unwrap();
+        restore(&repo, &sha, "sub-inexistente").unwrap();
+        assert!(repo.join("otra/trabajo.txt").exists(), "scope respeta lo de afuera");
+        restore(&repo, &sha, "").unwrap();
         assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "dos");
         assert!(repo.join("nuevo.txt").exists());
         assert!(!repo.join("basura.txt").exists());

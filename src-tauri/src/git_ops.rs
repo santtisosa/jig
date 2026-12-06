@@ -127,24 +127,32 @@ pub async fn git_unstage(roots: State<'_, Roots>, repo: String, files: Vec<Strin
 pub async fn git_discard(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
     let repo = roots.check(&repo)?;
     let rels = rel_paths(&roots, &repo, &files)?;
-    blocking(move || {
-        let tracked_out = run(git_cmd(&repo, &with_paths(&["ls-files", "-z"], &rels)), None, LOCAL_TIMEOUT)?;
-        let tracked: Vec<String> = tracked_out.split('\0').filter(|s| !s.is_empty()).map(str::to_string).collect();
-        let untracked: Vec<&String> = rels.iter().filter(|r| !tracked.contains(r)).collect();
-        if !tracked.is_empty() {
-            let args = with_paths(&["restore", "--worktree"], &tracked);
-            run(git_cmd(&repo, &args), None, LOCAL_TIMEOUT)?;
+    blocking(move || discard(&repo, &rels)).await
+}
+
+fn discard(repo: &Path, rels: &[String]) -> Result<(), String> {
+    let tracked_out = run(git_cmd(repo, &with_paths(&["ls-files", "-z"], rels)), None, LOCAL_TIMEOUT)?;
+    let tracked: Vec<String> = tracked_out.split('\0').filter(|s| !s.is_empty()).map(str::to_string).collect();
+    let untracked: Vec<&String> = rels.iter().filter(|r| !tracked.contains(r)).collect();
+    if !tracked.is_empty() {
+        let args = with_paths(&["restore", "--worktree"], &tracked);
+        run(git_cmd(repo, &args), None, LOCAL_TIMEOUT)?;
+    }
+    for rel in untracked {
+        let path = repo.join(rel);
+        // Solo archivos: nunca se borra una carpeta entera desde acá.
+        if path.is_file() {
+            std::fs::remove_file(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;
         }
-        for rel in untracked {
-            let path = repo.join(rel);
-            // Solo archivos: nunca se borra una carpeta entera desde acá.
-            if path.is_file() {
-                std::fs::remove_file(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;
-            }
-        }
-        Ok(())
-    })
-    .await
+    }
+    Ok(())
+}
+
+/// Archivos en stage fuera de `scope` (carpeta relativa al repo).
+fn staged_outside(repo: &Path, scope: &str) -> Result<Vec<String>, String> {
+    let staged = run(git_cmd(repo, &["diff", "--cached", "--name-only", "-z"]), None, LOCAL_TIMEOUT)?;
+    let prefix = format!("{scope}/");
+    Ok(staged.split('\0').filter(|f| !f.is_empty() && !f.starts_with(&prefix)).map(str::to_string).collect())
 }
 
 /// `scope`: carpeta del proyecto cuando es una subcarpeta del repo (feedlot dentro
@@ -170,9 +178,7 @@ pub async fn git_commit(
     };
     blocking(move || {
         if let Some(scope) = scope_rel {
-            let staged = run(git_cmd(&repo, &["diff", "--cached", "--name-only", "-z"]), None, LOCAL_TIMEOUT)?;
-            let prefix = format!("{scope}/");
-            let outside: Vec<&str> = staged.split('\0').filter(|f| !f.is_empty() && !f.starts_with(&prefix)).collect();
+            let outside = staged_outside(&repo, &scope)?;
             if !outside.is_empty() {
                 return Err(format!(
                     "Hay {} archivo(s) en stage fuera de esta carpeta (ej. {}). Sacalos del stage o commiteá desde el proyecto del repo.",
@@ -295,11 +301,11 @@ pub async fn git_switch(roots: State<'_, Roots>, repo: String, branch: String, c
     .await
 }
 
-/// Carpeta hermana del repo donde viven los worktrees de Jig: `<repo>/../.jig-worktrees/<repo>/<rama>`.
-fn worktree_dir(repo: &Path, branch: &str) -> Result<PathBuf, String> {
+/// Carpeta neutral para los worktrees de Jig: `~/.jig-worktrees/<repo>/<rama>`.
+/// Fuera del repo (y de repos que lo contengan): no ensucia ningún `git status`.
+fn worktree_dir(home: &Path, repo: &Path, branch: &str) -> Result<PathBuf, String> {
     let name = repo.file_name().ok_or("ruta inválida")?.to_string_lossy().into_owned();
-    let parent = repo.parent().ok_or("ruta inválida")?;
-    Ok(parent.join(".jig-worktrees").join(name).join(branch.replace('/', "-")))
+    Ok(home.join(".jig-worktrees").join(name).join(branch.replace('/', "-")))
 }
 
 /// Worktree nuevo en una rama nueva para correr otro Claude en paralelo sin
@@ -311,7 +317,7 @@ pub async fn git_worktree_add(roots: State<'_, Roots>, repo: String, branch: Str
         return Err(format!("\"{branch}\" no es un nombre de rama válido"));
     }
     blocking(move || {
-        let dir = worktree_dir(&repo, &branch)?;
+        let dir = worktree_dir(&dirs::home_dir().ok_or("sin home")?, &repo, &branch)?;
         if dir.exists() {
             return Err(format!("ya existe {}", dir.display()));
         }
@@ -404,9 +410,18 @@ pub async fn git_file_at(roots: State<'_, Roots>, path: String, rev: String) -> 
 pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String) -> Result<String, String> {
     let repo = roots.check(&repo)?;
     blocking(move || {
+        // Lo que hay en stage; si no hay nada, todo lo cambiado (sin stagear nada por su cuenta).
         let mut diff = run(git_cmd(&repo, &["diff", "--cached", "--stat", "--patch"]), None, LOCAL_TIMEOUT)?;
         if diff.trim().is_empty() {
-            return Err("no hay nada en stage: stageá archivos primero".into());
+            diff = run(git_cmd(&repo, &["diff", "HEAD", "--stat", "--patch"]), None, LOCAL_TIMEOUT).unwrap_or_default();
+            let untracked = run(git_cmd(&repo, &["ls-files", "--others", "--exclude-standard"]), None, LOCAL_TIMEOUT)
+                .unwrap_or_default();
+            if !untracked.trim().is_empty() {
+                diff.push_str(&format!("\nArchivos nuevos:\n{untracked}"));
+            }
+        }
+        if diff.trim().is_empty() {
+            return Err("no hay cambios para describir".into());
         }
         if let Some((cut, _)) = diff.char_indices().nth(MAX_DIFF_CHARS) {
             diff.truncate(cut);
@@ -423,7 +438,10 @@ pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String) -> Result<
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
         let mut cmd = Command::new(shell);
         // Login shell: `claude` vive en el PATH del usuario. El prompt va por stdin.
-        cmd.args(["-l", "-c", "claude -p --model haiku"]).current_dir(&repo);
+        // Sin persistir sesión y fuera del repo: no aparece en "Conversaciones" ni lo
+        // retoma el próximo `claude --continue` del proyecto.
+        cmd.args(["-l", "-c", "claude -p --model haiku --no-session-persistence"])
+            .current_dir(std::env::temp_dir());
         let message = run(cmd, Some(&prompt), AI_TIMEOUT)?;
         let message = message.trim().trim_matches('`').trim().to_string();
         if message.is_empty() {
@@ -449,8 +467,8 @@ mod tests {
 
     #[test]
     fn worktree_dir_is_a_sibling_folder() {
-        let dir = worktree_dir(Path::new("/p/code/api"), "feat/login").unwrap();
-        assert_eq!(dir, Path::new("/p/code/.jig-worktrees/api/feat-login"));
+        let dir = worktree_dir(Path::new("/h"), Path::new("/p/code/api"), "feat/login").unwrap();
+        assert_eq!(dir, Path::new("/h/.jig-worktrees/api/feat-login"));
     }
 
     #[test]
@@ -459,6 +477,50 @@ mod tests {
         assert!(!is_valid_branch("-f"));
         assert!(!is_valid_branch("a..b"));
         assert!(!is_valid_branch("con espacio"));
+    }
+
+    fn temp_repo(name: &str) -> PathBuf {
+        let repo = std::env::temp_dir().join(format!("jig-ops-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        std::fs::create_dir_all(&repo).unwrap();
+        let g = |args: &[&str]| run(git_cmd(&repo, args), None, LOCAL_TIMEOUT).unwrap();
+        g(&["init", "-q"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "t"]);
+        repo
+    }
+
+    #[test]
+    fn discard_keeps_staged_hunks_and_deletes_untracked() {
+        let repo = temp_repo("discard");
+        let g = |args: &[&str]| run(git_cmd(&repo, args), None, LOCAL_TIMEOUT).unwrap();
+        std::fs::write(repo.join("a.txt"), "base\n").unwrap();
+        std::fs::write(repo.join("ñandú.txt"), "base\n").unwrap();
+        g(&["add", "-A"]);
+        run(git_cmd(&repo, &["commit", "-q", "-F", "-"]), Some("base"), LOCAL_TIMEOUT).unwrap();
+        // MM: un cambio en stage y otro sin stagear encima.
+        std::fs::write(repo.join("a.txt"), "staged\n").unwrap();
+        g(&["add", "a.txt"]);
+        std::fs::write(repo.join("a.txt"), "staged\nsin stagear\n").unwrap();
+        std::fs::write(repo.join("ñandú.txt"), "cambio\n").unwrap();
+        std::fs::write(repo.join("nuevo.txt"), "x").unwrap();
+        discard(&repo, &["a.txt".into(), "ñandú.txt".into(), "nuevo.txt".into()]).unwrap();
+        assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "staged\n", "lo stageado se conserva");
+        assert_eq!(std::fs::read_to_string(repo.join("ñandú.txt")).unwrap(), "base\n");
+        assert!(!repo.join("nuevo.txt").exists());
+        std::fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn detects_staged_files_outside_the_project_folder() {
+        let repo = temp_repo("scope");
+        let g = |args: &[&str]| run(git_cmd(&repo, args), None, LOCAL_TIMEOUT).unwrap();
+        std::fs::create_dir_all(repo.join("clientes/feedlot")).unwrap();
+        std::fs::write(repo.join("clientes/feedlot/go.mod"), "x").unwrap();
+        std::fs::write(repo.join("otro.txt"), "y").unwrap();
+        g(&["add", "-A"]);
+        assert_eq!(staged_outside(&repo, "clientes/feedlot").unwrap(), vec!["otro.txt".to_string()]);
+        std::fs::remove_dir_all(&repo).unwrap();
     }
 
     #[test]

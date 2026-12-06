@@ -7,6 +7,7 @@ import { fuzzyRank } from "../lib/fuzzy";
 import { useJig } from "../store";
 import { Highlight, Kbd } from "../ui/primitives";
 import { toast } from "../ui/toast";
+import { snapshotBeforeTurn } from "../agent";
 import { sendRawToClaude } from "./registry";
 
 /** Historial de prompts enviados desde el compositor, por proyecto (↑ / ↓). */
@@ -65,6 +66,7 @@ export function Composer({ project, onClose }: { project: Project; onClose: () =
   const send = () => {
     const prompt = text.trim();
     if (!prompt) return;
+    snapshotBeforeTurn(project.name);
     if (!sendRawToClaude(project.path, prompt)) {
       toast.error("La terminal de Claude no está lista", "Esperá a que arranque e intentá de nuevo.");
       return;
