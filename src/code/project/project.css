@@ -251,3 +251,41 @@
   justify-self: start;
   margin: var(--s-1) var(--s-2);
 }
+
+/* ── docker ───────────────────────────────────── */
+.docker-row {
+  gap: var(--s-3);
+}
+.docker-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+.docker-dot.is-running {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+.docker-dot.is-restarting,
+.docker-dot.is-paused {
+  background: var(--warning);
+}
+.docker-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+.docker-meta {
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.docker-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

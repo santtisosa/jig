@@ -3,6 +3,7 @@ import { PortRow } from "../../workspace/HeaderIndicators";
 import { portsOf, usePorts } from "../../ports";
 import { CiSection } from "./CiSection";
 import { DeploySection } from "./DeploySection";
+import { DockerSection } from "./DockerSection";
 import { DepsSection } from "./DepsSection";
 import { IssuesSection } from "./IssuesSection";
 import { Note, Section } from "./shared";
@@ -32,6 +33,7 @@ export function ProjectView({ project }: { project: Project }) {
       <TodosSection project={project} />
       <ChatsSection project={project} />
       <PortsSection project={project} />
+      <DockerSection project={project} />
       <CiSection project={project} />
       <IssuesSection project={project} />
       <DeploySection project={project} />

@@ -261,6 +261,19 @@ export interface CiRun {
   createdAt: string;
   event: string;
 }
+export interface Container {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  ports: string;
+  compose_dir: string | null;
+  compose_service: string | null;
+}
+export const dockerContainers = () => invoke<Container[]>("docker_containers");
+export const dockerAction = (id: string, action: "start" | "stop" | "restart") => invoke<void>("docker_action", { id, action });
+export const dockerLogs = (id: string) => invoke<string>("docker_logs", { id });
 export const ciRuns = (repo: string, branch: string) => invoke<CiRun[]>("ci_runs", { repo, branch });
 export const ciFailedLog = (repo: string, runId: number) => invoke<string>("ci_failed_log", { repo, runId });
 export const ciRerunFailed = (repo: string, runId: number) => invoke<void>("ci_rerun_failed", { repo, runId });

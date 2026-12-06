@@ -2,6 +2,7 @@ mod checkpoints;
 mod ci;
 mod cloudrun;
 mod deps;
+mod docker;
 mod issues;
 mod mcp;
 mod ports;
@@ -105,6 +106,9 @@ pub fn run() {
             ports::listening_ports,
             ports::kill_port,
             ci::ci_runs,
+            docker::docker_containers,
+            docker::docker_action,
+            docker::docker_logs,
             ci::ci_failed_log,
             ci::ci_rerun_failed,
             issues::github_issues,

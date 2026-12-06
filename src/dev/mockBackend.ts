@@ -465,6 +465,15 @@ export function installMockBackend(): void {
         ];
       case "kill_port":
         return null;
+      case "docker_containers":
+        return [
+          { id: "ef438029cfe7", name: "atlas-db-1", image: "mysql:8.4", state: "running", status: "Up 6 hours", ports: "127.0.0.1:3317->3306/tcp", compose_dir: null, compose_service: "db" },
+          { id: "3e1087e2d94f", name: "atlas-redis-1", image: "redis:7", state: "exited", status: "Exited (0) 2 days ago", ports: "", compose_dir: null, compose_service: "redis" },
+        ];
+      case "docker_action":
+        return null;
+      case "docker_logs":
+        return "2026-12-06T03:10:00Z [Note] mysqld: ready for connections.\n2026-12-06T03:12:44Z [Warning] Aborted connection 12 to db: 'atlas'";
       case "ci_runs": {
         const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
         return [
