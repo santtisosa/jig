@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Copy, ExternalLink, Gauge, Globe, Radio, Square } from "lucide-react";
+import { Camera, Copy, ExternalLink, Gauge, Globe, Radio, Square } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { errorText, killPort, type ListeningPort, type Project } from "../api";
+import { errorText, killPort, portScreenshot, type ListeningPort, type Project } from "../api";
+import { askClaude } from "../lib/askClaude";
 import { useAgent } from "../agent";
 import { parseInstant, relativeTime } from "../lib/time";
 import { portsOf, usePorts, useTunnels } from "../ports";
@@ -183,7 +184,30 @@ function ShareButton({ port }: { port: number }) {
   );
 }
 
-export function PortRow({ port }: { port: ListeningPort }) {
+/** Captura del dev server (Chrome sin ventana) que va a la sesión de Claude del proyecto. */
+function ShotButton({ port, project }: { port: number; project: Project }) {
+  const [isBusy, setIsBusy] = useState(false);
+  const shoot = () => {
+    setIsBusy(true);
+    portScreenshot(project.path, port)
+      .then((file) =>
+        askClaude(
+          project,
+          `Mirá esta captura de http://localhost:${port} (1280×800): ${file}\nDecime qué ves y si algo se ve roto o distinto de lo que estamos haciendo.`,
+        ),
+      )
+      .catch((e: unknown) => toast.error("No pude sacar la captura", errorText(e)))
+      .finally(() => setIsBusy(false));
+  };
+  if (isBusy) return <Spinner size={12} />;
+  return (
+    <button type="button" className="icon-btn" aria-label={`Captura de :${port} para Claude`} title="Captura para Claude" onClick={shoot}>
+      <Camera size={14} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
+export function PortRow({ port, project }: { port: ListeningPort; project?: Project }) {
   const [isConfirming, setIsConfirming] = useState(false);
   const url = `http://localhost:${port.port}`;
   const stop = () => {
@@ -221,6 +245,7 @@ export function PortRow({ port }: { port: ListeningPort }) {
       >
         <Copy size={14} strokeWidth={1.75} aria-hidden />
       </button>
+      {project && <ShotButton port={port.port} project={project} />}
       <ShareButton port={port.port} />
       <button
         type="button"
@@ -267,7 +292,7 @@ export function PortsPill({ project }: { project: Project }) {
           </div>
           <div className="popover-body">
             {ports.map((p) => (
-              <PortRow key={`${p.pid}:${p.port}`} port={p} />
+              <PortRow key={`${p.pid}:${p.port}`} port={p} project={project} />
             ))}
           </div>
         </>

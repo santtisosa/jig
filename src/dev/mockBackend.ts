@@ -467,6 +467,8 @@ export function installMockBackend(): void {
         ];
       case "kill_port":
         return null;
+      case "port_screenshot":
+        return `${(args as { project: string }).project}/.jig/shots/puerto-${(args as { port: number }).port}-1.png`;
       case "otel_summary":
         return {
           port: 54123,

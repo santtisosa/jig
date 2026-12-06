@@ -111,9 +111,94 @@ pub async fn kill_port(roots: State<'_, Roots>, pid: u32, port: u16) -> Result<(
     if status.success() { Ok(()) } else { Err(format!("no pude cortar el proceso {pid}")) }
 }
 
+/// Navegadores que saben sacar capturas sin ventana (`--headless --screenshot`).
+const BROWSERS: [&str; 4] = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+];
+const SHOT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Se guardan las últimas N por proyecto: las viejas se borran.
+const MAX_SHOTS: usize = 10;
+
+/// `.jig/` queda fuera de git solo en tu copia (info/exclude no se commitea).
+fn exclude_jig_dir(project: &Path) {
+    let Ok(raw) = run(crate::git_ops::git_cmd(project, &["rev-parse", "--git-path", "info/exclude"]), None, Duration::from_secs(5)) else {
+        return;
+    };
+    let path = project.join(raw.trim());
+    let current = std::fs::read_to_string(&path).unwrap_or_default();
+    if current.lines().any(|l| l.trim() == ".jig/") {
+        return;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let sep = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
+    let _ = std::fs::write(&path, format!("{current}{sep}.jig/\n"));
+}
+
+/// Captura (1280×800) de un dev server tuyo, guardada dentro del proyecto para
+/// que Claude la pueda leer sin pedir permiso. Devuelve la ruta.
+#[tauri::command]
+pub async fn port_screenshot(roots: State<'_, Roots>, project: String, port: u16) -> Result<String, String> {
+    let project = roots.check(&project)?;
+    blocking(move || shoot(&project, port)).await
+}
+
+fn shoot(project: &Path, port: u16) -> Result<String, String> {
+    {
+        // Solo puertos que están escuchando ahora (no cualquier URL).
+        if !listening()?.iter().any(|p| p.port == port) {
+            return Err(format!("nada escucha en :{port}"));
+        }
+        let browser = BROWSERS.iter().find(|b| Path::new(b).exists()).ok_or("necesito Chrome (o Chromium, Brave, Edge) para sacar la captura")?;
+        let dir = project.join(".jig").join("shots");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        exclude_jig_dir(project);
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let file = dir.join(format!("puerto-{port}-{stamp}.png"));
+        let mut cmd = std::process::Command::new(browser);
+        cmd.args([
+            "--headless",
+            "--disable-gpu",
+            "--hide-scrollbars",
+            "--window-size=1280,800",
+            // Las SPA (Vite, Next) dibujan con JS: se les da tiempo antes de la foto.
+            "--virtual-time-budget=5000",
+            &format!("--screenshot={}", file.display()),
+            &format!("http://localhost:{port}/"),
+        ]);
+        run(cmd, None, SHOT_TIMEOUT)?;
+        if !file.is_file() {
+            return Err("el navegador no guardó la captura".into());
+        }
+        // Limpieza: quedan las últimas MAX_SHOTS.
+        let mut shots: Vec<_> = std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
+        shots.sort();
+        for old in shots.iter().rev().skip(MAX_SHOTS) {
+            let _ = std::fs::remove_file(old);
+        }
+        Ok(file.to_string_lossy().into_owned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "necesita Chrome y un dev server: JIG_SHOT_PROJECT=<carpeta> JIG_SHOT_PORT=<puerto>"]
+    fn real_port_screenshot() {
+        let project = std::path::PathBuf::from(std::env::var("JIG_SHOT_PROJECT").unwrap());
+        let port: u16 = std::env::var("JIG_SHOT_PORT").unwrap().parse().unwrap();
+        let file = shoot(&project, port).unwrap();
+        println!("{file}");
+        assert!(std::fs::metadata(&file).unwrap().len() > 1000);
+        let exclude = run(crate::git_ops::git_cmd(&project, &["check-ignore", ".jig/shots/x.png"]), None, Duration::from_secs(5));
+        assert!(exclude.is_ok(), "git ignora .jig/");
+    }
 
     #[test]
     fn parses_lsof_field_output() {

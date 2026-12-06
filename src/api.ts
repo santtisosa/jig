@@ -281,6 +281,7 @@ export interface OtelSummary {
   by_model: Array<{ name: string; cost_usd: number; requests: number }>;
   tools: Array<{ name: string; count: number; failures: number; total_ms: number; max_ms: number }>;
 }
+export const portScreenshot = (project: string, port: number) => invoke<string>("port_screenshot", { project, port });
 export const otelSummary = () => invoke<OtelSummary>("otel_summary");
 export interface Tunnel {
   port: number;

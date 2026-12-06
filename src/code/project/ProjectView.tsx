@@ -20,7 +20,7 @@ function PortsSection({ project }: { project: Project }) {
       {error && <Note tone="error">{error}</Note>}
       {ports.length === 0 && !error && <Note>Nada escuchando desde esta carpeta. Corré tu dev server (⌘⇧B) y aparece acá.</Note>}
       {ports.map((p) => (
-        <PortRow key={`${p.pid}:${p.port}`} port={p} />
+        <PortRow key={`${p.pid}:${p.port}`} port={p} project={project} />
       ))}
     </Section>
   );

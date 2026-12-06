@@ -116,6 +116,7 @@ pub fn run() {
             docker::docker_containers,
             tunnel::tunnel_start,
             otel::otel_summary,
+            ports::port_screenshot,
             tunnel::tunnel_stop,
             tunnel::tunnel_list,
             docker::docker_action,
