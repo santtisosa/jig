@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { Check, Copy, CornerDownLeft, FolderOpen, Square, Trash2 } from "lucide-react";
 
 import { errorText, harnessDone, harnessFollowup, harnessStop, type HarnessRun } from "../api";
+import { DecryptText } from "../ui/DecryptText";
 import { RISE } from "../ui/motion";
 import { toast } from "../ui/toast";
 import { openRunInJig } from "./open";
@@ -187,7 +188,7 @@ export function RunDetail({ run }: { run: HarnessRun }) {
         <div className="run-detail-title">
           <h2 className="truncate">{run.title}</h2>
           <span className="truncate">
-            {statusLabel(run)} · {run.project_name}
+            <DecryptText text={statusLabel(run)} /> · {run.project_name}
             {run.branch && <span className="mono"> · {run.branch}</span>} · {run.turns} turnos
           </span>
         </div>

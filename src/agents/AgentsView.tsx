@@ -21,6 +21,7 @@ import { colorOf } from "../lib/colors";
 import { parseInstant, relativeTime } from "../lib/time";
 import { useJig } from "../store";
 import { AsciiSpinner } from "../ui/Ascii";
+import { DecryptText } from "../ui/DecryptText";
 import { Card, Stat, ViewShell } from "../views/ViewShell";
 import "./agents.css";
 
@@ -120,7 +121,7 @@ function AgentCard({ project, status, now }: AgentCardProps) {
         <span className="agent-state">
           {status === "working" && <AsciiSpinner label="Trabajando" />}
           {status === "attention" && <Bell size={12} aria-hidden />}
-          {STATE_LABEL[status]}
+          <DecryptText text={STATE_LABEL[status]} />
         </span>
       </header>
       <p

@@ -41,7 +41,7 @@ function frame(pattern: Pattern, cols: number, rows: number, t: number): string 
   return out;
 }
 
-function isMotionReduced(): boolean {
+export function isMotionReduced(): boolean {
   return document.documentElement.dataset.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
