@@ -14,9 +14,9 @@ import {
   type BackgroundAgent,
   type Project,
 } from "../api";
-import { useAgent, type AgentStatus } from "../agent";
+import { isHooked, useAgent, type AgentStatus } from "../agent";
 import { useGit } from "../gitStore";
-import { describeActivity, elapsed, shortReason } from "../lib/activity";
+import { describeActivity, elapsed, idleWorkLabel, shortReason, waitingLabel } from "../lib/activity";
 import { colorOf } from "../lib/colors";
 import { parseInstant, relativeTime } from "../lib/time";
 import { useJig } from "../store";
@@ -51,6 +51,7 @@ function useNow(): number {
 
 const STATE_LABEL: Record<AgentStatus, string> = {
   attention: "Te espera",
+  waiting: "Te pregunta",
   working: "Trabajando",
   idle: "En reposo",
 };
@@ -63,10 +64,11 @@ function useHeadline(
   const activity = useAgent((s) => s.activity[project.name]);
   const reason = useAgent((s) => s.reason[project.name]);
   const lastTurn = useAgent((s) => s.lastTurnEnd[project.name]);
+  if (status === "waiting") return waitingLabel(reason);
   if (status === "attention")
     return reason ? shortReason(reason) : "Terminó y te espera";
   if (status === "working")
-    return activity ? describeActivity(activity) : "Pensando…";
+    return activity ? describeActivity(activity) : idleWorkLabel(isHooked(project.name));
   return lastTurn
     ? `Último turno ${relativeTime(lastTurn, now)}`
     : "Sin turnos todavía";
@@ -120,7 +122,7 @@ function AgentCard({ project, status, now }: AgentCardProps) {
         {branch && <span className="agent-branch mono truncate">{branch}</span>}
         <span className="agent-state">
           {status === "working" && <AsciiSpinner label="Trabajando" />}
-          {status === "attention" && <Bell size={12} aria-hidden />}
+          {(status === "attention" || status === "waiting") && <Bell size={12} aria-hidden />}
           <DecryptText text={STATE_LABEL[status]} />
         </span>
       </header>
@@ -171,6 +173,7 @@ interface GroupProps {
 }
 
 function Group({ title, icon, projects, status, now }: GroupProps) {
+  const statuses = useAgent((s) => s.status);
   if (projects.length === 0) return null;
   return (
     <section className="agent-group">
@@ -182,7 +185,7 @@ function Group({ title, icon, projects, status, now }: GroupProps) {
       <div className="agent-grid">
         <AnimatePresence initial={false}>
           {projects.map((p) => (
-            <AgentCard key={p.name} project={p} status={status} now={now} />
+            <AgentCard key={p.name} project={p} status={statuses[p.name] === "waiting" ? "waiting" : status} now={now} />
           ))}
         </AnimatePresence>
       </div>
@@ -313,7 +316,8 @@ export function AgentsView() {
   );
   const by = (st: AgentStatus) =>
     projects.filter((p) => (statuses[p.name] ?? "idle") === st);
-  const attention = by("attention");
+  // Un diálogo esperando tu respuesta también "te espera".
+  const attention = [...by("waiting"), ...by("attention")];
   const working = by("working");
   const idle = by("idle");
   const subCount = Object.values(subagents).reduce(
