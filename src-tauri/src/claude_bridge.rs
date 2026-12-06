@@ -62,7 +62,7 @@ d="$JIG_BRIDGE_DIR"
 now=$(date +%s)
 case "$1" in
   pre)
-    out=$(printf '%s' "$input" | jq -c --argjson ts "$now" '{id: (.tool_use_id // ""), tool: (.tool_name // "?"), target: (if .tool_input.file_path then (.tool_input.file_path | tostring | .[0:1024]) else ((.tool_input.command // .tool_input.pattern // .tool_input.url // .tool_input.skill // .tool_input.description // "") | tostring | gsub("[\\n\\r\\t]"; " ") | .[0:120]) end), agent: (.agent_type // null), ts: $ts}' 2>/dev/null) || exit 0
+    out=$(printf '%s' "$input" | jq -c --argjson ts "$now" '{id: (.tool_use_id // ""), tool: (.tool_name // "?"), target: (if .tool_input.file_path then (.tool_input.file_path | tostring | .[0:1024]) else ((.tool_input.command // .tool_input.pattern // .tool_input.url // .tool_input.skill // .tool_input.description // "") | tostring | gsub("[\\n\\r\\t]"; " ") | .[0:1024]) end), agent: (.agent_type // null), ts: $ts}' 2>/dev/null) || exit 0
     tmp="$d/tool/.$JIG_PTY.$$"
     printf '%s' "$out" > "$tmp" 2>/dev/null && mv -f "$tmp" "$d/tool/$JIG_PTY.json" 2>/dev/null ;;
   post)

@@ -37,7 +37,7 @@ const STOP_GRACE: Duration = Duration::from_secs(5);
 /// Lo que puede correr sin preguntar: leer, editar en su rama, y tests/lint/build.
 /// Nada que publique (push, deploy) ni que borre a lo grande.
 const ALLOWED_TOOLS: &str = "Read,Edit,Write,Glob,Grep,TodoWrite,\
-Bash(git diff),Bash(git diff --stat*),Bash(git status*),Bash(git log --oneline*),Bash(ls *),\
+Bash(git diff *),Bash(git diff),Bash(git status*),Bash(git log *),Bash(git show *),Bash(ls *),\
 Bash(npm test *),Bash(npm run test*),Bash(npm run lint*),Bash(npm run build*),Bash(npm run typecheck*),\
 Bash(pnpm test*),Bash(pnpm run test*),Bash(pnpm run lint*),Bash(pnpm run build*),Bash(npx tsc *),Bash(npx vitest *),\
 Bash(go test *),Bash(go vet *),Bash(go build *),Bash(cargo test *),Bash(cargo check *),Bash(cargo clippy *),\
@@ -45,7 +45,7 @@ Bash(make test*),Bash(make lint*),Bash(make build*)";
 const DISALLOWED_TOOLS: &str = "Bash(git push *),Bash(git push:*),Bash(git merge *),Bash(git reset --hard *),\
 Bash(git checkout -- *),Bash(git -c *),Bash(git * --output*),Bash(git * -o *),Bash(rm -rf *)";
 /// Solo leer: ni tests ni builds (corren código del repo).
-const PLAN_TOOLS: &str = "Read,Glob,Grep,Bash(git status*),Bash(git diff),Bash(git diff --stat*),Bash(git log --oneline*)";
+const PLAN_TOOLS: &str = "Read,Glob,Grep,Bash(git status*),Bash(git diff),Bash(git diff *),Bash(git log *),Bash(git show *)";
 
 const EDIT_RULES: &str = "Trabajás solo, en una rama propia (un worktree que creó Jig). No hagas commit, push ni merge: \
 eso lo decide la persona al revisar. Hacé cambios chicos y verificables, corré los tests que correspondan y, al terminar, \
@@ -227,7 +227,7 @@ pub fn claude_args(run: &HarnessRun, resume: bool) -> Vec<String> {
 
 #[derive(Debug, PartialEq)]
 pub enum Update {
-    Init { session_id: Option<String> },
+    Init { session_id: Option<String>, model: Option<String> },
     Tool { name: String, target: String },
     Text(String),
     ToolError(String),
@@ -257,7 +257,10 @@ pub fn parse_line(line: &str) -> Vec<Update> {
     let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
     let mut out = Vec::new();
     match (v["type"].as_str(), v["subtype"].as_str()) {
-        (Some("system"), Some("init")) => out.push(Update::Init { session_id: v["session_id"].as_str().map(str::to_string) }),
+        (Some("system"), Some("init")) => out.push(Update::Init {
+            session_id: v["session_id"].as_str().map(str::to_string),
+            model: v["model"].as_str().map(str::to_string),
+        }),
         (Some("system"), Some("permission_denied")) => {
             let what = v["tool_name"].as_str().or_else(|| v["message"].as_str()).unwrap_or("una herramienta");
             out.push(Update::Denied(format!("Sin permiso para {what}")));
@@ -269,6 +272,8 @@ pub fn parse_line(line: &str) -> Vec<Update> {
             }
             for block in v["message"]["content"].as_array().into_iter().flatten() {
                 match block["type"].as_str() {
+                    // StructuredOutput es el cierre (se muestra aparte), no trabajo de la tarea.
+                    Some("tool_use") if block["name"] == "StructuredOutput" => {}
                     Some("tool_use") => out.push(Update::Tool {
                         name: block["name"].as_str().unwrap_or("?").to_string(),
                         target: tool_target(&block["input"]),
@@ -290,6 +295,10 @@ pub fn parse_line(line: &str) -> Vec<Update> {
                         Value::String(s) => s.clone(),
                         other => other.to_string(),
                     };
+                    // Reintentos del cierre estructurado: ruido interno, no un problema de la tarea.
+                    if text.contains("StructuredOutput") {
+                        continue;
+                    }
                     out.push(Update::ToolError(clip(&text)));
                 }
             }
@@ -318,9 +327,16 @@ fn push_event(run: &mut HarnessRun, kind: &str, text: String) {
 /// Aplica una actualización a la corrida (pura: fácil de testear).
 pub fn apply(run: &mut HarnessRun, update: Update) {
     match update {
-        Update::Init { session_id } => {
+        Update::Init { session_id, model } => {
             if let Some(id) = session_id {
                 run.session_id = id;
+            }
+            // El modelo que de verdad responde (un alias puede resolver a otro).
+            // Cada Seguir vuelve a mandar init: se anota solo si cambió.
+            if let Some(m) = model.map(|m| format!("Modelo: {m}"))
+                && !run.events.iter().any(|e| e.text == m)
+            {
+                push_event(run, "info", m);
             }
         }
         Update::Tool { name, target } => {
@@ -879,8 +895,8 @@ mod tests {
         assert_eq!(run.closing.as_ref().map(|c| c.risks.len()), Some(1));
         assert!(run.activity.is_none(), "al terminar no queda herramienta en curso");
         let kinds: Vec<&str> = run.events.iter().map(|e| e.kind.as_str()).collect();
-        assert_eq!(kinds, vec!["text", "tool", "error", "result", "result"], "el Read del subagente no cuenta");
-        assert!(run.events[1].text.contains("go test ./... más"));
+        assert_eq!(kinds, vec!["info", "text", "tool", "error", "result", "result"], "el Read del subagente no cuenta");
+        assert!(run.events[2].text.contains("go test ./... más"));
         let mut over = sample();
         apply(&mut over, parse_line(r#"{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":30}"#).remove(0));
         assert_eq!(over.attempts.len(), 1);
@@ -903,12 +919,18 @@ mod tests {
             project_path: repo.to_string_lossy().into(),
             repo_root: repo.to_string_lossy().into(),
             model: "haiku".into(),
-            mode: "edit".into(),
+            mode: std::env::var("JIG_SPIKE_MODE").unwrap_or_else(|_| "edit".into()),
             budget_usd: 0.2,
             max_turns: 8,
             use_user_settings: false,
         };
-        let run = create_run(&state, &repo, &repo, spec, "Creá NOTAS.md con la línea: hola desde el harness. Después corré git status.".into()).unwrap();
+        let is_plan = spec.mode == "plan";
+        let prompt = if is_plan {
+            "Corré git log -3 y git diff HEAD, y contame en una línea qué ves."
+        } else {
+            "Creá NOTAS.md con la línea: hola desde el harness. Después corré git status y git diff HEAD."
+        };
+        let run = create_run(&state, &repo, &repo, spec, prompt.into()).unwrap();
         let started = std::time::Instant::now();
         let done = loop {
             let r = find(&state, &run.id).unwrap();
@@ -921,7 +943,14 @@ mod tests {
         for e in &done.events {
             println!("  [{}] {}", e.kind, e.text.chars().take(100).collect::<String>());
         }
+        println!("cierre {:?}", done.closing);
         assert_eq!(done.status, "review");
+        assert!(done.closing.is_some(), "cierre estructurado");
+        assert!(!done.events.iter().any(|e| e.text.starts_with("Sin permiso")), "git diff/log permitidos");
+        if is_plan {
+            discard(&state, &run.id, false).unwrap();
+            return;
+        }
         assert!(Path::new(done.worktree.as_ref().unwrap()).join("NOTAS.md").exists());
         discard(&state, &run.id, false).unwrap();
         assert!(!Path::new(done.worktree.as_ref().unwrap()).exists(), "descartar borra el worktree");

@@ -81,10 +81,18 @@ export function Columns({ columns, height = 140, caption }: { columns: Column[];
             key={c.key}
             className={`column ${active === i ? "is-active" : ""}`}
             role="listitem"
-            tabIndex={0}
+            // Una sola parada de Tab para todo el gráfico; ← → recorren los días.
+            tabIndex={i === (active ?? columns.length - 1) ? 0 : -1}
             aria-label={`${c.label}: ${c.display}`}
             onPointerEnter={() => setActive(i)}
             onFocus={() => setActive(i)}
+            onKeyDown={(e) => {
+              const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+              const next = e.currentTarget.parentElement?.children[i + step] as HTMLElement | undefined;
+              if (!step || !next) return;
+              e.preventDefault();
+              next.focus();
+            }}
           >
             <span className="column-fill" style={{ height: `${top > 0 ? (c.value / top) * 100 : 0}%` }} />
           </div>
