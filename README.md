@@ -1,15 +1,6 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" alt="Jig" />
+  <img src="docs/banner.png" alt="Jig" />
 </p>
-
-```
-                    ██╗██╗ ██████╗
-                    ██║██║██╔════╝
-                    ██║██║██║  ███╗
-               ██   ██║██║██║   ██║
-               ╚█████╔╝██║╚██████╔╝
-                ╚════╝ ╚═╝ ╚═════╝
-```
 
 <p align="center">
   <b>Un entorno de desarrollo para trabajar con muchos agentes de Claude Code a la vez.</b><br/>
@@ -48,11 +39,6 @@ Jig junta en una ventana lo que antes eran diez: una terminal con `claude` por p
 - **En vivo**: telemetría OpenTelemetry que llega a un receptor local (no sale de tu Mac): costo por skill, agente y MCP, y tiempo por herramienta.
 
 ![Claude](docs/screenshots/claude.png)
-
-**Integraciones sin claves**
-- **Puertos**: detecta los dev servers de cada proyecto; compartilos con un link público vía `ngrok` (con confirmación) o sacá una captura y pasásela a Claude.
-- **Docker**: contenedores del proyecto, arrancar/frenar/reiniciar y mandar sus logs a Claude.
-- **GitHub**: vigía de CI después de cada `git push`, con aviso cuando termina.
 
 ## Requisitos
 
