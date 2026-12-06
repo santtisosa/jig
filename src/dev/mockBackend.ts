@@ -260,6 +260,11 @@ export function installMockBackend(): void {
           .filter((f) => f.matches.length > 0);
         return { files, is_truncated: false };
       }
+      case "claude_sessions":
+        return [
+          { id: "2bc2918d-778f-4090-9b83-50a5c16aa73a", title: "Precios en pesos uruguayos", updated_ms: Date.now() - 3_600_000, messages: 84 },
+          { id: "db6d4c85-b8e3-4dc5-aa47-04f8ed36820c", title: "Tabla de productos con filtros", updated_ms: Date.now() - 86_400_000 * 2, messages: 211 },
+        ];
       case "claude_commands":
         return [
           { name: "spec", description: "Spec corta antes de tocar código", argument_hint: "<feature>", source: "usuario", path: "" },

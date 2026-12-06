@@ -18,6 +18,8 @@ interface ProjectTerminalsProps {
 
 /** Terminal principal (claude) + terminales extra (ej. ERP Factory) en un panel inferior. */
 function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
+  // Cambiar de conversación cambia el comando: TerminalPane relanza la PTY sola.
+  const sessionStartup = useJig((s) => s.sessionStartup[project.name]);
   const extras = project.extra_panes ?? [];
   const [selectedExtra, setExtraTab] = useState(0);
   // Si se quitó una terminal extra en Ajustes, el índice no puede quedar afuera.
@@ -32,7 +34,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
       <div className="term-main">
         <TerminalPane
           cwd={project.path}
-          startup={project.command ?? DEFAULT_COMMAND}
+          startup={sessionStartup ?? project.command ?? DEFAULT_COMMAND}
           isVisible={isActive}
           agentProject={project.name}
           shouldAutoFocus

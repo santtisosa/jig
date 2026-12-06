@@ -152,6 +152,16 @@ export interface ClaudeCommand {
 
 export const claudeCommands = (path: string) => invoke<ClaudeCommand[]>("claude_commands", { path });
 
+/** Espejo de `sessions.rs`. */
+export interface ClaudeSession {
+  id: string;
+  title: string;
+  updated_ms: number;
+  messages: number;
+}
+
+export const claudeSessions = (path: string) => invoke<ClaudeSession[]>("claude_sessions", { path });
+
 export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
 export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });
 

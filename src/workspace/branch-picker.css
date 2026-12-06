@@ -93,3 +93,37 @@
   color: var(--text-3);
   font-size: var(--text-xs);
 }
+
+.session-picker {
+  left: auto;
+  right: 0;
+  width: 420px;
+}
+.session-new {
+  margin: var(--s-1) var(--s-1) 0;
+  color: var(--accent-text);
+}
+.session-new svg {
+  color: var(--accent-text);
+}
+.session-new:hover,
+.session-item:hover {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+.session-item {
+  width: 100%;
+  height: auto;
+  padding: 6px var(--s-3);
+  align-items: flex-start;
+}
+.session-item svg {
+  margin-top: 2px;
+}
+.session-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}

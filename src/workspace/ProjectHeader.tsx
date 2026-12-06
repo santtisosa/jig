@@ -10,6 +10,7 @@ import {
   GitMerge,
   GitPullRequest,
   GitPullRequestDraft,
+  MessagesSquare,
   PanelLeftOpen,
   PanelRight,
   RotateCw,
@@ -26,6 +27,7 @@ import { useProfile } from "../profile";
 import { useJig } from "../store";
 import { IconButton } from "../ui/primitives";
 import { BranchPicker } from "./BranchPicker";
+import { SessionPicker } from "./SessionPicker";
 
 function BranchInfo({ project }: { project: Project }) {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
@@ -137,6 +139,22 @@ function DiffTotals({ project }: { project: Project }) {
   );
 }
 
+function SessionsButton({ project }: { project: Project }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const close = useCallback(() => setIsOpen(false), []);
+  return (
+    <span className="branch-anchor">
+      <IconButton
+        icon={MessagesSquare}
+        label="Conversaciones de Claude"
+        isActive={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+      />
+      {isOpen && <SessionPicker project={project} onClose={close} />}
+    </span>
+  );
+}
+
 export function ProjectHeader({ project, groupColor }: { project: Project; groupColor?: string }) {
   const home = useProfile((s) => s.profile?.home ?? null);
   const layout = useJig((s) => s.layout);
@@ -166,6 +184,7 @@ export function ProjectHeader({ project, groupColor }: { project: Project; group
       <PullRequestPill project={project} />
       <DiffTotals project={project} />
       <div className="header-actions">
+        <SessionsButton project={project} />
         <IconButton
           icon={FolderOpen}
           label="Mostrar en Finder"

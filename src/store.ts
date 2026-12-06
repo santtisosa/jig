@@ -83,6 +83,9 @@ interface JigState {
   started: string[];
   /** Sube para relanzar las terminales de un proyecto (clave del componente). */
   restarts: Record<string, number>;
+  /** Comando de arranque elegido para la terminal de Claude (retomar una conversación). */
+  sessionStartup: Record<string, string>;
+  setSessionStartup: (project: string, startup: string) => void;
   collapsedGroups: string[];
   codeView: CodeView;
   tabs: Record<string, ProjectTabs>;
@@ -126,6 +129,9 @@ export const useJig = create<JigState>()(
       activeProject: null,
       started: [],
       restarts: {},
+      sessionStartup: {},
+      setSessionStartup: (project, startup) =>
+        set((s) => ({ sessionStartup: { ...s.sessionStartup, [project]: startup } })),
       collapsedGroups: [],
       codeView: "changes",
       tabs: {},
