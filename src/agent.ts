@@ -16,7 +16,7 @@ import { useJig } from "./store";
  * Claude Code redibuja (spinner, tokens) mientras trabaja y queda en silencio
  * cuando espera input. Silencio después de trabajar un rato = "te necesita".
  */
-export type AgentStatus = "idle" | "working" | "attention";
+export type AgentStatus = "idle" | "working" | "waiting" | "attention";
 
 /** Sin salida por este tiempo = terminó o espera input. */
 const QUIET_MS = 2500;
@@ -167,8 +167,36 @@ function watchSilence(project: string): void {
   );
 }
 
+/** ¿El estado de `project` viene de los hooks de Claude (exacto) o de adivinar por la salida? */
+export function isHooked(project: string): boolean {
+  return hooked.has(project);
+}
+
+/**
+ * Lo que muestra la pantalla: `title` = Claude espera tu respuesta en un diálogo
+ * (menú de cuenta, permiso, pregunta), `null` = no hay diálogo. Ver waitingPrompt.ts.
+ */
+export function reportScreen(project: string, title: string | null): void {
+  const status = useAgent.getState().status[project];
+  if (title !== null) {
+    clearTimeout(quietTimers.get(project));
+    quietTimers.delete(project);
+    clearTimeout(silenceTimers.get(project));
+    silenceTimers.delete(project);
+    setReason(project, title || null);
+    if (status !== "waiting") useAgent.getState().setStatus(project, "waiting");
+    return;
+  }
+  if (status !== "waiting") return;
+  // Contestaste: si el turno sigue (ej. aprobaste un permiso), sigue trabajando.
+  setReason(project, null);
+  useAgent.getState().setStatus(project, workStarted.has(project) ? "working" : "idle");
+}
+
 /** La terminal principal de `project` recibió salida. */
 export function reportActivity(project: string): void {
+  // Con un diálogo en pantalla, los redibujos no son trabajo: decide reportScreen.
+  if (useAgent.getState().status[project] === "waiting") return;
   // Con hooks de Claude el estado es exacto: la salida solo sirve para detectar un Esc.
   if (hooked.has(project)) {
     if (useAgent.getState().status[project] === "working") watchSilence(project);
@@ -226,7 +254,7 @@ export function syncDockBadge(): () => void {
   if (!("__TAURI_INTERNALS__" in window)) return () => {};
   let last = 0;
   return useAgent.subscribe((s) => {
-    const waiting = Object.values(s.status).filter((st) => st === "attention").length;
+    const waiting = Object.values(s.status).filter((st) => st === "attention" || st === "waiting").length;
     if (waiting === last) return;
     last = waiting;
     try {

@@ -13,6 +13,7 @@ import {
   bindAgentPty,
   reportActivity,
   reportInput,
+  reportScreen,
   resetAgent,
   snapshotBeforeTurn,
   unbindAgentPty,
@@ -23,6 +24,7 @@ import { registerMainTerminal } from "./registry";
 import { ACCENT_HUE } from "../appearance";
 import { TERMINAL_FONTS, terminalTheme } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
+import { detectWaiting } from "./waitingPrompt";
 
 interface TerminalPaneProps {
   cwd: string;
@@ -36,6 +38,10 @@ interface TerminalPaneProps {
   shouldAutoFocus?: boolean;
 }
 
+/** Cuánto esperar después de una ráfaga de salida antes de leer la pantalla. */
+const SCREEN_CHECK_MS = 250;
+/** Filas del fondo de la pantalla donde viven los diálogos de Claude. */
+const SCREEN_TAIL_ROWS = 24;
 const EXIT_MESSAGE =
   "\r\n\x1b[38;2;180;161;252m●\x1b[0m \x1b[2mEl proceso terminó. Apretá Enter para relanzarlo.\x1b[0m\r\n";
 
@@ -107,6 +113,24 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
     fitRef.current = fit;
     searchRef.current = search;
 
+    // Después de cada ráfaga de salida (ya dibujada), mirar si Claude dejó un diálogo esperándote.
+    let screenTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleScreenCheck = () => {
+      if (!agentRef.current) return;
+      clearTimeout(screenTimer);
+      screenTimer = setTimeout(() => {
+        const project = agentRef.current;
+        if (!project) return;
+        const buf = term.buffer.active;
+        const bottom = buf.baseY + term.rows;
+        const lines: string[] = [];
+        for (let y = Math.max(0, bottom - SCREEN_TAIL_ROWS); y < bottom; y++) {
+          lines.push(buf.getLine(y)?.translateToString(true) ?? "");
+        }
+        reportScreen(project, detectWaiting(lines));
+      }, SCREEN_CHECK_MS);
+    };
+
     let ptyId: number | null = null;
     let hasExited = false;
     let disposed = false;
@@ -120,7 +144,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       const onData = new Channel<ArrayBuffer>();
       onData.onmessage = (chunk) => {
         if (chunk.byteLength > 0) {
-          term.write(new Uint8Array(chunk));
+          term.write(new Uint8Array(chunk), scheduleScreenCheck);
           if (agentRef.current) reportActivity(agentRef.current);
           return;
         }
@@ -198,6 +222,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
 
     return () => {
       disposed = true;
+      clearTimeout(screenTimer);
       unregister();
       fileLinks.dispose();
       observer.disconnect();

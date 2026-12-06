@@ -147,6 +147,22 @@ const BANNER = [
   "\x1b[2m> \x1b[0m",
 ].join("\r\n");
 
+/** `?dialog`: Notes arranca con el menú de cuenta de Claude (prueba del estado "esperando tu respuesta"). */
+const ACCOUNT_DIALOG = [
+  "\x1b[1mClaude Code\x1b[0m v2.1.337",
+  "",
+  "─".repeat(60),
+  "\x1b[33mThis session belongs to another account\x1b[0m",
+  "",
+  "Started as    alex@studio.dev (Studio)",
+  "Logged in as  alex@example.com",
+  "",
+  "\x1b[36m❯ Exit Claude Code\x1b[0m",
+  "  Change login",
+  "",
+  "\x1b[2mEnter to confirm · Esc to exit\x1b[0m",
+].join("\r\n");
+
 let nextPty = 1;
 const DELETED: Record<string, true> = {};
 
@@ -276,7 +292,13 @@ export function installMockBackend(): void {
       case "pty_spawn": {
         const channel = args.onData as Channel<ArrayBuffer>;
         const startup = args.startup as string;
-        const text = startup === "claude" ? BANNER.replace("CWD", args.cwd as string) : `$ ${startup}\r\n`;
+        const isDialog = location.search.includes("dialog") && String(args.cwd).endsWith("/notes");
+        const text =
+          startup === "claude"
+            ? isDialog
+              ? ACCOUNT_DIALOG
+              : BANNER.replace("CWD", args.cwd as string)
+            : `$ ${startup}\r\n`;
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         const id = nextPty++;
         if (startup.startsWith("claude")) {

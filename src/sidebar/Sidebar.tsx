@@ -13,14 +13,14 @@ import {
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 import type { Config, Project } from "../api";
-import { useAgent } from "../agent";
+import { isHooked, useAgent } from "../agent";
 import { useGit } from "../gitStore";
 import { portsOf, usePorts } from "../ports";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
 import { relativeTime } from "../lib/time";
-import { describeActivity, shortReason } from "../lib/activity";
+import { describeActivity, idleWorkLabel, shortReason, waitingLabel } from "../lib/activity";
 import { AsciiSpinner } from "../ui/Ascii";
 import { useJig, type Route } from "../store";
 import { IconButton, Kbd } from "../ui/primitives";
@@ -48,12 +48,12 @@ function RowStatus({ project }: { project: Project }) {
   const status = useAgent((s) => s.status[project.name] ?? "idle");
   const pr = useGithub((s) => s.prs[project.name]?.pr);
   if (status === "working") return <AsciiSpinner label="Claude trabajando" />;
-  if (status === "attention")
+  if (status === "attention" || status === "waiting")
     return (
       <span
         className="attention-dot"
         role="status"
-        aria-label="Claude terminó y te espera"
+        aria-label={status === "waiting" ? "Claude espera tu respuesta" : "Claude terminó y te espera"}
       />
     );
   if (pr?.state === "OPEN" && pr.checks === "failing")
@@ -87,7 +87,7 @@ function WorkingDetail({ project }: { project: Project }) {
       title={activity ? describeActivity(activity) : undefined}
     >
       <span className="truncate">
-        {activity ? describeActivity(activity) : "Pensando…"}
+        {activity ? describeActivity(activity) : idleWorkLabel(isHooked(project.name))}
       </span>
       {subagents > 0 && (
         <span className="row-subagents tabular">◇ {subagents}</span>
@@ -108,6 +108,13 @@ function RowDetail({ project }: { project: Project }) {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const pr = useGithub((s) => s.prs[project.name]?.pr);
   if (status === "working") return <WorkingDetail project={project} />;
+  if (status === "waiting") {
+    return (
+      <span className="row-detail is-accent" title={reason}>
+        <span className="truncate">{waitingLabel(reason)}</span>
+      </span>
+    );
+  }
   if (status === "attention") {
     return (
       <span className="row-detail is-accent" title={reason}>
@@ -215,7 +222,7 @@ function ViewNav() {
     (st) => st === "working",
   ).length;
   const waiting = Object.values(statuses).filter(
-    (st) => st === "attention",
+    (st) => st === "attention" || st === "waiting",
   ).length;
   const harnessRunning = useHarness(
     (s) => s.runs.filter((r) => r.status === "running").length,
