@@ -8,6 +8,7 @@ import { AsciiSpinner } from "../ui/Ascii";
 import { BarList, Columns, WeekHeatmap } from "../views/charts";
 import { Card, Stat, ViewShell } from "../views/ViewShell";
 import { compact, dailyTotals, modelName, money, sinceDays, streak, weekGrid } from "./aggregate";
+import { LiveCard } from "./LiveCard";
 import "./claude.css";
 
 const CHART_DAYS = 30;
@@ -220,6 +221,7 @@ function Dashboard({ stats }: { stats: ClaudeStats }) {
       <Card title="Herramientas" hint="Las que más usa Claude" className="span-6">
         <BarList rows={counts(stats.tools_used)} max={12} />
       </Card>
+      <LiveCard />
     </>
   );
 }

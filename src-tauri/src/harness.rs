@@ -232,7 +232,7 @@ pub enum Update {
     Text(String),
     ToolError(String),
     Denied(String),
-    Result { ok: bool, subtype: String, cost: f64, turns: u32, text: Option<String>, closing: Option<Closing> },
+    Result { ok: bool, subtype: String, cost: f64, turns: u32, text: Option<String>, closing: Option<Closing>, models: Vec<String> },
 }
 
 fn tool_target(input: &Value) -> String {
@@ -310,6 +310,8 @@ pub fn parse_line(line: &str) -> Vec<Update> {
             turns: v["num_turns"].as_u64().unwrap_or(0) as u32,
             text: v["result"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             closing: serde_json::from_value::<Closing>(v["structured_output"].clone()).ok().filter(|c| !c.summary.trim().is_empty()),
+            // modelUsage dice qué modelos se cobraron de verdad (el init puede decir otro).
+            models: v["modelUsage"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
         }),
         _ => {}
     }
@@ -346,7 +348,13 @@ pub fn apply(run: &mut HarnessRun, update: Update) {
         Update::Text(text) => push_event(run, "text", text),
         Update::ToolError(text) => push_event(run, "error", text),
         Update::Denied(text) => push_event(run, "error", text),
-        Update::Result { ok, subtype, cost, turns, text, closing } => {
+        Update::Result { ok, subtype, cost, turns, text, closing, models } => {
+            if !models.is_empty() {
+                let line = format!("Cobrado a: {}", models.join(", "));
+                if !run.events.iter().any(|e| e.text == line) {
+                    push_event(run, "info", line);
+                }
+            }
             // total_cost_usd es el acumulado de la sesión (también con --resume): se asigna, no se suma.
             let attempt_cost = (cost - run.cost_usd).max(0.0);
             run.cost_usd = run.cost_usd.max(cost);

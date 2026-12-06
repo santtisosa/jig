@@ -5,6 +5,7 @@ mod deps;
 mod docker;
 mod issues;
 mod mcp;
+mod otel;
 mod ports;
 mod claude_agents;
 mod claude_bridge;
@@ -46,6 +47,8 @@ pub fn run() {
         .setup(|app| {
             // Túneles que quedaron de una sesión que no cerró bien: se cortan.
             tunnel::reap_orphans();
+            // Receptor de telemetría local: las sesiones de claude lanzadas desde Jig le mandan sus eventos.
+            otel::start(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64));
             // Antes de cualquier terminal: `claude --settings` exige que el archivo exista.
             if let Some(dir) = claude_bridge::bridge_dir()
                 && let Err(e) = claude_bridge::install(&dir)
@@ -112,6 +115,7 @@ pub fn run() {
             ci::ci_runs,
             docker::docker_containers,
             tunnel::tunnel_start,
+            otel::otel_summary,
             tunnel::tunnel_stop,
             tunnel::tunnel_list,
             docker::docker_action,

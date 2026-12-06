@@ -467,6 +467,21 @@ export function installMockBackend(): void {
         ];
       case "kill_port":
         return null;
+      case "otel_summary":
+        return {
+          port: 54123,
+          events: 184,
+          since_ms: Date.now() - 2_400_000,
+          by_skill: [{ name: "spec", cost_usd: 0.84, requests: 12 }, { name: "code-review", cost_usd: 0.41, requests: 6 }],
+          by_agent: [{ name: "repl_main_thread", cost_usd: 2.1, requests: 40 }, { name: "Explore", cost_usd: 0.62, requests: 14 }],
+          by_mcp: [{ name: "context7", cost_usd: 0.12, requests: 3 }],
+          by_model: [{ name: "claude-opus-5-5", cost_usd: 2.5, requests: 44 }],
+          tools: [
+            { name: "Bash", count: 31, failures: 2, total_ms: 96_000, max_ms: 41_000 },
+            { name: "Read", count: 52, failures: 0, total_ms: 3_100, max_ms: 210 },
+            { name: "Edit", count: 18, failures: 1, total_ms: 2_400, max_ms: 400 },
+          ],
+        };
       case "tunnel_start":
         return { port: (args as { port: number }).port, url: "https://demo-1234.ngrok-free.app" };
       case "tunnel_stop":

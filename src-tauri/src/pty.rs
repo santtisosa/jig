@@ -115,9 +115,16 @@ fn resolve_startup(command: &str, cwd: &Path) -> String {
 
 /// Agrega el `--settings` de Jig (hooks + statusLine) a `claude …`.
 fn with_bridge(command: &str) -> String {
-    match claude_bridge::bridge_dir() {
-        Some(dir) => claude_bridge::inject_settings(command, &dir.join("settings.json")),
-        None => command.to_string(),
+    let Some(dir) = claude_bridge::bridge_dir() else { return command.to_string() };
+    let injected = claude_bridge::inject_settings(command, &dir.join("settings.json"));
+    if injected == command {
+        return injected;
+    }
+    // Telemetría solo para este claude (no para el shell ni tus dev servers).
+    // `env` ya corre el binario, así que `command claude` pasa a `claude`.
+    match crate::otel::claude_env_prefix() {
+        Some(prefix) => format!("{prefix}{}", injected.strip_prefix("command ").unwrap_or(&injected)),
+        None => injected,
     }
 }
 

@@ -271,6 +271,17 @@ export interface Container {
   compose_dir: string | null;
   compose_service: string | null;
 }
+export interface OtelSummary {
+  port: number | null;
+  events: number;
+  since_ms: number;
+  by_skill: Array<{ name: string; cost_usd: number; requests: number }>;
+  by_agent: Array<{ name: string; cost_usd: number; requests: number }>;
+  by_mcp: Array<{ name: string; cost_usd: number; requests: number }>;
+  by_model: Array<{ name: string; cost_usd: number; requests: number }>;
+  tools: Array<{ name: string; count: number; failures: number; total_ms: number; max_ms: number }>;
+}
+export const otelSummary = () => invoke<OtelSummary>("otel_summary");
 export interface Tunnel {
   port: number;
   url: string;
