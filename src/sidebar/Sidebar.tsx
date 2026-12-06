@@ -10,6 +10,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+
 import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
 import { useGit } from "../gitStore";
@@ -28,10 +30,15 @@ import "./Sidebar.css";
 
 /** Punto con el color del proyecto (o el de su grupo). */
 export function ProjectDot({ project }: { project: Project }) {
-  const groupColor = useJig((s) => s.config?.groups.find((g) => g.name === project.group)?.color);
+  const groupColor = useJig(
+    (s) => s.config?.groups.find((g) => g.name === project.group)?.color,
+  );
   return (
     <span className="row-icon is-dot">
-      <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
+      <span
+        className="row-dot"
+        style={{ background: colorOf(project.color ?? groupColor) }}
+      />
     </span>
   );
 }
@@ -42,11 +49,31 @@ function RowStatus({ project }: { project: Project }) {
   const pr = useGithub((s) => s.prs[project.name]?.pr);
   if (status === "working") return <AsciiSpinner label="Claude trabajando" />;
   if (status === "attention")
-    return <span className="attention-dot" role="status" aria-label="Claude terminó y te espera" />;
+    return (
+      <span
+        className="attention-dot"
+        role="status"
+        aria-label="Claude terminó y te espera"
+      />
+    );
   if (pr?.state === "OPEN" && pr.checks === "failing")
-    return <CircleX size={13} strokeWidth={2.25} className="ci-bad" aria-label={`CI fallando en #${pr.number}`} />;
+    return (
+      <CircleX
+        size={13}
+        strokeWidth={2.25}
+        className="ci-bad"
+        aria-label={`CI fallando en #${pr.number}`}
+      />
+    );
   if (pr?.state === "OPEN" && pr.checks === "pending")
-    return <CircleDashed size={13} strokeWidth={2.25} className="ci-pending" aria-label={`CI corriendo en #${pr.number}`} />;
+    return (
+      <CircleDashed
+        size={13}
+        strokeWidth={2.25}
+        className="ci-pending"
+        aria-label={`CI corriendo en #${pr.number}`}
+      />
+    );
   return null;
 }
 
@@ -55,9 +82,16 @@ function WorkingDetail({ project }: { project: Project }) {
   const activity = useAgent((s) => s.activity[project.name]);
   const subagents = useAgent((s) => s.subagents[project.name]?.length ?? 0);
   return (
-    <span className="row-detail is-accent is-working" title={activity ? describeActivity(activity) : undefined}>
-      <span className="truncate">{activity ? describeActivity(activity) : "Pensando…"}</span>
-      {subagents > 0 && <span className="row-subagents tabular">◇ {subagents}</span>}
+    <span
+      className="row-detail is-accent is-working"
+      title={activity ? describeActivity(activity) : undefined}
+    >
+      <span className="truncate">
+        {activity ? describeActivity(activity) : "Pensando…"}
+      </span>
+      {subagents > 0 && (
+        <span className="row-subagents tabular">◇ {subagents}</span>
+      )}
     </span>
   );
 }
@@ -77,14 +111,26 @@ function RowDetail({ project }: { project: Project }) {
   if (status === "attention") {
     return (
       <span className="row-detail is-accent" title={reason}>
-        <span className="truncate">{reason ? shortReason(reason) : "Terminó · te espera"}</span>
+        <span className="truncate">
+          {reason ? shortReason(reason) : "Terminó · te espera"}
+        </span>
       </span>
     );
   }
   const t = repos ? totals(repos) : null;
-  const branch = repos?.length === 1 ? repos[0].branch.head : repos && repos.length > 1 ? `${repos.length} repos` : null;
+  const branch =
+    repos?.length === 1
+      ? repos[0].branch.head
+      : repos && repos.length > 1
+        ? `${repos.length} repos`
+        : null;
   const parts: React.ReactNode[] = [];
-  if (branch) parts.push(<span key="b" className="mono truncate">{branch}</span>);
+  if (branch)
+    parts.push(
+      <span key="b" className="mono truncate">
+        {branch}
+      </span>,
+    );
   if (t && t.files > 0) {
     parts.push(
       <span key="c" className="tabular">
@@ -92,15 +138,34 @@ function RowDetail({ project }: { project: Project }) {
       </span>,
     );
   }
-  if (pr?.state === "OPEN") parts.push(<span key="pr" className="tabular">#{pr.number}</span>);
-  if (firstPort) parts.push(<span key="port" className="mono row-port">:{firstPort}</span>);
+  if (pr?.state === "OPEN")
+    parts.push(
+      <span key="pr" className="tabular">
+        #{pr.number}
+      </span>,
+    );
+  if (firstPort)
+    parts.push(
+      <span key="port" className="mono row-port">
+        :{firstPort}
+      </span>,
+    );
   if (lastTurn) parts.push(<span key="t">{relativeTime(lastTurn)}</span>);
-  if (parts.length === 0) return <span className="row-detail">{repos?.length === 0 ? "sin git" : " "}</span>;
+  if (parts.length === 0)
+    return (
+      <span className="row-detail">
+        {repos?.length === 0 ? "sin git" : " "}
+      </span>
+    );
   return (
     <span className="row-detail">
       {parts.map((part, i) => (
         <span key={i} className="row-detail-part">
-          {i > 0 && <span className="row-sep" aria-hidden>·</span>}
+          {i > 0 && (
+            <span className="row-sep" aria-hidden>
+              ·
+            </span>
+          )}
           {part}
         </span>
       ))}
@@ -114,7 +179,9 @@ interface ProjectRowProps {
 }
 
 function ProjectRow({ project, index }: ProjectRowProps) {
-  const isActive = useJig((s) => s.activeProject === project.name && s.route === "workspace");
+  const isActive = useJig(
+    (s) => s.activeProject === project.name && s.route === "workspace",
+  );
   const activate = useJig((s) => s.activate);
   const shortcut = index < 9 ? `⌘${index + 1}` : undefined;
   return (
@@ -144,11 +211,24 @@ function ViewNav() {
   const route = useJig((s) => s.route);
   const openView = useJig((s) => s.openView);
   const statuses = useAgent((s) => s.status);
-  const working = Object.values(statuses).filter((st) => st === "working").length;
-  const waiting = Object.values(statuses).filter((st) => st === "attention").length;
-  const harnessRunning = useHarness((s) => s.runs.filter((r) => r.status === "running").length);
-  const harnessReview = useHarness((s) => s.runs.filter((r) => REVIEW_STATUSES.includes(r.status)).length);
-  const items: Array<{ id: Route; label: string; icon: LucideIcon; badge?: React.ReactNode }> = [
+  const working = Object.values(statuses).filter(
+    (st) => st === "working",
+  ).length;
+  const waiting = Object.values(statuses).filter(
+    (st) => st === "attention",
+  ).length;
+  const harnessRunning = useHarness(
+    (s) => s.runs.filter((r) => r.status === "running").length,
+  );
+  const harnessReview = useHarness(
+    (s) => s.runs.filter((r) => REVIEW_STATUSES.includes(r.status)).length,
+  );
+  const items: Array<{
+    id: Route;
+    label: string;
+    icon: LucideIcon;
+    badge?: React.ReactNode;
+  }> = [
     {
       id: "agents",
       label: "Agentes",
@@ -166,9 +246,16 @@ function ViewNav() {
       icon: Workflow,
       badge:
         harnessReview > 0 ? (
-          <span className="view-nav-badge is-attention tabular" title="Para revisar">{harnessReview}</span>
+          <span
+            className="view-nav-badge is-attention tabular"
+            title="Para revisar"
+          >
+            {harnessReview}
+          </span>
         ) : harnessRunning > 0 ? (
-          <span className="view-nav-badge tabular" title="Trabajando">{harnessRunning}</span>
+          <span className="view-nav-badge tabular" title="Trabajando">
+            {harnessRunning}
+          </span>
         ) : undefined,
     },
     { id: "claude", label: "Claude", icon: Sparkles },
@@ -194,7 +281,9 @@ function ViewNav() {
 
 /** Orden visual = orden de los atajos ⌘1…⌘9. */
 export function orderedProjects(config: Config): Project[] {
-  const grouped = config.groups.flatMap((g) => config.projects.filter((p) => p.group === g.name));
+  const grouped = config.groups.flatMap((g) =>
+    config.projects.filter((p) => p.group === g.name),
+  );
   return [...grouped, ...config.projects.filter((p) => !p.group)];
 }
 
@@ -219,7 +308,11 @@ export function Sidebar({ config }: { config: Config }) {
         />
       </div>
 
-      <button type="button" className="search-trigger" onClick={() => openPalette("all")}>
+      <button
+        type="button"
+        className="search-trigger"
+        onClick={() => openPalette("all")}
+      >
         <Search size={14} strokeWidth={1.75} aria-hidden />
         <span>Buscar o ir a…</span>
         <Kbd>⌘K</Kbd>
@@ -228,46 +321,72 @@ export function Sidebar({ config }: { config: Config }) {
       <ViewNav />
 
       <nav className="projects" aria-label="Proyectos">
-        {config.groups.map((group) => {
-          const isCollapsed = collapsed.includes(group.name);
-          const members = config.projects.filter((p) => p.group === group.name);
-          return (
-            <section className="group" key={group.name}>
-              <button
-                type="button"
-                className="group-header"
-                onClick={() => toggleGroup(group.name)}
-                aria-expanded={!isCollapsed}
+        {/* Al plegar un grupo, los de abajo suben deslizándose (layout) en vez de saltar. */}
+        <LayoutGroup>
+          {config.groups.map((group) => {
+            const isCollapsed = collapsed.includes(group.name);
+            const members = config.projects.filter(
+              (p) => p.group === group.name,
+            );
+            return (
+              <motion.section
+                layout="position"
+                className="group"
+                key={group.name}
               >
-                <ChevronRight
-                  size={13}
-                  strokeWidth={2}
-                  className={`chevron ${isCollapsed ? "" : "is-open"}`}
-                  aria-hidden
-                />
-                <span className="truncate">{group.name}</span>
-                <span className="group-count tabular">{members.length}</span>
-              </button>
-              {!isCollapsed && (
-                <ul className="project-list">
-                  {members.map((p) => (
-                    <ProjectRow key={p.name} project={p} index={indexOf(p)} />
-                  ))}
-                </ul>
+                <button
+                  type="button"
+                  className="group-header"
+                  onClick={() => toggleGroup(group.name)}
+                  aria-expanded={!isCollapsed}
+                >
+                  <ChevronRight
+                    size={13}
+                    strokeWidth={2}
+                    className={`chevron ${isCollapsed ? "" : "is-open"}`}
+                    aria-hidden
+                  />
+                  <span className="truncate">{group.name}</span>
+                  <span className="group-count tabular">{members.length}</span>
+                </button>
+                <AnimatePresence initial={false}>
+                  {!isCollapsed && (
+                    <motion.ul
+                      className="project-list"
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{
+                        opacity: 0,
+                        y: -4,
+                        transition: { duration: 0.1 },
+                      }}
+                    >
+                      {members.map((p) => (
+                        <ProjectRow
+                          key={p.name}
+                          project={p}
+                          index={indexOf(p)}
+                        />
+                      ))}
+                    </motion.ul>
+                  )}
+                </AnimatePresence>
+              </motion.section>
+            );
+          })}
+          {loose.length > 0 && (
+            <motion.section layout="position" className="group">
+              {config.groups.length > 0 && (
+                <div className="group-header is-static">Otros</div>
               )}
-            </section>
-          );
-        })}
-        {loose.length > 0 && (
-          <section className="group">
-            {config.groups.length > 0 && <div className="group-header is-static">Otros</div>}
-            <ul className="project-list">
-              {loose.map((p) => (
-                <ProjectRow key={p.name} project={p} index={indexOf(p)} />
-              ))}
-            </ul>
-          </section>
-        )}
+              <ul className="project-list">
+                {loose.map((p) => (
+                  <ProjectRow key={p.name} project={p} index={indexOf(p)} />
+                ))}
+              </ul>
+            </motion.section>
+          )}
+        </LayoutGroup>
       </nav>
 
       <footer className="sidebar-footer">

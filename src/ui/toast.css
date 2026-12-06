@@ -21,7 +21,6 @@
     var(--shadow-float),
     var(--glass-rim);
   pointer-events: auto;
-  animation: toast-in var(--t-slow) var(--ease-out);
 }
 .toast > svg {
   flex: none;
@@ -52,10 +51,4 @@
   overflow: auto;
   user-select: text;
   -webkit-user-select: text;
-}
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }

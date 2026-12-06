@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { Check, Copy, CornerDownLeft, FolderOpen, Square, Trash2 } from "lucide-react";
 
 import { errorText, harnessDone, harnessFollowup, harnessStop, type HarnessRun } from "../api";
+import { RISE } from "../ui/motion";
 import { toast } from "../ui/toast";
 import { openRunInJig } from "./open";
 import { elapsed } from "../lib/activity";
@@ -179,7 +181,7 @@ function ClosingFacts({ closing }: { closing: NonNullable<HarnessRun["closing"]>
 /** Panel de la tarea elegida: cronología, resumen, acciones y seguimiento. */
 export function RunDetail({ run }: { run: HarnessRun }) {
   return (
-    <section className="run-detail" aria-label={run.title}>
+    <motion.section className="run-detail" aria-label={run.title} {...RISE}>
       <header className="run-detail-head">
         <StatusGlyph run={run} />
         <div className="run-detail-title">
@@ -213,6 +215,6 @@ export function RunDetail({ run }: { run: HarnessRun }) {
       <Attempts run={run} />
       <Timeline run={run} />
       <FollowUp run={run} />
-    </section>
+    </motion.section>
   );
 }

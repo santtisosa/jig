@@ -1,4 +1,5 @@
 import { Check, CircleX, Diamond, Square } from "lucide-react";
+import { motion } from "motion/react";
 
 import type { HarnessRun } from "../api";
 import { describeActivity, elapsed } from "../lib/activity";
@@ -58,7 +59,12 @@ export function RunCard({ run, isSelected, now, onSelect }: RunCardProps) {
   const until = run.status === "running" ? now : (run.finished_ms ?? now);
   const spent = Math.min(1, run.budget_usd > 0 ? run.cost_usd / run.budget_usd : 0);
   return (
-    <button
+    <motion.button
+      layoutId={run.id}
+      layout="position"
+      initial={{ opacity: 0, scale: 0.98 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.98 }}
       type="button"
       className={`run-card is-${run.status} ${isSelected ? "is-selected" : ""}`}
       onClick={onSelect}
@@ -88,6 +94,6 @@ export function RunCard({ run, isSelected, now, onSelect }: RunCardProps) {
       <span className="run-budget" aria-hidden>
         <span style={{ "--fill": spent } as React.CSSProperties} />
       </span>
-    </button>
+    </motion.button>
   );
 }

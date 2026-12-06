@@ -15,6 +15,7 @@ import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
 import { clamp, LIMITS, useJig } from "./store";
 import { EmptyState, Splitter } from "./ui/primitives";
+import { MotionRoot } from "./ui/motion";
 import { Toaster } from "./ui/toast";
 import { Workspace } from "./workspace/Workspace";
 import "./App.css";
@@ -28,7 +29,11 @@ function SidebarResizer() {
       orientation="vertical"
       label="Ancho de la barra lateral"
       onDragStart={() => (dragStart.current = width)}
-      onDrag={(delta) => setLayout({ sidebarWidth: clamp(dragStart.current + delta, LIMITS.sidebarWidth) })}
+      onDrag={(delta) =>
+        setLayout({
+          sidebarWidth: clamp(dragStart.current + delta, LIMITS.sidebarWidth),
+        })
+      }
     />
   );
 }
@@ -47,8 +52,9 @@ function BootScreen() {
       <AsciiField pattern="plasma" cols={120} rows={34} className="boot-art" />
       {isSlow ? (
         <EmptyState icon={LockKeyhole} title="Esperando permiso de macOS">
-          Si ves un aviso pidiendo acceso a Documentos, tocá Permitir: Jig lo necesita para abrir tus
-          proyectos. Si no aparece, revisá Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas.
+          Si ves un aviso pidiendo acceso a Documentos, tocá Permitir: Jig lo
+          necesita para abrir tus proyectos. Si no aparece, revisá Ajustes del
+          Sistema → Privacidad y seguridad → Archivos y carpetas.
         </EmptyState>
       ) : (
         <p className="boot-status">
@@ -76,10 +82,15 @@ function App() {
   if (configError && !config) {
     return (
       <main className="app boot-error" data-tauri-drag-region>
-        <EmptyState icon={FolderX} title="No pude cargar tus proyectos" tone="error">
+        <EmptyState
+          icon={FolderX}
+          title="No pude cargar tus proyectos"
+          tone="error"
+        >
           <p>{configError}</p>
           <p>
-            Revisá <code>~/.config/jig/proyectos.toml</code> y volvé a abrir Jig.
+            Revisá <code>~/.config/jig/proyectos.toml</code> y volvé a abrir
+            Jig.
           </p>
         </EmptyState>
       </main>
@@ -88,32 +99,34 @@ function App() {
   if (!config) return <BootScreen />;
 
   return (
-    <main className={`app ${isSidebarOpen ? "" : "is-sidebar-hidden"}`}>
-      {isSidebarOpen && (
-        <>
-          <Sidebar config={config} />
-          <SidebarResizer />
-        </>
-      )}
-      {/* El workspace no se desmonta al abrir Ajustes: desmontarlo mataría las terminales. */}
-      <div className="main-area" hidden={route !== "workspace"}>
-        {active ? (
-          <Workspace config={config} active={active} />
-        ) : (
-          <section className="workspace">
-            <EmptyState icon={FolderX} title="Todavía no hay proyectos">
-              Agregá el primero en Ajustes → Proyectos.
-            </EmptyState>
-          </section>
+    <MotionRoot>
+      <main className={`app ${isSidebarOpen ? "" : "is-sidebar-hidden"}`}>
+        {isSidebarOpen && (
+          <>
+            <Sidebar config={config} />
+            <SidebarResizer />
+          </>
         )}
-      </div>
-      {route === "settings" && <Settings />}
-      {route === "claude" && <ClaudeView />}
-      {route === "agents" && <AgentsView />}
-      {route === "harness" && <HarnessView />}
-      <CommandPalette />
-      <Toaster />
-    </main>
+        {/* El workspace no se desmonta al abrir Ajustes: desmontarlo mataría las terminales. */}
+        <div className="main-area" hidden={route !== "workspace"}>
+          {active ? (
+            <Workspace config={config} active={active} />
+          ) : (
+            <section className="workspace">
+              <EmptyState icon={FolderX} title="Todavía no hay proyectos">
+                Agregá el primero en Ajustes → Proyectos.
+              </EmptyState>
+            </section>
+          )}
+        </div>
+        {route === "settings" && <Settings />}
+        {route === "claude" && <ClaudeView />}
+        {route === "agents" && <AgentsView />}
+        {route === "harness" && <HarnessView />}
+        <CommandPalette />
+        <Toaster />
+      </main>
+    </MotionRoot>
   );
 }
 

@@ -187,7 +187,8 @@
   box-shadow: inset 0 0 0 1px var(--hz-line);
   text-align: left;
   overflow: hidden;
-  transition: box-shadow var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+  /* transform lo maneja Motion (layout): una transición CSS acá lo frenaría. */
+  transition: box-shadow var(--t-fast) var(--ease-out);
 }
 .run-card:hover {
   box-shadow: inset 0 0 0 1px var(--hz-line-2);
@@ -304,27 +305,12 @@
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--hz-line-2);
   overflow: hidden;
-  animation: run-detail-in 160ms var(--ease-out);
 }
 .run-detail > * {
   flex: none;
 }
 .run-detail > .run-timeline {
   flex: 1 1 auto;
-}
-@keyframes run-detail-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.98);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .run-detail {
-    animation: none;
-  }
-}
-:root[data-motion="reduced"] .run-detail {
-  animation: none;
 }
 .run-detail-head {
   display: flex;

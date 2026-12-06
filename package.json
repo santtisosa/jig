@@ -27,6 +27,8 @@
     "lucide-react": "^1.88.0",
     "material-icon-theme": "^5.41.0",
     "monaco-editor": "^0.58.0",
+    "motion": "^15.0.1",
+    "ogl": "^1.0.11",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zustand": "^5.1.0"
