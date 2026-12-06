@@ -17,7 +17,7 @@ type Busy = "commit" | "push" | "pull" | "ai" | null;
 
 /** Caja de commit estilo VS Code: mensaje, ✦ generar con Claude, commit (y push), pull/push. */
 export function CommitBox({ project, repo }: CommitBoxProps) {
-  // Varias pestañas comparten el repo de customERP: cada una tiene su borrador.
+  // Varias pestañas comparten el repo de monorepo: cada una tiene su borrador.
   const draftKey = `${project.path}|${repo.root}`;
   // Proyecto = subcarpeta del repo: commit y mensaje solo de esa carpeta.
   const scope = project.path !== repo.root && project.path.startsWith(`${repo.root}/`) ? project.path : undefined;

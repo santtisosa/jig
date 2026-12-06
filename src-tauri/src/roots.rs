@@ -2,7 +2,7 @@
 //!
 //! - **Raíces**: rutas canónicas de los proyectos (y de las carpetas a las que
 //!   apuntan sus symlinks). `fs` y `git` no tocan nada fuera de ellas.
-//! - **Alias**: feedlot/backend es un symlink a erp/feedlot-backend. La UI usa la
+//! - **Alias**: billing/backend es un symlink a erp/billing-backend. La UI usa la
 //!   ruta "como la ves" (vía symlink); FSEvents avisa con la ruta real. Los alias
 //!   traducen real → visible para que el watcher hable el mismo idioma que la UI.
 use std::fs;
@@ -101,8 +101,8 @@ fn find_symlinked_dirs(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 }
 
 /// Un symlink dentro de un repo no puede agrandar el límite a cualquier lado.
-/// Se acepta si apunta dentro de otro proyecto configurado (feedlot/backend →
-/// customERP/erp/...). Si no, solo dentro del home, sin ser el home, sin
+/// Se acepta si apunta dentro de otro proyecto configurado (billing/backend →
+/// monorepo/erp/...). Si no, solo dentro del home, sin ser el home, sin
 /// contener proyectos y fuera de carpetas sensibles (`~/.ssh`, `~/Library`, …).
 fn is_safe_alias_target(target: &Path, home: &Path, projects: &[PathBuf]) -> bool {
     if projects.iter().any(|p| target.starts_with(p)) {
@@ -210,8 +210,8 @@ mod tests {
     #[test]
     fn symlinked_dirs_become_roots_and_aliases() {
         let base = temp("alias");
-        let project = base.join("feedlot");
-        let real = base.join("erp/feedlot-backend");
+        let project = base.join("billing");
+        let real = base.join("erp/billing-backend");
         fs::create_dir_all(&project).unwrap();
         fs::create_dir_all(real.join("src")).unwrap();
         symlink(&real, project.join("backend")).unwrap();

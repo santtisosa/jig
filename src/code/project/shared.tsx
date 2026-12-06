@@ -44,7 +44,7 @@ export function Note({ children, tone = "neutral" }: { children: ReactNode; tone
 
 const NO_REPOS: RepoChanges[] = [];
 
-/** Repo elegido del proyecto (feedlot tiene varios): por defecto el que tiene cambios. */
+/** Repo elegido del proyecto (billing tiene varios): por defecto el que tiene cambios. */
 export function useRepoChoice(project: Project): {
   repos: RepoChanges[];
   repo: RepoChanges | undefined;

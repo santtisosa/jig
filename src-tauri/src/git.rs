@@ -10,7 +10,7 @@ use tauri::State;
 use crate::roots::Roots;
 use crate::watch::is_noise_dir;
 
-/// Hasta qué profundidad se buscan repos hijos (Entraste UY → repo/worktree).
+/// Hasta qué profundidad se buscan repos hijos (acme → repo/worktree).
 const SCAN_DEPTH: usize = 3;
 /// Árbol vacío de git: base del diff en un repo sin commits.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -82,7 +82,7 @@ fn scan_down(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        // `path().is_dir()` sigue symlinks: feedlot/backend → erp/feedlot-backend.
+        // `path().is_dir()` sigue symlinks: billing/backend → erp/billing-backend.
         if !is_noise_dir(&name.to_string_lossy()) && entry.path().is_dir() {
             scan_down(&entry.path(), depth - 1, found);
         }
@@ -275,7 +275,7 @@ fn scan_nested(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Cuántos `git status` corren a la vez (Entraste UY tiene ~60 worktrees).
+/// Cuántos `git status` corren a la vez (acme tiene ~60 worktrees).
 const PARALLEL_REPOS: usize = 8;
 
 /// `git status` de varios repos en paralelo, en el mismo orden.
@@ -302,19 +302,19 @@ fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> {
 
 fn status_of(dir: &Path) -> Result<Vec<RepoChanges>, String> {
     let Some(top) = toplevel(dir) else {
-        // Carpeta sin git (Entraste UY): los repos que haya debajo.
+        // Carpeta sin git (acme): los repos que haya debajo.
         let mut repos = Vec::new();
         scan_down(dir, SCAN_DEPTH, &mut repos);
         return changes_of(&repos);
     };
     let visible_top = visible_toplevel(dir, &top);
-    // La carpeta es la raíz del repo (customERP, FarmeORT): solo ese repo. Lo
+    // La carpeta es la raíz del repo (monorepo, facultad): solo ese repo. Lo
     // anidado ahí adentro suelen ser worktrees o clones aparte, no "este" proyecto.
     if dir.canonicalize().ok().as_deref() == Some(top.as_path()) {
         return Ok(vec![repo_changes(&visible_top, dir)?]);
     }
-    // Subcarpeta de un repo (feedlot dentro de customERP): ese repo acotado a la
-    // carpeta, más los repos anidados (feedlot/backend → erp/feedlot-backend),
+    // Subcarpeta de un repo (billing dentro de monorepo): ese repo acotado a la
+    // carpeta, más los repos anidados (billing/backend → erp/billing-backend),
     // que es donde Claude suele editar.
     let mut nested = Vec::new();
     scan_nested(dir, &mut nested);
@@ -414,7 +414,7 @@ u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
     #[test]
     fn nested_repos_inside_an_outer_repo_are_reported() {
         let base = std::env::temp_dir().join(format!("jig-nested-{}", std::process::id()));
-        let project = base.join("clientes/feedlot");
+        let project = base.join("clientes/billing");
         let inner = base.join("erp/back");
         fs::create_dir_all(&project).unwrap();
         fs::create_dir_all(&inner).unwrap();
@@ -425,7 +425,7 @@ u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
         let repos = status_of(&project).unwrap();
         assert_eq!(repos.len(), 2, "repo exterior + anidado");
         let nested = &repos[1];
-        assert!(nested.root.ends_with("clientes/feedlot/backend"));
+        assert!(nested.root.ends_with("clientes/billing/backend"));
         assert_eq!(nested.files[0].rel, "main.go");
         fs::remove_dir_all(&base).unwrap();
     }

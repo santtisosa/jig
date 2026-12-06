@@ -120,7 +120,7 @@ async function notify(title: string, body: string): Promise<void> {
  */
 export function startPrWatcher(projects: () => Array<{ name: string; repos: Repo[] | undefined }>): () => void {
   const tick = () => {
-    // Las pestañas que comparten repo y rama (customERP) se consultan una sola vez.
+    // Las pestañas que comparten repo y rama (monorepo) se consultan una sola vez.
     const seen = new Set<string>();
     for (const { name, repos } of projects()) {
       const repo = repos?.length === 1 ? repos[0] : null;

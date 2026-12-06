@@ -43,7 +43,7 @@ pub async fn list_dir(roots: State<'_, Roots>, path: String) -> Result<Vec<DirEn
             .map(|e| DirEntry {
                 name: e.file_name().to_string_lossy().into_owned(),
                 path: e.path().to_string_lossy().into_owned(),
-                // `path().is_dir()` sigue symlinks (feedlot/backend → erp/feedlot-backend).
+                // `path().is_dir()` sigue symlinks (billing/backend → erp/billing-backend).
                 is_dir: e.path().is_dir(),
             })
             .collect();

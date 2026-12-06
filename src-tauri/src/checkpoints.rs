@@ -123,7 +123,7 @@ pub struct Checkpoint {
 }
 
 /// `scope`: carpeta del proyecto relativa al repo (vacía = todo el repo). Varias
-/// pestañas comparten el repo de customERP: cada una ve y restaura solo lo suyo.
+/// pestañas comparten el repo de monorepo: cada una ve y restaura solo lo suyo.
 fn list(repo: &Path, scope: &str) -> Result<Vec<Checkpoint>, String> {
     let current = snapshot_tree(repo)?;
     list_refs(repo)?

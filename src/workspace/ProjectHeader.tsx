@@ -35,7 +35,7 @@ import { SessionPicker } from "./SessionPicker";
 function BranchInfo({ project }: { project: Project }) {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   if (!repos || repos.length === 0) return null;
-  // Varios repos (Entraste UY): se muestra la cantidad; el detalle está en Cambios.
+  // Varios repos (acme): se muestra la cantidad; el detalle está en Cambios.
   if (repos.length > 1) {
     return (
       <span className="header-pill" title={repos.map((r) => r.branch.head ?? "HEAD separado").join(", ")}>
@@ -163,7 +163,7 @@ function CheckpointsButton({ project }: { project: Project }) {
   const [isOpen, setIsOpen] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const close = useCallback(() => setIsOpen(false), []);
-  // Varios repos (feedlot: customERP + backend + frontend): se elige cuál; por defecto el que tiene cambios.
+  // Varios repos (billing: monorepo + backend + frontend): se elige cuál; por defecto el que tiene cambios.
   const repo = repos?.find((r) => r.root === chosen) ?? repos?.find((r) => r.files.length > 0) ?? repos?.[0];
   if (!repo || !repos) return null;
   return (

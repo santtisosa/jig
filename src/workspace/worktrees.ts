@@ -23,7 +23,7 @@ export async function createWorktreeAgent(base: Project, branch: string): Promis
   }
   try {
     const root = await gitWorktreeAdd(repo.root, branch);
-    // Proyecto que es subcarpeta del repo (feedlot en customERP): la misma subcarpeta en el worktree.
+    // Proyecto que es subcarpeta del repo (billing en monorepo): la misma subcarpeta en el worktree.
     const path = root + base.path.slice(repo.root.length);
     const name = `${base.name} · ${branch}`;
     const project: Project = { name, path, group: base.group, color: base.color, command: base.command };

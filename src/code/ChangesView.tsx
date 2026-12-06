@@ -199,7 +199,7 @@ export function ChangesView({ project }: { project: Project }) {
     );
   }
   const t = totals(repos);
-  // Con muchos repos (Entraste UY) solo se listan los que tienen cambios o commits sin subir.
+  // Con muchos repos (acme) solo se listan los que tienen cambios o commits sin subir.
   const active = repos.filter((r) => r.files.length > 0 || r.branch.ahead > 0);
   const clean = repos.length - active.length;
   if (active.length === 0) {

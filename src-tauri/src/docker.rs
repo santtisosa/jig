@@ -122,7 +122,7 @@ mod tests {
         assert_eq!(c.compose_dir.as_deref(), Some("/Users/x/api"));
         assert_eq!(c.compose_service.as_deref(), Some("db"));
         assert_eq!(c.state, "running");
-        let bare = parse_line(r#"{"ID":"3e1087e2d94f","Labels":"","Names":"feedlot-dev","State":"exited"}"#).unwrap();
+        let bare = parse_line(r#"{"ID":"3e1087e2d94f","Labels":"","Names":"billing-dev","State":"exited"}"#).unwrap();
         assert_eq!(bare.compose_dir, None);
         assert!(parse_line("no es json").is_none());
     }

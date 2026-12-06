@@ -82,3 +82,7 @@ cd src-tauri && cargo test        # Rust (los tests "real_*" están ignorados: u
 ## Estado
 
 Proyecto personal en desarrollo activo. La interfaz está en español.
+
+## Licencia
+
+[MIT](LICENSE)

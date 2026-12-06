@@ -15,7 +15,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
  * ¿El contenedor es de este proyecto? Si lo levantó docker compose desde su
- * carpeta, seguro; si no, por nombre (feedlot-dev → proyecto "feedlot").
+ * carpeta, seguro; si no, por nombre (billing-dev → proyecto "billing").
  */
 // TODO(human): la regla por nombre es una heurística; ajustala si te aparecen contenedores ajenos o faltan propios.
 export function belongsTo(container: Container, project: Project): boolean {

@@ -1,6 +1,6 @@
 //! Tareas del proyecto detectadas solas (como las Tasks / NPM Scripts de VS Code):
 //! scripts de package.json, targets de Makefile, cargo, go y justfile. Se buscan
-//! en la carpeta del proyecto y en sus subcarpetas directas (feedlot/backend).
+//! en la carpeta del proyecto y en sus subcarpetas directas (billing/backend).
 use std::fs;
 use std::path::{Path, PathBuf};
 

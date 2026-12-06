@@ -294,10 +294,10 @@ mod tests {
 
     #[test]
     fn encodes_cwd_like_claude_code() {
-        let dir = claude_sessions_dir(Path::new("/h"), Path::new("/Users/x/ORT/Diseño de app 2"));
+        let dir = claude_sessions_dir(Path::new("/h"), Path::new("/Users/x/Facu/Diseño de app 2"));
         assert_eq!(
             dir,
-            Path::new("/h/.claude/projects/-Users-x-ORT-Dise-o-de-app-2")
+            Path::new("/h/.claude/projects/-Users-x-Facu-Dise-o-de-app-2")
         );
     }
 

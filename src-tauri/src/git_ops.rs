@@ -121,8 +121,8 @@ fn scope_of(roots: &Roots, repo: &Path, scope: Option<String>) -> Result<Option<
     Ok(dir.strip_prefix(repo).ok().map(|r| r.to_string_lossy().into_owned()).filter(|r| !r.is_empty()))
 }
 
-/// `scope`: carpeta del proyecto cuando es una subcarpeta del repo (feedlot dentro
-/// de customERP). Si hay cosas en stage fuera de ella, no se commitea a ciegas.
+/// `scope`: carpeta del proyecto cuando es una subcarpeta del repo (billing dentro
+/// de monorepo). Si hay cosas en stage fuera de ella, no se commitea a ciegas.
 #[tauri::command]
 pub async fn git_commit(
     roots: State<'_, Roots>,
@@ -347,7 +347,7 @@ pub async fn git_worktree_remove(roots: State<'_, Roots>, path: String) -> Resul
         return Err("solo se pueden quitar worktrees creados por Jig".into());
     }
     blocking(move || {
-        // El proyecto puede ser una subcarpeta del worktree (feedlot dentro de customERP):
+        // El proyecto puede ser una subcarpeta del worktree (billing dentro de monorepo):
         // se quita el worktree entero, desde su raíz.
         let root = run(git_cmd(&dir, &["rev-parse", "--show-toplevel"]), None, LOCAL_TIMEOUT)?;
         let root = root.trim().to_string();
@@ -568,11 +568,11 @@ mod tests {
     fn detects_staged_files_outside_the_project_folder() {
         let repo = temp_repo("scope");
         let g = |args: &[&str]| run(git_cmd(&repo, args), None, LOCAL_TIMEOUT).unwrap();
-        std::fs::create_dir_all(repo.join("clientes/feedlot")).unwrap();
-        std::fs::write(repo.join("clientes/feedlot/go.mod"), "x").unwrap();
+        std::fs::create_dir_all(repo.join("clientes/billing")).unwrap();
+        std::fs::write(repo.join("clientes/billing/go.mod"), "x").unwrap();
         std::fs::write(repo.join("otro.txt"), "y").unwrap();
         g(&["add", "-A"]);
-        assert_eq!(staged_outside(&repo, "clientes/feedlot").unwrap(), vec!["otro.txt".to_string()]);
+        assert_eq!(staged_outside(&repo, "clientes/billing").unwrap(), vec!["otro.txt".to_string()]);
         std::fs::remove_dir_all(&repo).unwrap();
     }
 

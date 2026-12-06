@@ -49,7 +49,7 @@ fn is_relevant(path: &Path) -> bool {
     }
 }
 
-/// Saca las raíces que ya están dentro de otra (9 pestañas comparten customERP).
+/// Saca las raíces que ya están dentro de otra (9 pestañas comparten monorepo).
 fn dedupe(mut roots: Vec<PathBuf>) -> Vec<PathBuf> {
     roots.sort();
     let mut out: Vec<PathBuf> = Vec::new();
