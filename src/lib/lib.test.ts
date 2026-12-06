@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RepoChanges } from "../api";
 import { parseFileRefs } from "../terminal/fileLinks";
 import { gutterMarks } from "./lineDiff";
+import { prTransition } from "../github";
 import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
@@ -107,5 +108,18 @@ describe("marcas del margen", () => {
     expect(gutterMarks("a\nb", "a\nx\ny\nb")).toEqual([{ kind: "added", startLine: 2, endLine: 3 }]);
     expect(gutterMarks("a\nb\nc", "a\nc")).toEqual([{ kind: "deleted", startLine: 1, endLine: 1 }]);
     expect(gutterMarks("igual", "igual")).toEqual([]);
+  });
+});
+
+describe("vigía de PRs", () => {
+  const pr = (checks: "passing" | "failing" | "pending", review = "") =>
+    ({ number: 7, title: "x", url: "", state: "OPEN" as const, is_draft: false, review, checks });
+
+  it("avisa solo en las transiciones", () => {
+    expect(prTransition(pr("pending"), pr("failing"))).toBe("#7: falló el CI");
+    expect(prTransition(pr("failing"), pr("failing"))).toBeNull();
+    expect(prTransition(pr("pending"), pr("passing"))).toBe("#7: CI en verde");
+    expect(prTransition(pr("passing", ""), pr("passing", "APPROVED"))).toBe("#7: aprobado");
+    expect(prTransition(undefined, pr("failing"))).toBeNull();
   });
 });

@@ -213,3 +213,10 @@
   letter-spacing: 0.02em;
   box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.16);
 }
+
+.ci-bad {
+  color: var(--st-deleted);
+}
+.ci-pending {
+  color: var(--st-modified);
+}

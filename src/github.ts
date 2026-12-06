@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
+
 import { errorText, githubPr, githubSummary, type ContributionDay, type GithubSummary, type PullRequest } from "./api";
 
 /** El resumen cambia poco: se pide cada 10 minutos como mucho. */
@@ -86,4 +88,54 @@ export function currentStreak(weeks: ContributionDay[][]): number {
   let streak = 0;
   for (; i >= 0 && days[i].count > 0; i -= 1) streak += 1;
   return streak;
+}
+
+/** Cada cuánto se revisan los PRs de todos los proyectos (no solo el que mirás). */
+const WATCH_EVERY_MS = 5 * 60_000;
+
+type Repo = { root: string; branch: { head: string | null } };
+
+/** Qué avisar cuando cambia el estado de un PR (null = nada). */
+export function prTransition(before: PullRequest | null | undefined, after: PullRequest | null): string | null {
+  if (!before || !after || before.number !== after.number) return null;
+  if (before.checks !== "failing" && after.checks === "failing") return `#${after.number}: falló el CI`;
+  if (before.checks !== "passing" && after.checks === "passing") return `#${after.number}: CI en verde`;
+  if (before.review !== "APPROVED" && after.review === "APPROVED") return `#${after.number}: aprobado`;
+  if (before.review !== "CHANGES_REQUESTED" && after.review === "CHANGES_REQUESTED") return `#${after.number}: piden cambios`;
+  if (before.state === "OPEN" && after.state === "MERGED") return `#${after.number}: mergeado`;
+  return null;
+}
+
+async function notify(title: string, body: string): Promise<void> {
+  try {
+    if (await isPermissionGranted()) sendNotification({ title, body });
+  } catch (e) {
+    console.warn("[github] notificación", e);
+  }
+}
+
+/**
+ * Vigía: refresca el PR de la rama de cada proyecto cada 5 min y avisa (macOS)
+ * cuando el CI falla o pasa, lo aprueban o lo mergean. Devuelve cómo apagarlo.
+ */
+export function startPrWatcher(projects: () => Array<{ name: string; repos: Repo[] | undefined }>): () => void {
+  const tick = () => {
+    for (const { name, repos } of projects()) {
+      const repo = repos?.length === 1 ? repos[0] : null;
+      if (repo?.branch.head) useGithub.getState().loadPr(name, repo.root, repo.branch.head);
+    }
+  };
+  const unsubscribe = useGithub.subscribe((state, prev) => {
+    for (const [key, entry] of Object.entries(state.prs)) {
+      const message = prTransition(prev.prs[key]?.pr, entry.pr);
+      if (message) void notify(key, message);
+    }
+  });
+  const first = setTimeout(tick, 15_000);
+  const timer = setInterval(tick, WATCH_EVERY_MS);
+  return () => {
+    clearTimeout(first);
+    clearInterval(timer);
+    unsubscribe();
+  };
 }

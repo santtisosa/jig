@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 import { acknowledge, syncDockBadge } from "./agent";
+import { useGit } from "./gitStore";
+import { startPrWatcher } from "./github";
 import { orderedProjects } from "./sidebar/Sidebar";
 import { tabsOf, useJig } from "./store";
 
@@ -96,6 +98,16 @@ export function useGlobalHotkeys(): void {
   }, []);
 
   useEffect(syncDockBadge, []);
+  useEffect(
+    () =>
+      startPrWatcher(() =>
+        (useJig.getState().config?.projects ?? []).map((p) => ({
+          name: p.name,
+          repos: useGit.getState().byProject[p.name]?.repos ?? undefined,
+        })),
+      ),
+    [],
+  );
 
   useEffect(() => {
     const unlisten = listen<string>(MENU_EVENT, (event) => {

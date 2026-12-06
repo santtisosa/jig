@@ -1,8 +1,9 @@
-import { ChevronRight, PanelLeftClose, Search } from "lucide-react";
+import { ChevronRight, CircleDashed, CircleX, PanelLeftClose, Search } from "lucide-react";
 
 import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
 import { useGit } from "../gitStore";
+import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
 import { useJig } from "../store";
@@ -19,6 +20,17 @@ function ChangeCount({ project }: { project: Project }) {
       {count}
     </span>
   );
+}
+
+/** CI del PR de la rama: solo se muestra si falla o está corriendo (verde = sin ruido). */
+function CiIndicator({ project }: { project: Project }) {
+  const pr = useGithub((s) => s.prs[project.name]?.pr);
+  if (!pr || pr.state !== "OPEN") return null;
+  if (pr.checks === "failing")
+    return <CircleX size={12} strokeWidth={2.25} className="ci-bad" aria-label={`CI fallando en #${pr.number}`} />;
+  if (pr.checks === "pending")
+    return <CircleDashed size={12} strokeWidth={2.25} className="ci-pending" aria-label={`CI corriendo en #${pr.number}`} />;
+  return null;
 }
 
 function AgentIndicator({ project }: { project: Project }) {
@@ -51,6 +63,7 @@ function ProjectRow({ project, index, groupColor }: ProjectRowProps) {
         <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
         <span className="row-name truncate">{project.name}</span>
         <span className="row-meta">
+          <CiIndicator project={project} />
           <AgentIndicator project={project} />
           <ChangeCount project={project} />
         </span>
