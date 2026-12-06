@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Camera, Copy, ExternalLink, Gauge, Globe, Radio, Square } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openLink } from "../lib/openLink";
 
 import { errorText, killPort, portScreenshot, type ListeningPort, type Project } from "../api";
 import { askClaude } from "../lib/askClaude";
@@ -228,12 +228,12 @@ export function PortRow({ port, project }: { port: ListeningPort; project?: Proj
   return (
     <div className="port-row">
       <span className="live-dot" aria-hidden />
-      <button type="button" className="port-main" onClick={() => void openUrl(url)} title={`Abrir ${url}`}>
+      <button type="button" className="port-main" onClick={() => openLink(url)} title={`Abrir ${url}`}>
         <span className="mono port-number">:{port.port}</span>
         <span className="port-cmd truncate">{port.command}</span>
         <span className="port-pid tabular">pid {port.pid}</span>
       </button>
-      <button type="button" className="icon-btn" aria-label="Abrir en el navegador" title="Abrir" onClick={() => void openUrl(url)}>
+      <button type="button" className="icon-btn" aria-label="Abrir en el navegador" title="Abrir" onClick={() => openLink(url)}>
         <ExternalLink size={14} strokeWidth={1.75} aria-hidden />
       </button>
       <button

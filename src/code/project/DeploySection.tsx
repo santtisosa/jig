@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CircleCheck, CircleDashed, CircleX, Cloud, ExternalLink, ScrollText } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openLink } from "../../lib/openLink";
 
 import {
   cloudrunLogs,
@@ -98,7 +98,7 @@ function TargetRow({ project, target, gcpProjects, isLoadingProjects, onNeedProj
           </button>
         )}
         {status?.url && (
-          <button type="button" className="icon-btn" aria-label="Abrir el servicio" title={status.url} onClick={() => void openUrl(status.url!)}>
+          <button type="button" className="icon-btn" aria-label="Abrir el servicio" title={status.url} onClick={() => openLink(status.url!)}>
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden />
           </button>
         )}

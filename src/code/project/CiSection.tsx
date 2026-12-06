@@ -9,7 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openLink } from "../../lib/openLink";
 
 import { ciFailedLog, ciRerunFailed, ciRuns, errorText, type CiRun, type Project } from "../../api";
 import { askClaude } from "../../lib/askClaude";
@@ -110,7 +110,7 @@ export function CiSection({ project }: { project: Project }) {
               </button>
             </>
           )}
-          <button type="button" className="icon-btn" aria-label="Abrir en GitHub" title="Abrir en GitHub" onClick={() => void openUrl(run.url)}>
+          <button type="button" className="icon-btn" aria-label="Abrir en GitHub" title="Abrir en GitHub" onClick={() => openLink(run.url)}>
             <ExternalLink {...ICON} aria-hidden />
           </button>
         </div>

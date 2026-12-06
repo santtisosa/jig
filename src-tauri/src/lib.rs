@@ -67,6 +67,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            tools::installed_browsers,
             checkpoints::checkpoint_create,
             checkpoints::checkpoint_list,
             checkpoints::checkpoint_restore,
