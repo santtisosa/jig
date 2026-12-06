@@ -56,9 +56,9 @@ select {
 }
 
 :focus-visible {
+  /* El outline sigue el radio del elemento: no se lo cambia (una píldora sigue píldora). */
   outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-  border-radius: var(--r-sm);
+  outline-offset: 2px;
 }
 
 ::selection {
@@ -113,4 +113,79 @@ select {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* ── detalles ─────────────────────────────────── */
+/* Borde especular de las capas de vidrio: luz arriba a la izquierda, sin refracción. */
+.palette,
+.popover,
+.sheet,
+.branch-picker {
+  isolation: isolate;
+}
+.palette::before,
+.popover::before,
+.sheet::before,
+.branch-picker::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(160deg, oklch(1 0 0 / 0.28), oklch(1 0 0 / 0.04) 38%, oklch(1 0 0 / 0.02) 70%, oklch(1 0 0 / 0.1));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.palette,
+.sheet {
+  position: relative;
+}
+
+/* Presión: los botones se hunden apenas al apretarlos. */
+.btn,
+.icon-btn,
+.segmented button,
+.template-chip {
+  transition:
+    transform 90ms var(--ease-out),
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out),
+    box-shadow var(--t-fast) var(--ease-out);
+}
+.btn:active:not(:disabled),
+.icon-btn:active,
+.template-chip:active {
+  transform: scale(0.96);
+}
+.project-row:active {
+  transform: scale(0.99);
+}
+
+/* Las listas se desvanecen en los bordes en lugar de cortarse en seco. */
+.projects,
+.project-view,
+.code-list,
+.palette-results,
+.view-body {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+}
+
+/* Grano casi invisible en las superficies oscuras: evita el banding de los degradés. */
+.workspace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+.workspace {
+  position: relative;
 }

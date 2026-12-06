@@ -49,11 +49,11 @@
   padding: 4px 4px 4px 10px;
   border-radius: var(--r-lg);
   background: var(--surface-float);
-  backdrop-filter: blur(20px) saturate(1.4);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   box-shadow:
     var(--shadow-float),
-    inset 0 0 0 1px oklch(1 0 0 / 0.1);
+    var(--glass-rim);
   animation: notice-in var(--t-base) var(--ease-out);
 }
 .term-search input {
@@ -162,11 +162,11 @@
   padding: var(--s-2);
   border-radius: var(--r-xl);
   background: var(--surface-float);
-  backdrop-filter: blur(28px) saturate(1.5);
-  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
   box-shadow:
     var(--shadow-float),
-    inset 0 0 0 1px oklch(1 0 0 / 0.1);
+    var(--glass-rim);
   animation: palette-in var(--t-base) var(--ease-out);
 }
 .composer-box {

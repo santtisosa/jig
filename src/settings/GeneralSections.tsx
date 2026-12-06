@@ -243,8 +243,12 @@ const SHORTCUTS: Array<[string, string]> = [
   ["⌘I", "Mencionar el archivo o las líneas seleccionadas en Claude"],
   ["⌘L", "Escribirle a Claude en el compositor (@archivos, varias líneas)"],
   ["⌘F", "Buscar en la terminal"],
+  ["⌘⇧A", "Agentes: en qué está cada Claude"],
+  ["⌘⇧H", "Harness: tareas para agentes que trabajan solos"],
+  ["⌘⇧U", "Uso de Claude: tokens, costo, modelos y skills"],
+  ["⌘↵", "Lanzar la tarea (en Harness)"],
   ["⌘,", "Abrir ajustes"],
-  ["esc", "Cerrar la búsqueda o volver de ajustes"],
+  ["esc", "Cerrar la búsqueda o volver de ajustes y vistas"],
 ];
 
 export function ShortcutsSection() {

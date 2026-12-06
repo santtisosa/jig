@@ -31,10 +31,11 @@ export function useGlobalHotkeys(): void {
         e.stopPropagation();
       };
 
-      if (e.key === "Escape" && s.route === "settings" && !s.isPaletteOpen) {
-        // No robar el Esc a un control de formulario (input, select, textarea).
+      if (e.key === "Escape" && s.route !== "workspace" && !s.isPaletteOpen) {
+        // No robar el Esc a un control de formulario ni a una hoja abierta (logs).
         const isFormControl = e.target instanceof Element && e.target.closest("input, select, textarea");
-        if (!isFormControl) {
+        const hasSheet = document.querySelector(".sheet-backdrop, .popover") !== null;
+        if (!isFormControl && !hasSheet) {
           s.closeSettings();
           return handled();
         }
@@ -62,6 +63,12 @@ export function useGlobalHotkeys(): void {
       }
       if (key === "p" && !e.shiftKey) {
         s.openPalette("files");
+        return handled();
+      }
+      // Vistas: ⌘⇧A agentes, ⌘⇧H harness, ⌘⇧U uso de Claude (otra vez = volver).
+      const views: Record<string, "agents" | "harness" | "claude"> = { a: "agents", h: "harness", u: "claude" };
+      if (e.shiftKey && views[key]) {
+        s.openView(s.route === views[key] ? "workspace" : views[key]);
         return handled();
       }
       if (key === "b" && e.shiftKey) {

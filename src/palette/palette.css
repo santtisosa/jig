@@ -18,13 +18,13 @@
   flex-direction: column;
   border-radius: var(--r-xl);
   background: var(--surface-float);
-  backdrop-filter: blur(28px) saturate(1.5);
-  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
   box-shadow:
     var(--shadow-float),
-    inset 0 0 0 1px oklch(1 0 0 / 0.1);
+    var(--glass-rim);
   overflow: hidden;
-  animation: palette-in var(--t-base) var(--ease-out);
+  animation: palette-in var(--t-slow) var(--ease-spring);
 }
 
 .palette-input {
