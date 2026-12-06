@@ -37,10 +37,22 @@ function BranchInfo({ project }: { project: Project }) {
   if (!repos || repos.length === 0) return null;
   // Varios repos (acme): se muestra la cantidad; el detalle está en Cambios.
   if (repos.length > 1) {
+    const ahead = repos.reduce((n, r) => n + r.branch.ahead, 0);
+    const detail = repos.map((r) => {
+      const name = r.root.split("/").pop();
+      const up = r.branch.ahead > 0 ? ` ↑${r.branch.ahead}${r.branch.ahead_base ? ` sobre ${r.branch.ahead_base} (sin publicar)` : ""}` : "";
+      return `${name}: ${r.branch.head ?? "HEAD separado"}${up}`;
+    });
     return (
-      <span className="header-pill" title={repos.map((r) => r.branch.head ?? "HEAD separado").join(", ")}>
+      <span className="header-pill" title={detail.join("\n")}>
         <GitBranch size={13} strokeWidth={1.75} aria-hidden />
         {repos.length} repos
+        {ahead > 0 && (
+          <span className="ab" aria-label={`${ahead} commits sin subir entre todos los repos`}>
+            <ArrowUp size={11} strokeWidth={2} aria-hidden />
+            {ahead}
+          </span>
+        )}
       </span>
     );
   }
@@ -56,7 +68,7 @@ function SingleRepoBranch({ project, repo }: { project: Project; repo: RepoChang
       <button
         type="button"
         className="header-pill"
-        title={`${branch.upstream ? `Sigue a ${branch.upstream}` : "Sin upstream"} — clic para cambiar de rama`}
+        title={`${branch.upstream ? `Sigue a ${branch.upstream}` : branch.ahead_base ? `Rama sin publicar: ${branch.ahead} commits sobre ${branch.ahead_base}` : "Sin upstream"} — clic para cambiar de rama`}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
@@ -64,7 +76,7 @@ function SingleRepoBranch({ project, repo }: { project: Project; repo: RepoChang
       <GitBranch size={13} strokeWidth={1.75} aria-hidden />
       <span className="mono truncate">{branch.head ?? "HEAD separado"}</span>
       {branch.ahead > 0 && (
-        <span className="ab" aria-label={`${branch.ahead} commits sin subir`}>
+        <span className="ab" aria-label={branch.ahead_base ? `${branch.ahead} commits sobre ${branch.ahead_base}, rama sin publicar` : `${branch.ahead} commits sin subir`}>
           <ArrowUp size={11} strokeWidth={2} aria-hidden />
           {branch.ahead}
         </span>

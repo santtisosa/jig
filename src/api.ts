@@ -36,6 +36,8 @@ export interface Branch {
   upstream: string | null;
   ahead: number;
   behind: number;
+  /** Sin upstream: `ahead` cuenta contra esta rama (`main`, `origin/main`); la rama nunca se subió. */
+  ahead_base?: string | null;
 }
 
 export interface RepoChanges {
