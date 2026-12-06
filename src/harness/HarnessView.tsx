@@ -127,7 +127,7 @@ export function HarnessView() {
             })}
           </div>
         </LayoutGroup>
-        <AnimatePresence>
+        <AnimatePresence mode="wait">
           {selected && <RunDetail key={selected.id} run={selected} />}
         </AnimatePresence>
       </div>

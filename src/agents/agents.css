@@ -184,6 +184,3 @@
 .agent-open:focus-visible::after {
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
-.agent-card:has(.agent-open:active) {
-  transform: scale(0.99);
-}

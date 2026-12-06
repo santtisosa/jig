@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { motion } from "motion/react";
 
 import { AsciiGl } from "../ui/AsciiGl";
 import "./views.css";
@@ -23,7 +24,10 @@ export function ViewShell({ title, subtitle, actions, pattern = "waves", childre
         </div>
         {actions && <div className="view-hero-actions">{actions}</div>}
       </header>
-      <div className="view-body">{children}</div>
+      {/* layoutScroll: las animaciones de layout de adentro descuentan el scroll. */}
+      <motion.div layoutScroll className="view-body">
+        {children}
+      </motion.div>
     </section>
   );
 }

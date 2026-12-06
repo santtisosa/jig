@@ -52,20 +52,19 @@ function BootScreen() {
   return (
     <main className="app boot-error boot" data-tauri-drag-region>
       <AsciiGl pattern="plasma" cols={120} rows={34} className="boot-art" />
-      {isSlow ? (
-        <EmptyState icon={LockKeyhole} title="Esperando permiso de macOS">
-          Si ves un aviso pidiendo acceso a Documentos, tocá Permitir: Jig lo
-          necesita para abrir tus proyectos. Si no aparece, revisá Ajustes del
-          Sistema → Privacidad y seguridad → Archivos y carpetas.
-        </EmptyState>
-      ) : (
-        <div className="boot-center">
-          <AsciiLogo />
+      <div className="boot-center">
+        <AsciiLogo />
+        {isSlow ? (
+          <EmptyState icon={LockKeyhole} title="Esperando permiso de macOS">
+            Si ves un aviso pidiendo acceso a Documentos, tocá Permitir: Jig lo necesita para abrir tus
+            proyectos. Si no aparece, revisá Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas.
+          </EmptyState>
+        ) : (
           <p className="boot-status">
             <AsciiSpinner label="Abriendo" /> Abriendo tus proyectos…
           </p>
-        </div>
-      )}
+        )}
+      </div>
     </main>
   );
 }

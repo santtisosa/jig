@@ -199,9 +199,6 @@
   outline: 1px dashed var(--hz-line-2);
   outline-offset: -1px;
 }
-.run-card:active {
-  transform: scale(0.99);
-}
 .run-card.is-running {
   background: linear-gradient(180deg, oklch(0.55 0.2 var(--accent-h) / 0.08), transparent 60%), var(--surface-1);
   /* Lo único que brilla es lo que está vivo. */

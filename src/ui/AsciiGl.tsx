@@ -182,9 +182,18 @@ export function AsciiGl({ pattern = "waves", className = "", cols = 96, rows = 1
     // El acento cambia con un atributo o una variable en <html>: se vuelve a leer el color.
     const recolor = () => {
       program.uniforms.uColor.value = cssColorToRgba(getComputedStyle(host).color);
-      metrics = measure(host);
       draw(program.uniforms.uTime.value as number);
     };
+    // La fuente mono puede llegar después del primer cuadro: atlas y celdas se rehacen con la real.
+    let isAlive = true;
+    void document.fonts.ready.then(() => {
+      if (!isAlive) return;
+      metrics = measure(host);
+      atlas.image = buildAtlas(metrics, dpr);
+      atlas.needsUpdate = true;
+      program.uniforms.uCell.value = [metrics.cellW * dpr, metrics.cellH * dpr];
+      resize();
+    });
 
     let isVisible = true;
     let raf = 0;
@@ -229,6 +238,7 @@ export function AsciiGl({ pattern = "waves", className = "", cols = 96, rows = 1
     wake();
 
     return () => {
+      isAlive = false;
       cancelAnimationFrame(raf);
       sizeObserver.disconnect();
       viewObserver.disconnect();

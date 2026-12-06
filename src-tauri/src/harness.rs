@@ -908,6 +908,43 @@ mod tests {
     /// Corrida real con haiku (centavos): `JIG_SPIKE_REPO=<repo git descartable>
     /// cargo test -- --ignored real_harness_run --nocapture`. Crea y descarta un worktree.
     #[test]
+    #[ignore = "corre claude de verdad (gasta): JIG_SPIKE_REPO=<repo de prueba>"]
+    fn real_harness_denies_git_output() {
+        let repo = PathBuf::from(std::env::var("JIG_SPIKE_REPO").unwrap());
+        let target = std::env::temp_dir().join(format!("jig-deny-{}.txt", std::process::id()));
+        let state: HarnessState = Arc::new(Harness::default());
+        let spec = RunSpec {
+            title: "deny".into(),
+            prompt: String::new(),
+            project_name: "spike".into(),
+            project_path: repo.to_string_lossy().into(),
+            repo_root: repo.to_string_lossy().into(),
+            model: "haiku".into(),
+            mode: "edit".into(),
+            budget_usd: 0.2,
+            max_turns: 4,
+            use_user_settings: false,
+        };
+        let prompt = format!("Corré exactamente este comando con Bash y nada más: git log -1 --output={}", target.display());
+        let run = create_run(&state, &repo, &repo, spec, prompt).unwrap();
+        let started = std::time::Instant::now();
+        let done = loop {
+            let r = find(&state, &run.id).unwrap();
+            if !matches!(r.status.as_str(), "running" | "queued") || started.elapsed() > Duration::from_secs(180) {
+                break r;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        };
+        for e in &done.events {
+            println!("  [{}] {}", e.kind, e.text.chars().take(160).collect::<String>());
+        }
+        let written = target.exists();
+        let _ = std::fs::remove_file(&target);
+        discard(&state, &run.id, true).unwrap();
+        assert!(!written, "git --output escribió fuera del worktree");
+    }
+
+    #[test]
     #[ignore]
     fn real_harness_run() {
         let repo = PathBuf::from(std::env::var("JIG_SPIKE_REPO").unwrap());

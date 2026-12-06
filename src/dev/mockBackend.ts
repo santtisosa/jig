@@ -238,6 +238,8 @@ export function installMockBackend(): void {
     const path = args.path as string;
     switch (cmd) {
       case "load_config":
+        // ?slowboot: deja ver la pantalla de arranque (logo + textura) unos segundos.
+        if (location.search.includes("slowboot")) await new Promise((r) => setTimeout(r, 4000));
         return CONFIG;
       case "save_config":
         return args.config;

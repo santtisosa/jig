@@ -63,19 +63,27 @@ export function AsciiLogo({ word = "jig", cols = 44, rows = 12 }: { word?: strin
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const font = getComputedStyle(document.body).fontFamily;
-    const ink = rasterize(word, cols, rows, font);
-    if (isMotionReduced()) {
-      el.textContent = revealFrame(ink, cols, 1);
-      return;
-    }
-    const started = performance.now();
-    const timer = setInterval(() => {
-      const progress = Math.min(1, (performance.now() - started) / REVEAL_MS);
-      el.textContent = revealFrame(ink, cols, progress);
-      if (progress >= 1) clearInterval(timer);
-    }, STEP_MS);
-    return () => clearInterval(timer);
+    let timer = 0;
+    let isAlive = true;
+    // Se espera la fuente de la interfaz: rasterizar antes dibujaría la de respaldo.
+    void document.fonts.ready.then(() => {
+      if (!isAlive) return;
+      const ink = rasterize(word, cols, rows, getComputedStyle(document.body).fontFamily);
+      if (isMotionReduced()) {
+        el.textContent = revealFrame(ink, cols, 1);
+        return;
+      }
+      const started = performance.now();
+      timer = window.setInterval(() => {
+        const progress = Math.min(1, (performance.now() - started) / REVEAL_MS);
+        el.textContent = revealFrame(ink, cols, progress);
+        if (progress >= 1) clearInterval(timer);
+      }, STEP_MS);
+    });
+    return () => {
+      isAlive = false;
+      clearInterval(timer);
+    };
   }, [word, cols, rows]);
   return <pre ref={ref} className="ascii-logo" aria-hidden />;
 }

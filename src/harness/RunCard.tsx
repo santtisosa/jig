@@ -65,6 +65,7 @@ export function RunCard({ run, isSelected, now, onSelect }: RunCardProps) {
       initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
+      whileTap={{ scale: 0.99 }}
       type="button"
       className={`run-card is-${run.status} ${isSelected ? "is-selected" : ""}`}
       onClick={onSelect}

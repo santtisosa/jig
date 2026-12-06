@@ -320,7 +320,7 @@ export function Sidebar({ config }: { config: Config }) {
 
       <ViewNav />
 
-      <nav className="projects" aria-label="Proyectos">
+      <motion.nav layoutScroll className="projects" aria-label="Proyectos">
         {/* Al plegar un grupo, los de abajo suben deslizándose (layout) en vez de saltar. */}
         <LayoutGroup>
           {config.groups.map((group) => {
@@ -387,7 +387,7 @@ export function Sidebar({ config }: { config: Config }) {
             </motion.section>
           )}
         </LayoutGroup>
-      </nav>
+      </motion.nav>
 
       <footer className="sidebar-footer">
         <ProfileButton />
