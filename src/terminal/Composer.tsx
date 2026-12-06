@@ -8,7 +8,7 @@ import { useJig } from "../store";
 import { Highlight, Kbd } from "../ui/primitives";
 import { toast } from "../ui/toast";
 import { snapshotBeforeTurn } from "../agent";
-import { sendRawToClaude } from "./registry";
+import { isClaudeReady, sendRawToClaude } from "./registry";
 
 /** Historial de prompts enviados desde el compositor, por proyecto (↑ / ↓). */
 const history = new Map<string, string[]>();
@@ -66,14 +66,16 @@ export function Composer({ project, onClose }: { project: Project; onClose: () =
   const send = async () => {
     const prompt = text.trim();
     if (!prompt) return;
-    if (!(await sendRawToClaude(project.path, prompt))) {
+    if (!(await isClaudeReady(project.path))) {
       toast.error(
         "Claude no está corriendo en este proyecto",
         "El mensaje sigue acá: esperá a que arranque (o relanzá la terminal) y mandalo de nuevo.",
       );
       return;
     }
+    // La foto va antes del mensaje: es el estado previo al turno.
     snapshotBeforeTurn(project.name);
+    if (!(await sendRawToClaude(project.path, prompt))) return;
     const list = history.get(project.path) ?? [];
     history.set(project.path, [prompt, ...list.filter((p) => p !== prompt)].slice(0, MAX_HISTORY));
     setText("");

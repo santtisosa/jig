@@ -289,6 +289,36 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Con un `claude` real: `cargo test -- --ignored real_claude_bridge --nocapture`.
+    /// Usa los archivos generados, en una carpeta temporal (no toca ~/.config).
+    #[test]
+    #[ignore]
+    fn real_claude_bridge() {
+        let base = std::env::temp_dir().join(format!("jig-real-bridge-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        install(&base).unwrap();
+        let run = base.join(format!("run/{}", std::process::id()));
+        let command = inject_settings("claude -p --model haiku --no-session-persistence", &base.join("settings.json"));
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let out = std::process::Command::new(shell)
+            .args(["-l", "-c", &format!("echo 'respondé solo: ok' | {command}")])
+            .current_dir(std::env::temp_dir())
+            .env("JIG_PTY", "42")
+            .env("JIG_BRIDGE_DIR", &run)
+            .output()
+            .unwrap();
+        println!("claude: {}", String::from_utf8_lossy(&out.stdout).trim());
+        let msg = read_msg(&run.join("events/42.json"));
+        println!("evento: {msg:?}");
+        assert!(matches!(msg, Some(BridgeMsg::Event { pty: 42, .. })), "el hook escribió un evento válido");
+        // Para probar a mano en una PTY interactiva con los mismos archivos.
+        if std::env::var("JIG_KEEP").is_ok() {
+            println!("settings: {}\nrun: {}\ncommand: {}", base.join("settings.json").display(), run.display(), inject_settings("claude --continue", &base.join("settings.json")));
+            return;
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
+
     #[test]
     fn quotes_paths_with_spaces_and_quotes() {
         assert_eq!(shell_quote(Path::new("/a b/it's")), r"'/a b/it'\''s'");

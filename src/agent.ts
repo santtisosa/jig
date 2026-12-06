@@ -173,6 +173,7 @@ export function acknowledge(project: string): void {
 /** La terminal principal se cerró (relanzar, renombrar, quitar): sin avisos fantasma. */
 export function resetAgent(project: string): void {
   hooked.delete(project);
+  pendingWhileWatching.delete(project);
   clearTimeout(silenceTimers.get(project));
   silenceTimers.delete(project);
   useAgent.setState((s) => {
@@ -253,12 +254,19 @@ function setReason(project: string, text: string | null): void {
   });
 }
 
+/** Proyectos con un permiso pendiente que se pidió mientras los mirabas. */
+const pendingWhileWatching = new Set<string>();
+
 /** Claude avisa "necesita permiso" o "te espera": siempre es para vos. */
 function needsYou(project: string, message: string | null): void {
   const { activeProject, prefs } = useJig.getState();
   const isWatching = activeProject === project && document.hasFocus();
   setReason(project, message);
-  if (isWatching) return;
+  if (isWatching) {
+    // Si te vas sin contestar, el aviso aparece igual (ver watchFocusLoss).
+    pendingWhileWatching.add(project);
+    return;
+  }
   useAgent.getState().setStatus(project, "attention");
   if (prefs.notifyWhenDone) void notify(project, message ?? "Claude te está esperando.");
 }
@@ -277,6 +285,8 @@ function onEvent(project: string, event: string, message: string | null): void {
     return;
   }
   hooked.add(project);
+  // Cualquier evento después de un permiso significa que ya se contestó.
+  pendingWhileWatching.delete(project);
   if (event === "start") return;
   if (event === "prompt") {
     workStarted.set(project, Date.now());
@@ -327,4 +337,27 @@ export function handleBridgeMsg(msg: BridgeMsg): void {
     return;
   }
   if (project) onEvent(project, msg.event, msg.message);
+}
+
+/**
+ * Un permiso pedido mientras mirabas el proyecto no avisa. Si te vas a otro
+ * proyecto (o a otra app) sin contestar, se marca como "te espera".
+ */
+export function watchFocusLoss(): () => void {
+  const raise = (project: string) => {
+    if (!pendingWhileWatching.delete(project)) return;
+    useAgent.getState().setStatus(project, "attention");
+  };
+  const unsubscribe = useJig.subscribe((s, prev) => {
+    if (prev.activeProject && s.activeProject !== prev.activeProject) raise(prev.activeProject);
+  });
+  const onBlur = () => {
+    const active = useJig.getState().activeProject;
+    if (active) raise(active);
+  };
+  window.addEventListener("blur", onBlur);
+  return () => {
+    unsubscribe();
+    window.removeEventListener("blur", onBlur);
+  };
 }

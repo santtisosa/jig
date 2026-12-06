@@ -252,4 +252,29 @@ mod tests {
         assert!(!repo.join("migración.sql").exists(), "rutas no ASCII también se limpian");
         fs::remove_dir_all(&repo).unwrap();
     }
+
+    #[test]
+    fn big_untracked_files_stay_out_and_survive_restore() {
+        let repo = std::env::temp_dir().join(format!("jig-ckpt-big-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q"]).unwrap();
+        git(&repo, &["config", "user.email", "t@t"]).unwrap();
+        git(&repo, &["config", "user.name", "t"]).unwrap();
+        fs::write(repo.join("a.txt"), "uno").unwrap();
+        git(&repo, &["add", "-A"]).unwrap();
+        git(&repo, &["commit", "-q", "-m", "base"]).unwrap();
+        fs::write(repo.join("a.txt"), "dos").unwrap();
+        let sha = create(&repo, "turno").unwrap().unwrap();
+        // Aparece un dump enorme después de la foto: no entra y restaurar no lo borra.
+        let big = vec![b'x'; (MAX_UNTRACKED_BYTES + 1024) as usize];
+        fs::write(repo.join("dump.sql"), &big).unwrap();
+        let tree = snapshot_tree(&repo).unwrap();
+        let listed = git(&repo, &["ls-tree", "-r", "--name-only", &tree]).unwrap();
+        assert!(!listed.contains("dump.sql"), "el gigante no entra en la foto");
+        restore(&repo, &sha, "").unwrap();
+        assert!(repo.join("dump.sql").exists(), "restaurar no borra lo que no se fotografió");
+        assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "dos");
+        fs::remove_dir_all(&repo).unwrap();
+    }
 }

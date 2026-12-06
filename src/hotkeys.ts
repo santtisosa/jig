@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { acknowledge, handleBridgeMsg, syncDockBadge } from "./agent";
+import { acknowledge, handleBridgeMsg, syncDockBadge, watchFocusLoss } from "./agent";
 import { claudeBridgeStart, errorText } from "./api";
 import { startPortsWatcher } from "./ports";
 import { useGit } from "./gitStore";
@@ -100,6 +100,7 @@ export function useGlobalHotkeys(): void {
   }, []);
 
   useEffect(syncDockBadge, []);
+  useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);
   // Hooks + statusLine de Claude: estado exacto, contexto y costo por proyecto.
   useEffect(() => {
