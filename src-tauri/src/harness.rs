@@ -562,6 +562,8 @@ fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, 
             }
             let path = dir.to_string_lossy().into_owned();
             git_run(git_cmd(repo, &["worktree", "add", "-b", &branch, &path]), None, GIT_TIMEOUT)?;
+            // .env y node_modules: sin esto el agente no puede correr tests ni builds.
+            crate::git_ops::prepare_worktree(repo, &dir);
             // Proyecto que es subcarpeta del repo: el agente arranca en la misma subcarpeta.
             let sub = project.strip_prefix(repo).ok().map(|p| p.to_path_buf()).unwrap_or_default();
             (dir.join(sub).to_string_lossy().into_owned(), Some(path), Some(branch))

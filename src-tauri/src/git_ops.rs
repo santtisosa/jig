@@ -268,6 +268,53 @@ pub(crate) fn worktree_dir(home: &Path, repo: &Path, branch: &str) -> Result<Pat
     Ok(home.join(".jig-worktrees").join(name).join(branch.replace('/', "-")))
 }
 
+/// Lo que un checkout limpio no trae y hace falta para trabajar: `.env*`
+/// ignorados (se copian) y `node_modules` (se enlazan, no se reinstala nada).
+/// También copia las rutas listadas en `.worktreeinclude` (como Orca).
+/// Devuelve un resumen ("copié 2, enlacé 1").
+pub(crate) fn prepare_worktree(repo: &Path, dir: &Path) -> String {
+    let ignored = run(
+        git_cmd(repo, &["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]),
+        None,
+        LOCAL_TIMEOUT,
+    )
+    .unwrap_or_default();
+    let include = std::fs::read_to_string(repo.join(".worktreeinclude")).unwrap_or_default();
+    let is_safe = |rel: &str| !rel.is_empty() && !rel.starts_with('/') && !rel.split('/').any(|p| p == "..");
+    let (mut copied, mut linked) = (0, 0);
+    let mut copy = |rel: &str| {
+        let (src, dst) = (repo.join(rel), dir.join(rel));
+        if !is_safe(rel) || !src.is_file() || dst.exists() {
+            return;
+        }
+        if let Some(parent) = dst.parent()
+            && std::fs::create_dir_all(parent).is_ok()
+            && std::fs::copy(&src, &dst).is_ok()
+        {
+            copied += 1;
+        }
+    };
+    for entry in ignored.split('\0').filter(|e| !e.is_empty()) {
+        let rel = entry.trim_end_matches('/');
+        let name = rel.rsplit('/').next().unwrap_or(rel);
+        if name == ".env" || (name.starts_with(".env.") && !name.ends_with(".example")) {
+            copy(rel);
+        } else if name == "node_modules" && is_safe(rel) {
+            let (src, dst) = (repo.join(rel), dir.join(rel));
+            if src.is_dir() && !dst.exists() && dst.parent().is_some_and(Path::is_dir) && std::os::unix::fs::symlink(&src, &dst).is_ok() {
+                linked += 1;
+            }
+        }
+    }
+    for line in include.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        copy(line);
+    }
+    match (copied, linked) {
+        (0, 0) => String::new(),
+        _ => format!("copié {copied} y enlacé {linked} (.env, node_modules)"),
+    }
+}
+
 /// Worktree nuevo en una rama nueva para correr otro Claude en paralelo sin
 /// pisarse con el principal. Devuelve la carpeta creada.
 #[tauri::command]
@@ -286,6 +333,7 @@ pub async fn git_worktree_add(roots: State<'_, Roots>, repo: String, branch: Str
         }
         let path = dir.to_string_lossy().into_owned();
         run(git_cmd(&repo, &["worktree", "add", "-b", &branch, &path]), None, LOCAL_TIMEOUT)?;
+        prepare_worktree(&repo, &dir);
         Ok(path)
     })
     .await
@@ -451,6 +499,29 @@ mod tests {
     fn worktree_dir_is_a_sibling_folder() {
         let dir = worktree_dir(Path::new("/h"), Path::new("/p/code/api"), "feat/login").unwrap();
         assert_eq!(dir, Path::new("/h/.jig-worktrees/api/feat-login"));
+    }
+
+    #[test]
+    fn prepares_worktrees_with_env_and_node_modules() {
+        let repo = temp_repo("prep");
+        let g = |args: &[&str]| run(git_cmd(&repo, args), None, LOCAL_TIMEOUT).unwrap();
+        std::fs::write(repo.join(".gitignore"), ".env\n.env.local\nnode_modules/\n").unwrap();
+        std::fs::create_dir_all(repo.join("web")).unwrap();
+        std::fs::write(repo.join("web/a.ts"), "x").unwrap();
+        g(&["add", "-A"]);
+        run(git_cmd(&repo, &["commit", "-q", "-F", "-"]), Some("base"), LOCAL_TIMEOUT).unwrap();
+        std::fs::write(repo.join(".env"), "SECRETO=1").unwrap();
+        std::fs::write(repo.join("web/.env.local"), "X=2").unwrap();
+        std::fs::create_dir_all(repo.join("web/node_modules/pkg")).unwrap();
+        let wt = std::env::temp_dir().join(format!("jig-prep-wt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&wt);
+        g(&["worktree", "add", "-b", "jig/prep", wt.to_str().unwrap()]);
+        let summary = prepare_worktree(&repo, &wt);
+        assert!(summary.contains("copié 2") && summary.contains("enlacé 1"), "{summary}");
+        assert_eq!(std::fs::read_to_string(wt.join(".env")).unwrap(), "SECRETO=1");
+        assert!(std::fs::symlink_metadata(wt.join("web/node_modules")).unwrap().file_type().is_symlink());
+        g(&["worktree", "remove", "--force", wt.to_str().unwrap()]);
+        std::fs::remove_dir_all(&repo).unwrap();
     }
 
     #[test]
