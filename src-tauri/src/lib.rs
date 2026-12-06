@@ -1,6 +1,7 @@
 mod config;
 mod fs;
 mod git;
+mod git_ops;
 mod github;
 mod menu;
 mod profile;
@@ -43,6 +44,17 @@ pub fn run() {
             pty::pty_kill,
             git::git_status,
             git::git_head_file,
+            git_ops::git_stage,
+            git_ops::git_unstage,
+            git_ops::git_discard,
+            git_ops::git_commit,
+            git_ops::git_push,
+            git_ops::git_pull,
+            git_ops::git_branches,
+            git_ops::git_switch,
+            git_ops::git_file_log,
+            git_ops::git_file_at,
+            git_ops::ai_commit_message,
             github::github_summary,
             github::github_pr,
             watch::watch_start,

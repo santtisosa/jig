@@ -27,6 +27,10 @@ pub struct FileChange {
     /// Líneas agregadas/borradas; `None` en binarios o archivos enormes.
     pub added: Option<u32>,
     pub removed: Option<u32>,
+    /// Tiene cambios en el index (stage) listos para el próximo commit.
+    pub is_staged: bool,
+    /// Tiene cambios en el working tree sin stagear.
+    pub is_unstaged: bool,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -153,8 +157,17 @@ fn count_lines(path: &Path) -> Option<u32> {
     u32::try_from(newlines + unterminated).ok()
 }
 
-/// Parsea `git status --porcelain=v2 -z`. Devuelve (estado, ruta relativa al repo).
-fn parse_porcelain(raw: &[u8]) -> Vec<(String, String)> {
+/// Una línea de `git status --porcelain=v2`.
+#[derive(Debug, PartialEq)]
+struct StatusEntry {
+    status: String,
+    path: String,
+    is_staged: bool,
+    is_unstaged: bool,
+}
+
+/// Parsea `git status --porcelain=v2 -z`.
+fn parse_porcelain(raw: &[u8]) -> Vec<StatusEntry> {
     let text = String::from_utf8_lossy(raw);
     let mut tokens = text.split('\0').filter(|t| !t.is_empty());
     let mut out = Vec::new();
@@ -172,8 +185,17 @@ fn parse_porcelain(raw: &[u8]) -> Vec<(String, String)> {
         if record.starts_with('2') {
             tokens.next(); // la ruta de origen del rename viene en el token siguiente
         }
-        let status = status.unwrap_or_else(|| status_letter(parts.get(1).unwrap_or(&"..")));
-        out.push((status, (*path).to_string()));
+        let xy = parts.get(1).copied().unwrap_or("..");
+        let (x, y) = (xy.chars().next().unwrap_or('.'), xy.chars().nth(1).unwrap_or('.'));
+        let is_untracked = status.as_deref() == Some("?");
+        let is_conflict = status.as_deref() == Some("U");
+        let status = status.unwrap_or_else(|| status_letter(xy));
+        out.push(StatusEntry {
+            status,
+            path: (*path).to_string(),
+            is_staged: !is_untracked && !is_conflict && x != '.',
+            is_unstaged: is_untracked || is_conflict || y != '.',
+        });
     }
     out
 }
@@ -203,7 +225,7 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
         .unwrap_or_default();
     let files = parse_porcelain(&raw)
         .into_iter()
-        .map(|(status, rel)| {
+        .map(|StatusEntry { status, path: rel, is_staged, is_unstaged }| {
             let path = repo.join(&rel);
             let (added, removed) = match stats.get(&rel) {
                 Some(stat) => *stat,
@@ -216,6 +238,8 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
                 status,
                 added,
                 removed,
+                is_staged,
+                is_unstaged,
             }
         })
         .collect();
@@ -337,7 +361,7 @@ mod tests {
 u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
 ? sin trackear/ñ.md\0"
             .as_bytes();
-        let got = parse_porcelain(raw);
+        let got: Vec<(String, String)> = parse_porcelain(raw).into_iter().map(|e| (e.status, e.path)).collect();
         assert_eq!(
             got,
             vec![
