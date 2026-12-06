@@ -19,6 +19,23 @@
           "path": "$HOME/.config/jig/**"
         }
       ]
+    },
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://*",
+          "app": true
+        },
+        {
+          "url": "http://*",
+          "app": true
+        },
+        {
+          "url": "mailto:*",
+          "app": true
+        }
+      ]
     }
   ]
 }

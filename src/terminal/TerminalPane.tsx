@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openLink } from "../lib/openLink";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -38,6 +38,8 @@ interface TerminalPaneProps {
   shouldAutoFocus?: boolean;
 }
 
+/** Lo que Claude Code entiende como salto de línea (ver `/terminal-setup`). */
+const SHIFT_ENTER = "\x1b\r";
 /** Cuánto esperar después de una ráfaga de salida antes de leer la pantalla. */
 const SCREEN_CHECK_MS = 250;
 /** Filas del fondo de la pantalla donde viven los diálogos de Claude. */
@@ -90,6 +92,9 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       ...formatOptions(prefsRef.current),
       allowProposedApi: true,
       scrollback: 10_000,
+      // Hipervínculos OSC 8 (los links que dibuja Claude Code). Sin esto xterm usa `confirm()`
+      // del navegador, que en la ventana de Tauri pide permiso y no abre nada.
+      linkHandler: { activate: (_event, uri) => openLink(uri) },
     });
     const fit = new FitAddon();
     const search = new SearchAddon();
@@ -98,13 +103,18 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = "11";
     // Links (ej. el PR que abre Claude): clic abre el navegador.
-    term.loadAddon(new WebLinksAddon((_event, uri) => void openUrl(uri).catch(console.error)));
+    term.loadAddon(new WebLinksAddon((_event, uri) => openLink(uri)));
     const fileLinks = term.registerLinkProvider(fileLinkProvider(term, cwd));
     // ⌘F busca en la terminal en vez de llegar al shell.
     term.attachCustomKeyEventHandler((e) => {
       if (e.type === "keydown" && e.metaKey && e.key.toLowerCase() === "f") {
         setIsSearching(true);
         setSearchFocusSeq((n) => n + 1);
+        return false;
+      }
+      // Shift+Enter = salto de línea en Claude Code: manda ESC+CR (lo mismo que su /terminal-setup).
+      if (e.key === "Enter" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.type === "keydown") term.input(SHIFT_ENTER, true);
         return false;
       }
       return true;
@@ -207,7 +217,8 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       if (agentRef.current) {
         reportInput(agentRef.current);
         // Enter en la terminal de Claude = empieza un turno: checkpoint antes.
-        if (data.includes("\r")) snapshotBeforeTurn(agentRef.current);
+        // (Shift+Enter manda ESC+CR: es un salto de línea, no un turno.)
+        if (data.includes("\r") && data !== SHIFT_ENTER) snapshotBeforeTurn(agentRef.current);
       }
       if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
     });

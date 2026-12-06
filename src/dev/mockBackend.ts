@@ -641,6 +641,8 @@ export function installMockBackend(): void {
       case "plugin:dialog|open":
         return `${ROOT}/nuevo-proyecto`;
       default:
+      case "installed_browsers":
+        return ["Dia", "Google Chrome", "Safari"];
         // pty_write, pty_resize, pty_kill, watch_start, log_frontend, opener, notify: sin efecto.
         return null;
     }

@@ -186,3 +186,20 @@ mod tests {
         assert_eq!(tail_chars("ab", 3), "ab");
     }
 }
+
+/// Navegadores conocidos para abrir links (nombre de la app, como lo usa `open -a`).
+const LINK_BROWSERS: &[&str] = &[
+    "Dia", "Arc", "Google Chrome", "Safari", "Firefox", "Brave Browser", "Microsoft Edge", "Zen", "Orion", "Vivaldi",
+];
+
+/// Los navegadores de `LINK_BROWSERS` instalados en /Applications o ~/Applications.
+#[tauri::command]
+pub fn installed_browsers() -> Vec<String> {
+    let mut dirs = vec![PathBuf::from("/Applications")];
+    dirs.extend(dirs::home_dir().map(|h| h.join("Applications")));
+    LINK_BROWSERS
+        .iter()
+        .filter(|name| dirs.iter().any(|d| d.join(format!("{name}.app")).exists()))
+        .map(|name| (*name).to_string())
+        .collect()
+}

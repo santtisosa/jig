@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CircleDot, ExternalLink, Play, RefreshCw } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openLink } from "../../lib/openLink";
 
 import { errorText, githubIssues, gitSwitch, type Issue, type Project } from "../../api";
 import { useGit } from "../../gitStore";
@@ -128,7 +128,7 @@ export function IssuesSection({ project }: { project: Project }) {
             <Play size={12} strokeWidth={1.75} aria-hidden />
             Empezar
           </button>
-          <button type="button" className="icon-btn" aria-label="Abrir en GitHub" title="Abrir en GitHub" onClick={() => void openUrl(issue.url)}>
+          <button type="button" className="icon-btn" aria-label="Abrir en GitHub" title="Abrir en GitHub" onClick={() => openLink(issue.url)}>
             <ExternalLink {...ICON} aria-hidden />
           </button>
         </div>

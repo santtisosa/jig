@@ -3,7 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { sendNotification, isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
 
-import { configFilePath, errorText } from "../api";
+import { configFilePath, errorText, installedBrowsers } from "../api";
 import { bootConfig } from "../boot";
 import { LIMITS, useJig } from "../store";
 import { Kbd } from "../ui/primitives";
@@ -16,6 +16,30 @@ import {
   type TerminalFontId,
   type TerminalThemeId,
 } from "../terminal/theme";
+
+/** Con qué navegador se abren los links (terminal, PRs, CI, puertos). */
+function BrowserSelect() {
+  const browser = useJig((s) => s.prefs.browser);
+  const setPrefs = useJig((s) => s.setPrefs);
+  const [installed, setInstalled] = useState<string[]>([]);
+  useEffect(() => {
+    installedBrowsers()
+      .then(setInstalled)
+      .catch((e: unknown) => console.warn("[ajustes] navegadores", errorText(e)));
+  }, []);
+  // Si el elegido ya no está instalado, se sigue mostrando (y al abrir avisa).
+  const options = browser && !installed.includes(browser) ? [browser, ...installed] : installed;
+  return (
+    <select value={browser} onChange={(e) => setPrefs({ browser: e.target.value })} aria-label="Navegador para los links">
+      <option value="">Predeterminado de macOS</option>
+      {options.map((name) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 function TerminalPreview() {
   const prefs = useJig((s) => s.prefs);
@@ -205,6 +229,9 @@ export function AppearanceSection() {
 
       <h3 className="settings-h3">Editor y avisos</h3>
       <div className="setting-list">
+        <SettingRow title="Abrir links en" help="Links de la terminal, PRs, CI y servidores locales.">
+          <BrowserSelect />
+        </SettingRow>
         <SettingRow title="Tamaño del editor">
           <Stepper label="tamaño del editor" value={prefs.editorFontSize} onChange={(v) => setPrefs({ editorFontSize: v })} />
         </SettingRow>

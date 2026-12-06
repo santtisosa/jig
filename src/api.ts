@@ -490,3 +490,6 @@ export interface TurnDiff {
 }
 export const checkpointTurn = (repo: string, project: string) =>
   invoke<TurnDiff | null>("checkpoint_turn", { repo, project });
+
+/** Navegadores instalados para abrir links (Ajustes → Terminal). */
+export const installedBrowsers = () => invoke<string[]>("installed_browsers");

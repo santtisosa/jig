@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openLink } from "../lib/openLink";
 import { Copy, ExternalLink, GitPullRequest, RefreshCw } from "lucide-react";
 
 import { currentStreak, thisWeek, useGithub } from "../github";
@@ -92,7 +92,7 @@ export function GithubCard() {
         </span>
         <span className="github-actions">
           <IconButton icon={RefreshCw} label="Actualizar" size={14} onClick={() => loadSummary(true)} />
-          <IconButton icon={ExternalLink} label="Abrir perfil en GitHub" size={14} onClick={() => void openUrl(summary.url)} />
+          <IconButton icon={ExternalLink} label="Abrir perfil en GitHub" size={14} onClick={() => openLink(summary.url)} />
         </span>
       </header>
       <dl className="github-stats">

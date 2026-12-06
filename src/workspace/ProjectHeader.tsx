@@ -16,7 +16,8 @@ import {
   PanelRight,
   RotateCw,
 } from "lucide-react";
-import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openLink } from "../lib/openLink";
 
 import type { Project, RepoChanges } from "../api";
 import { useGit } from "../gitStore";
@@ -131,7 +132,7 @@ function PullRequestPill({ project }: { project: Project }) {
       type="button"
       className={`header-pill pr-pill state-${pr.state.toLowerCase()}`}
       title={`${pr.title}${check ? ` · ${check.label}` : ""}${review ? ` · ${review}` : ""} — abrir en GitHub`}
-      onClick={() => void openUrl(pr.url).catch(console.error)}
+      onClick={() => openLink(pr.url)}
     >
       <Icon size={13} strokeWidth={1.75} aria-hidden />
       <span className="tabular">#{pr.number}</span>

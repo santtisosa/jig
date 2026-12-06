@@ -64,6 +64,8 @@ export interface Prefs {
   optionIsMeta: boolean;
   /** Abrir en el editor cada archivo que Claude edita (modo "seguir al agente"). */
   followAgent: boolean;
+  /** App con la que se abren los links (`Dia`, `Google Chrome`…). Vacío = el navegador predeterminado de macOS. */
+  browser: string;
 }
 
 
@@ -216,6 +218,7 @@ export const useJig = create<JigState>()(
         reduceMotion: false,
         optionIsMeta: true,
         followAgent: false,
+        browser: "",
       },
       route: "workspace",
       settingsSection: "profile",
