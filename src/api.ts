@@ -27,6 +27,8 @@ export interface FileChange {
   status: string;
   added: number | null;
   removed: number | null;
+  is_staged: boolean;
+  is_unstaged: boolean;
 }
 
 export interface Branch {
@@ -108,6 +110,36 @@ export interface SearchResult {
 
 export const searchText = (path: string, query: string, isCaseSensitive: boolean) =>
   invoke<SearchResult>("search_text", { path, query, isCaseSensitive });
+
+/** Espejo de `git_ops.rs`. */
+export interface BranchInfo {
+  name: string;
+  is_current: boolean;
+  is_remote: boolean;
+  relative_date: string;
+  subject: string;
+}
+
+export interface Commit {
+  sha: string;
+  author: string;
+  relative_date: string;
+  subject: string;
+}
+
+export const gitStage = (repo: string, files: string[]) => invoke<void>("git_stage", { repo, files });
+export const gitUnstage = (repo: string, files: string[]) => invoke<void>("git_unstage", { repo, files });
+export const gitDiscard = (repo: string, files: string[]) => invoke<void>("git_discard", { repo, files });
+export const gitCommit = (repo: string, message: string, amend = false) =>
+  invoke<void>("git_commit", { repo, message, amend });
+export const gitPush = (repo: string) => invoke<string>("git_push", { repo });
+export const gitPull = (repo: string) => invoke<string>("git_pull", { repo });
+export const gitBranches = (repo: string) => invoke<BranchInfo[]>("git_branches", { repo });
+export const gitSwitch = (repo: string, branch: string, create: boolean) =>
+  invoke<void>("git_switch", { repo, branch, create });
+export const gitFileLog = (path: string) => invoke<Commit[]>("git_file_log", { path });
+export const gitFileAt = (path: string, rev: string) => invoke<string>("git_file_at", { path, rev });
+export const aiCommitMessage = (repo: string) => invoke<string>("ai_commit_message", { repo });
 
 export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
 export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });

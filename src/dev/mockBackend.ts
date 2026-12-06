@@ -110,12 +110,14 @@ function changesFor(path: string): RepoChanges[] {
   if (path === `${ROOT}/notes`) return [];
   const branch = { head: "main", upstream: "origin/main", ahead: 0, behind: 0 };
   if (path !== `${ROOT}/atlas`) return [{ root: path, branch, files: [] }];
-  const f = (rel: string, status: string, added: number | null, removed: number | null) => ({
+  const f = (rel: string, status: string, added: number | null, removed: number | null, isStaged = false) => ({
     path: `${path}/${rel}`,
     rel,
     status,
     added,
     removed,
+    is_staged: isStaged,
+    is_unstaged: !isStaged,
   });
   return [
     {
@@ -123,7 +125,7 @@ function changesFor(path: string): RepoChanges[] {
       branch: { head: "feat/precios-en-pesos", upstream: "origin/feat/precios-en-pesos", ahead: 3, behind: 1 },
       files: [
         f("src/lib/format.ts", "M", 9, 2),
-        f("src/App.tsx", "M", 1, 0),
+        f("src/App.tsx", "M", 1, 0, true),
         f("src/components/Table.tsx", "?", 64, 0),
         f("docs/logo.svg", "A", null, null),
         f("src/styles.css", "D", 0, 31),
@@ -258,6 +260,22 @@ export function installMockBackend(): void {
           .filter((f) => f.matches.length > 0);
         return { files, is_truncated: false };
       }
+      case "ai_commit_message":
+        await new Promise((r) => setTimeout(r, 900));
+        return "feat: precios en pesos uruguayos y tabla de productos";
+      case "git_branches":
+        return [
+          { name: "feat/precios-en-pesos", is_current: true, is_remote: false, relative_date: "hace 2 horas", subject: "feat: precios" },
+          { name: "main", is_current: false, is_remote: false, relative_date: "hace 1 día", subject: "chore: deps" },
+          { name: "origin/fix/login", is_current: false, is_remote: true, relative_date: "hace 3 días", subject: "fix: login" },
+        ];
+      case "git_file_log":
+        return [
+          { sha: "a1b2c3d4e5f6", author: "Alex Rivera", relative_date: "hace 2 horas", subject: "feat: precios en pesos" },
+          { sha: "b2c3d4e5f6a1", author: "Claude", relative_date: "hace 3 días", subject: "refactor: format" },
+        ];
+      case "git_file_at":
+        return HEAD[path] ?? "";
       case "github_summary":
         return {
           login: "alexrivera",

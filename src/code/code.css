@@ -192,26 +192,43 @@
   color: var(--text-4);
   font-size: 10px;
 }
-.row-action {
+.row-actions {
   position: absolute;
-  right: 30px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--text-3);
+  right: 28px;
+  display: flex;
+  gap: 2px;
   opacity: 0;
   transition: opacity var(--t-fast) var(--ease-out);
 }
-.change-row:hover .row-action,
-.row-action:focus-visible {
+.change-row:hover .row-actions,
+.row-actions:focus-within,
+.row-actions.is-confirming {
   opacity: 1;
+}
+.row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.row-action.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.confirm-label {
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 /* El botón de editar ocupa el lugar de los +/− al pasar el mouse. */
 .change-row:hover .line-stats,
-.change-row:focus-within .line-stats {
+.change-row:focus-within .line-stats,
+.change-row:has(.is-confirming) .line-stats {
   visibility: hidden;
 }
 .row-action:hover {
@@ -627,4 +644,98 @@
   background: var(--accent-soft);
   color: var(--text-1);
   border-radius: 2px;
+}
+
+/* ── control de versiones ───────────────────────── */
+.commit-box {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3) var(--s-3);
+}
+.commit-input {
+  position: relative;
+}
+.commit-input textarea {
+  width: 100%;
+  resize: none;
+  padding: 7px 34px 7px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  outline: none;
+  transition: box-shadow var(--t-fast) var(--ease-out);
+}
+.commit-input textarea:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-softer);
+}
+.commit-input textarea::placeholder {
+  color: var(--text-4);
+}
+.ai-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  color: var(--accent-text);
+}
+.ai-btn:hover:not(:disabled) {
+  background: var(--accent-softer);
+}
+.ai-btn:disabled {
+  opacity: 0.5;
+}
+.commit-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.commit-spacer {
+  flex: 1;
+}
+.commit-btn {
+  min-width: 96px;
+  justify-content: center;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+.file-group + .file-group {
+  margin-top: var(--s-1);
+}
+.group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 var(--s-3);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+.group-label-action {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--r-sm);
+  color: var(--text-4);
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+.file-group:hover .group-label-action,
+.group-label-action:focus-visible {
+  opacity: 1;
+}
+.group-label-action:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
 }

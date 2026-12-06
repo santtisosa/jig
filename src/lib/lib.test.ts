@@ -31,9 +31,9 @@ describe("gitStatus", () => {
       root: "/p/api",
       branch: { head: "main", upstream: null, ahead: 0, behind: 0 },
       files: [
-        { path: "/p/api/src/a.rs", rel: "src/a.rs", status: "M", added: 3, removed: 1 },
-        { path: "/p/api/src/new.rs", rel: "src/new.rs", status: "?", added: 10, removed: 0 },
-        { path: "/p/api/x.png", rel: "x.png", status: "A", added: null, removed: null },
+        { path: "/p/api/src/a.rs", rel: "src/a.rs", status: "M", added: 3, removed: 1, is_staged: false, is_unstaged: true },
+        { path: "/p/api/src/new.rs", rel: "src/new.rs", status: "?", added: 10, removed: 0, is_staged: false, is_unstaged: true },
+        { path: "/p/api/x.png", rel: "x.png", status: "A", added: null, removed: null, is_staged: true, is_unstaged: false },
       ],
     },
   ];

@@ -9,6 +9,7 @@ import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
 import { clamp, LIMITS, useJig } from "./store";
 import { EmptyState, Splitter } from "./ui/primitives";
+import { Toaster } from "./ui/toast";
 import { Workspace } from "./workspace/Workspace";
 import "./App.css";
 
@@ -96,6 +97,7 @@ function App() {
       </div>
       {route === "settings" && <Settings />}
       <CommandPalette />
+      <Toaster />
     </main>
   );
 }
