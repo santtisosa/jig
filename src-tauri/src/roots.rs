@@ -17,6 +17,8 @@ const ALIAS_DEPTH: usize = 2;
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct PathSpace {
     pub roots: Vec<PathBuf>,
+    /// Permitidos para leer/escribir pero no vigilados (memoria y reglas de Claude).
+    pub extra: Vec<PathBuf>,
     /// (prefijo real canónico, prefijo visible vía symlink)
     pub aliases: Vec<(PathBuf, PathBuf)>,
 }
@@ -52,7 +54,7 @@ impl Roots {
         }
         let canonical = canonical_or_parent(original)?;
         let space = self.0.lock().map_err(|_| "estado de raíces corrupto")?;
-        if space.roots.iter().any(|r| canonical.starts_with(r)) {
+        if space.roots.iter().chain(space.extra.iter()).any(|r| canonical.starts_with(r)) {
             Ok(original.to_path_buf())
         } else {
             Err(format!("fuera de los proyectos: {}", canonical.display()))
@@ -143,6 +145,13 @@ pub fn build(project_dirs: &[PathBuf], home: &Path) -> PathSpace {
     }
     space.roots.sort();
     space.roots.dedup();
+    // Memoria y reglas de Claude: editables desde Jig, pero fuera del watcher
+    // (~/.claude/projects se escribe en cada mensaje de cada conversación).
+    let claude = home.join(".claude");
+    space.extra = ["CLAUDE.md", "rules", "projects", "commands", "skills"]
+        .iter()
+        .filter_map(|p| claude.join(p).canonicalize().ok())
+        .collect();
     space
 }
 

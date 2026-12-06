@@ -5,6 +5,7 @@ import {
   FileSearch,
   FolderGit2,
   Keyboard,
+  BookOpenText,
   Play,
   PanelLeft,
   PanelRight,
@@ -16,7 +17,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { claudeCommands, detectTasks, errorText, listFiles, type ClaudeCommand, type DetectedTask, type Project } from "../api";
+import {
+  claudeCommands,
+  claudeMemory,
+  detectTasks,
+  errorText,
+  listFiles,
+  type ClaudeCommand,
+  type DetectedTask,
+  type MemoryFile,
+  type Project,
+} from "../api";
 import { sendToClaude } from "../terminal/registry";
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
@@ -28,7 +39,7 @@ import "./palette.css";
 
 interface Item {
   id: string;
-  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude" | "Tareas";
+  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude" | "Tareas" | "Memoria y reglas";
   label: string;
   /** Texto contra el que se busca; `label` es su final (nombre de archivo). */
   haystack: string;
@@ -76,6 +87,27 @@ function useClaudeCommands(project: Project | undefined, isEnabled: boolean): Cl
   return commands;
 }
 
+function useMemoryFiles(project: Project | undefined, isEnabled: boolean): MemoryFile[] | null {
+  const [files, setFiles] = useState<MemoryFile[] | null>(null);
+  useEffect(() => {
+    if (!project || !isEnabled) return;
+    claudeMemory(project.path)
+      .then(setFiles)
+      .catch((e: unknown) => {
+        console.warn("[palette] memoria", errorText(e));
+        setFiles([]);
+      });
+  }, [project, isEnabled]);
+  return files;
+}
+
+const GROUP_LABEL: Record<string, string> = {
+  proyecto: "Proyecto",
+  global: "Global",
+  reglas: "Regla",
+  memoria: "Memoria",
+};
+
 function useTasks(project: Project | undefined, isEnabled: boolean): DetectedTask[] | null {
   const [tasks, setTasks] = useState<DetectedTask[] | null>(null);
   useEffect(() => {
@@ -99,6 +131,12 @@ function buildActions(active: Project | undefined): Item[] {
     { id: "a:profile", label: "Ver perfil", icon: User, run: () => s.openSettings("profile") },
     { id: "a:projects", label: "Administrar proyectos", icon: FolderGit2, run: () => s.openSettings("projects") },
     { id: "a:shortcuts", label: "Ver atajos de teclado", icon: Keyboard, run: () => s.openSettings("shortcuts") },
+    {
+      id: "a:memory",
+      label: "Memoria y reglas de Claude",
+      icon: BookOpenText,
+      run: () => setTimeout(() => useJig.getState().openPalette("memory"), 0),
+    },
     { id: "a:tasks", label: "Correr una tarea…", shortcut: "⌘⇧B", icon: Play, run: () => setTimeout(() => useJig.getState().openPalette("tasks"), 0) },
     {
       id: "a:sidebar",
@@ -151,6 +189,7 @@ function PaletteDialog() {
   const isCommandMode = query.startsWith("/");
   const commands = useClaudeCommands(active, isCommandMode);
   const tasks = useTasks(active, mode === "tasks");
+  const memory = useMemoryFiles(active, mode === "memory");
   // Al cerrar, el foco vuelve a donde estaba (ej. la terminal de Claude).
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -189,6 +228,39 @@ function PaletteDialog() {
           },
         }))
       : [];
+    if (mode === "memory") {
+      const missingClaudeMd = memory?.find((f) => f.label.startsWith("CLAUDE.md del proyecto") && !f.exists);
+      const create: Item[] =
+        missingClaudeMd && active
+          ? [
+              {
+                id: "m:init",
+                section: "Memoria y reglas",
+                label: "Crear CLAUDE.md del proyecto con /init",
+                haystack: "crear claude.md init",
+                hint: "Claude lo arma mirando el repo",
+                leading: <SquareSlash size={15} strokeWidth={1.75} aria-hidden />,
+                run: () => void sendToClaude(active.path, "/init"),
+              },
+            ]
+          : [];
+      const existing: Item[] = (memory ?? [])
+        .filter((f) => f.exists)
+        .map((f) => ({
+          id: `m:${f.path}`,
+          section: "Memoria y reglas",
+          label: f.label,
+          haystack: `${f.group} ${f.label}`,
+          hint: GROUP_LABEL[f.group] ?? f.group,
+          leading: <FileIcon name={f.path} />,
+          run: () => {
+            if (!active) return;
+            s.openTab(active.name, { path: f.path, mode: "edit" });
+            s.setLayout({ isCodeOpen: true });
+          },
+        }));
+      return [...create, ...existing];
+    }
     if (mode === "tasks") {
       return (tasks ?? []).map((t) => ({
         id: `t:${t.cwd}:${t.command}`,
@@ -204,7 +276,7 @@ function PaletteDialog() {
     }
     if (mode === "files") return fileItems;
     return [...projectItems, ...buildActions(active), ...fileItems];
-  }, [config, mode, active, files, tasks]);
+  }, [config, mode, active, files, tasks, memory]);
 
   const commandItems = useMemo<Item[]>(
     () =>
@@ -296,6 +368,8 @@ function PaletteDialog() {
             <FileSearch size={16} strokeWidth={1.75} aria-hidden />
           ) : mode === "tasks" ? (
             <Play size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "memory" ? (
+            <BookOpenText size={16} strokeWidth={1.75} aria-hidden />
           ) : (
             <Search size={16} strokeWidth={1.75} aria-hidden />
           )}
@@ -308,6 +382,8 @@ function PaletteDialog() {
                 ? `Buscar archivo en ${active?.name ?? "el proyecto"}`
                 : mode === "tasks"
                 ? `Correr una tarea de ${active?.name ?? "el proyecto"}`
+                : mode === "memory"
+                ? "CLAUDE.md, reglas y memoria que Claude lee en este proyecto"
                 : "Buscar proyectos, archivos o acciones — / para comandos de Claude"
             }
             aria-label="Buscar"

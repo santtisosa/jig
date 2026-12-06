@@ -1,5 +1,6 @@
 mod checkpoints;
 mod claude_assets;
+mod claude_memory;
 mod config;
 mod fs;
 mod git;
@@ -41,6 +42,7 @@ pub fn run() {
             checkpoints::checkpoint_list,
             checkpoints::checkpoint_restore,
             claude_assets::claude_commands,
+            claude_memory::claude_memory,
             config::load_config,
             config::save_config,
             config::config_file_path,

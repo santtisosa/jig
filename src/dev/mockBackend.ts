@@ -260,6 +260,13 @@ export function installMockBackend(): void {
           .filter((f) => f.matches.length > 0);
         return { files, is_truncated: false };
       }
+      case "claude_memory":
+        return [
+          { label: "CLAUDE.md del proyecto", path: `${path}/CLAUDE.md`, group: "proyecto", exists: false },
+          { label: "CLAUDE.md global", path: `${HOME}/.claude/CLAUDE.md`, group: "global", exists: true },
+          { label: "ecc/common/coding-style.md", path: `${HOME}/.claude/rules/ecc/common/coding-style.md`, group: "reglas", exists: true },
+          { label: "MEMORY.md", path: `${HOME}/.claude/projects/x/memory/MEMORY.md`, group: "memoria", exists: true },
+        ];
       case "checkpoint_list":
         return [
           { sha: "a".repeat(40), created_ms: Date.now() - 600_000, label: "Antes del turno de Claude · 20:14", changed_files: 4 },

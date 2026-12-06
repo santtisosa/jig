@@ -185,6 +185,16 @@ export const checkpointCreate = (repo: string, label: string) =>
 export const checkpointList = (repo: string) => invoke<Checkpoint[]>("checkpoint_list", { repo });
 export const checkpointRestore = (repo: string, sha: string) => invoke<void>("checkpoint_restore", { repo, sha });
 
+/** Espejo de `claude_memory.rs`. */
+export interface MemoryFile {
+  label: string;
+  path: string;
+  group: string;
+  exists: boolean;
+}
+
+export const claudeMemory = (path: string) => invoke<MemoryFile[]>("claude_memory", { path });
+
 export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
 export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });
 
