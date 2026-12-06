@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RepoChanges } from "../api";
+import { parseFileRefs } from "../terminal/fileLinks";
 import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
@@ -73,5 +74,22 @@ describe("íconos por lenguaje", () => {
     expect(folderIconId("src", false)).toBe("folder-src");
     expect(folderIconId("src", true)).toBe("folder-src-open");
     expect(folderIconId("cualquier-cosa", false)).toBe("folder");
+  });
+});
+
+describe("archivo:línea en la terminal", () => {
+  it("detecta rutas con línea y columna, y descarta URLs y dominios", () => {
+    const refs = parseFileRefs("error en src/lib/format.ts:12:5 y ./main.go(30), ver https://github.com/x y github.com");
+    expect(refs.map((r) => [r.path, r.line])).toEqual([
+      ["src/lib/format.ts", 12],
+      ["./main.go", 30],
+    ]);
+  });
+
+  it("acepta rutas absolutas sin línea", () => {
+    expect(parseFileRefs("guardado en /Users/x/app/config.toml")[0]).toMatchObject({
+      path: "/Users/x/app/config.toml",
+      line: undefined,
+    });
   });
 });

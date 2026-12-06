@@ -11,6 +11,7 @@ import "@xterm/xterm/css/xterm.css";
 
 import { reportActivity, reportInput, resetAgent } from "../agent";
 import { useJig, type Prefs } from "../store";
+import { fileLinkProvider } from "./fileLinks";
 import { registerMainTerminal } from "./registry";
 import { TERMINAL_FONTS, TERMINAL_THEMES } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
@@ -83,6 +84,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
     term.unicode.activeVersion = "11";
     // Links (ej. el PR que abre Claude): clic abre el navegador.
     term.loadAddon(new WebLinksAddon((_event, uri) => void openUrl(uri).catch(console.error)));
+    const fileLinks = term.registerLinkProvider(fileLinkProvider(term, cwd));
     // ⌘F busca en la terminal en vez de llegar al shell.
     term.attachCustomKeyEventHandler((e) => {
       if (e.type === "keydown" && e.metaKey && e.key.toLowerCase() === "f") {
@@ -163,6 +165,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
     return () => {
       disposed = true;
       unregister();
+      fileLinks.dispose();
       observer.disconnect();
       input.dispose();
       resize.dispose();
