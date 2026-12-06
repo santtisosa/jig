@@ -21,16 +21,37 @@ export const usePorts = create<PortsState>()((set) => ({
     try {
       const all = await listeningPorts();
       set({ all, error: null });
-      // Un link público cuyo puerto ya no escucha se corta: si no, lo próximo que use ese puerto quedaría expuesto.
-      const live = new Set(all.map((p) => p.port));
-      for (const port of Object.keys(useTunnels.getState().byPort).map(Number)) {
-        if (!live.has(port)) void useTunnels.getState().unshare(port);
-      }
+      cutAbandonedTunnels(all);
     } catch (e) {
       set({ error: errorText(e) });
     }
   },
 }));
+
+/**
+ * Un link público cuyo puerto dejó de escuchar se corta (si no, lo próximo que
+ * use ese puerto quedaría expuesto). Con margen: air o make dev sueltan el
+ * puerto unos segundos en cada rebuild, y cortar ahí cambiaría el link.
+ */
+const TUNNEL_GRACE_MS = 30_000;
+const missingSince = new Map<number, number>();
+
+function cutAbandonedTunnels(all: ListeningPort[]): void {
+  const live = new Set(all.map((p) => p.port));
+  const now = Date.now();
+  for (const port of Object.keys(useTunnels.getState().byPort).map(Number)) {
+    if (live.has(port)) {
+      missingSince.delete(port);
+      continue;
+    }
+    const since = missingSince.get(port) ?? now;
+    missingSince.set(port, since);
+    if (now - since >= TUNNEL_GRACE_MS) {
+      missingSince.delete(port);
+      void useTunnels.getState().unshare(port);
+    }
+  }
+}
 
 /** Links públicos (ngrok) por puerto. Viven en Rust: esto es el espejo para la UI. */
 interface TunnelsState {

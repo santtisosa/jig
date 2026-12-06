@@ -227,15 +227,26 @@ pub fn start(now_ms: u64) {
     });
 }
 
+/// Variables que hacen que un claude mande sus eventos a Jig.
+pub fn claude_env() -> Option<Vec<(&'static str, String)>> {
+    let port = PORT.get()?;
+    Some(vec![
+        ("CLAUDE_CODE_ENABLE_TELEMETRY", "1".into()),
+        ("OTEL_LOGS_EXPORTER", "otlp".into()),
+        ("OTEL_METRICS_EXPORTER", "none".into()),
+        ("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "http/json".into()),
+        ("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", format!("http://127.0.0.1:{port}/v1/logs")),
+        ("OTEL_LOG_TOOL_DETAILS", "1".into()),
+    ])
+}
+
 /// Prefijo para `claude …`: activa la telemetría hacia Jig, salvo que ya tengas
 /// un colector OTLP configurado en tu shell (ahí no se toca nada).
 pub fn claude_env_prefix() -> Option<String> {
-    let port = PORT.get()?;
+    let vars: Vec<String> = claude_env()?.into_iter().map(|(k, v)| format!("{k}={v}")).collect();
     Some(format!(
-        "env $([ -z \"$OTEL_EXPORTER_OTLP_ENDPOINT$OTEL_EXPORTER_OTLP_LOGS_ENDPOINT\" ] && echo \
-CLAUDE_CODE_ENABLE_TELEMETRY=1 OTEL_LOGS_EXPORTER=otlp OTEL_METRICS_EXPORTER=none \
-OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://127.0.0.1:{port}/v1/logs \
-OTEL_LOG_TOOL_DETAILS=1) "
+        "env $([ -z \"$OTEL_EXPORTER_OTLP_ENDPOINT$OTEL_EXPORTER_OTLP_LOGS_ENDPOINT\" ] && echo {}) ",
+        vars.join(" ")
     ))
 }
 
@@ -315,6 +326,22 @@ mod tests {
         let summary = otel_summary().unwrap();
         println!("{summary:#?}");
         assert!(summary.events > 0, "llegaron eventos");
+    }
+
+    #[test]
+    #[ignore = "corre claude de verdad por zsh -l -i, como una pestaña de Jig"]
+    fn real_prefix_through_login_shell() {
+        start(0);
+        let prefix = claude_env_prefix().unwrap();
+        let command = format!(
+            "{prefix}claude -p 'Corré con Bash: env | grep -c OTEL_ y respondé solo el número' --model haiku --max-turns 3 --setting-sources project,local --allowedTools 'Bash(env*)'"
+        );
+        let out = std::process::Command::new("/bin/zsh").args(["-l", "-i", "-c", &command]).output().unwrap();
+        println!("claude: {}", String::from_utf8_lossy(&out.stdout).trim());
+        std::thread::sleep(Duration::from_secs(6));
+        let summary = otel_summary().unwrap();
+        println!("eventos: {}", summary.events);
+        assert!(summary.events > 0, "el prefijo hace llegar eventos");
     }
 
     #[test]

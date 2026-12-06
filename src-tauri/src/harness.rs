@@ -496,6 +496,12 @@ fn spawn(state: &HarnessState, id: &str, prompt: &str, resume: bool) -> Result<(
         stopping.retain(|x| x != id);
     }
     let mut cmd = tool("claude", "Instalá Claude Code.")?;
+    // Telemetría hacia Jig (Claude → En vivo), salvo que Jig ya tenga un colector propio en su entorno.
+    if std::env::var_os("OTEL_EXPORTER_OTLP_ENDPOINT").is_none()
+        && let Some(vars) = crate::otel::claude_env()
+    {
+        cmd.envs(vars);
+    }
     cmd.args(claude_args(&run, resume))
         .current_dir(&run.cwd)
         .stdin(Stdio::piped())

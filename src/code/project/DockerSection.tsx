@@ -6,7 +6,7 @@ import { askClaude } from "../../lib/askClaude";
 import { LogViewer } from "../../ui/LogViewer";
 import { Spinner } from "../../ui/primitives";
 import { toast } from "../../ui/toast";
-import { clip, Note, Section, useKeyedLoad } from "./shared";
+import { clip, Section, useKeyedLoad } from "./shared";
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 const ACTION_LABEL = { start: "Arrancado", stop: "Frenado", restart: "Reiniciado" } as const;
@@ -96,7 +96,7 @@ export function DockerSection({ project }: { project: Project }) {
   const running = mine.filter((c) => c.state === "running").length;
   // Sin contenedores del proyecto, sin Docker instalado o con Docker apagado: no ocupa lugar
   // (si no, todos los proyectos mostrarían el mismo aviso en rojo).
-  if ((all && mine.length === 0) || error) return null;
+  if (!all || mine.length === 0 || error) return null;
   return (
     <Section
       title="Docker"
@@ -107,7 +107,6 @@ export function DockerSection({ project }: { project: Project }) {
         </button>
       }
     >
-      {!all && <Note>Mirando contenedores…</Note>}
       {mine.map((c) => (
         <ContainerRow key={c.id} container={c} project={project} onChanged={reload} />
       ))}
