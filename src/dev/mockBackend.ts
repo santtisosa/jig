@@ -465,6 +465,12 @@ export function installMockBackend(): void {
         ];
       case "kill_port":
         return null;
+      case "tunnel_start":
+        return { port: (args as { port: number }).port, url: "https://demo-1234.ngrok-free.app" };
+      case "tunnel_stop":
+        return null;
+      case "tunnel_list":
+        return [];
       case "docker_containers":
         return [
           { id: "ef438029cfe7", name: "atlas-db-1", image: "mysql:8.4", state: "running", status: "Up 6 hours", ports: "127.0.0.1:3317->3306/tcp", compose_dir: null, compose_service: "db" },

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Copy, ExternalLink, Gauge, Radio, Square } from "lucide-react";
+import { Copy, ExternalLink, Gauge, Globe, Radio, Square } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { errorText, killPort, type ListeningPort, type Project } from "../api";
 import { useAgent } from "../agent";
 import { parseInstant, relativeTime } from "../lib/time";
-import { portsOf, usePorts } from "../ports";
+import { portsOf, usePorts, useTunnels } from "../ports";
+import { Spinner } from "../ui/primitives";
 import { Popover } from "../ui/Popover";
 import { toast } from "../ui/toast";
 import "./indicators.css";
@@ -141,6 +142,47 @@ export function ClaudeMeter({ project }: { project: Project }) {
 }
 
 /** Una fila de dev server: abrir, copiar la URL o cortarlo (doble clic). */
+/** Compartir con un link público (ngrok): pide confirmación porque abre el puerto a internet. */
+function ShareButton({ port }: { port: number }) {
+  const url = useTunnels((s) => s.byPort[port]);
+  const isPending = useTunnels((s) => s.pending.includes(port));
+  const [isConfirming, setIsConfirming] = useState(false);
+  if (isPending) return <Spinner size={12} />;
+  if (url) {
+    return (
+      <span className="tunnel-chip">
+        <button type="button" className="tunnel-url mono truncate" title={`${url} · copiar`} onClick={() => void navigator.clipboard.writeText(url).then(() => toast.ok("Link copiado", url))}>
+          <Globe size={12} strokeWidth={1.75} aria-hidden />
+          {url.replace("https://", "")}
+        </button>
+        <button type="button" className="icon-btn" aria-label={`Dejar de compartir :${port}`} title="Dejar de compartir" onClick={() => void useTunnels.getState().unshare(port)}>
+          <Square size={10} strokeWidth={2} aria-hidden />
+        </button>
+      </span>
+    );
+  }
+  const share = () => {
+    if (!isConfirming) {
+      setIsConfirming(true);
+      setTimeout(() => setIsConfirming(false), CONFIRM_MS);
+      return;
+    }
+    setIsConfirming(false);
+    void useTunnels.getState().share(port);
+  };
+  return (
+    <button
+      type="button"
+      className={`btn is-small ${isConfirming ? "btn-danger" : "btn-ghost"}`}
+      onClick={share}
+      title="Crea un link público con ngrok: cualquiera con el link entra"
+    >
+      <Globe size={12} strokeWidth={1.75} aria-hidden />
+      {isConfirming ? "¿Hacerlo público?" : "Compartir"}
+    </button>
+  );
+}
+
 export function PortRow({ port }: { port: ListeningPort }) {
   const [isConfirming, setIsConfirming] = useState(false);
   const url = `http://localhost:${port.port}`;
@@ -178,6 +220,7 @@ export function PortRow({ port }: { port: ListeningPort }) {
       >
         <Copy size={14} strokeWidth={1.75} aria-hidden />
       </button>
+      <ShareButton port={port.port} />
       <button
         type="button"
         className={`btn is-small ${isConfirming ? "btn-danger" : "btn-ghost"}`}

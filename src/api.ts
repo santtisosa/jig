@@ -271,6 +271,13 @@ export interface Container {
   compose_dir: string | null;
   compose_service: string | null;
 }
+export interface Tunnel {
+  port: number;
+  url: string;
+}
+export const tunnelStart = (port: number) => invoke<Tunnel>("tunnel_start", { port });
+export const tunnelStop = (port: number) => invoke<void>("tunnel_stop", { port });
+export const tunnelList = () => invoke<Tunnel[]>("tunnel_list");
 export const dockerContainers = () => invoke<Container[]>("docker_containers");
 export const dockerAction = (id: string, action: "start" | "stop" | "restart") => invoke<void>("docker_action", { id, action });
 export const dockerLogs = (id: string) => invoke<string>("docker_logs", { id });

@@ -25,6 +25,7 @@ mod search;
 mod sessions;
 mod tasks;
 mod tools;
+mod tunnel;
 mod warp_import;
 mod watch;
 
@@ -41,6 +42,7 @@ pub fn run() {
         .manage(watch::WatchState::default())
         .manage(claude_bridge::BridgeState::default())
         .manage::<harness::HarnessState>(std::sync::Arc::new(harness::Harness::load()))
+        .manage::<tunnel::Tunnels>(std::sync::Arc::new(tunnel::TunnelState::default()))
         .setup(|app| {
             // Antes de cualquier terminal: `claude --settings` exige que el archivo exista.
             if let Some(dir) = claude_bridge::bridge_dir()
@@ -107,6 +109,9 @@ pub fn run() {
             ports::kill_port,
             ci::ci_runs,
             docker::docker_containers,
+            tunnel::tunnel_start,
+            tunnel::tunnel_stop,
+            tunnel::tunnel_list,
             docker::docker_action,
             docker::docker_logs,
             ci::ci_failed_log,
@@ -140,6 +145,7 @@ pub fn run() {
             RunEvent::Exit => {
                 app.state::<pty::PtyState>().kill_all();
                 app.state::<harness::HarnessState>().kill_all();
+                app.state::<tunnel::Tunnels>().kill_all();
             }
             _ => {}
         });

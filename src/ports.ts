@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
-import { errorText, listeningPorts, type ListeningPort } from "./api";
+import { errorText, listeningPorts, tunnelList, tunnelStart, tunnelStop, type ListeningPort } from "./api";
+import { toast } from "./ui/toast";
 
 /** Cada cuánto se mira qué dev servers están escuchando (solo con la ventana visible). */
 const POLL_MS = 5000;
@@ -21,6 +22,51 @@ export const usePorts = create<PortsState>()((set) => ({
       set({ all: await listeningPorts(), error: null });
     } catch (e) {
       set({ error: errorText(e) });
+    }
+  },
+}));
+
+/** Links públicos (ngrok) por puerto. Viven en Rust: esto es el espejo para la UI. */
+interface TunnelsState {
+  byPort: Record<number, string>;
+  pending: number[];
+  share: (port: number) => Promise<void>;
+  unshare: (port: number) => Promise<void>;
+  sync: () => Promise<void>;
+}
+
+export const useTunnels = create<TunnelsState>()((set, get) => ({
+  byPort: {},
+  pending: [],
+  share: async (port) => {
+    set((s) => ({ pending: [...s.pending, port] }));
+    try {
+      const { url } = await tunnelStart(port);
+      set((s) => ({ byPort: { ...s.byPort, [port]: url } }));
+      await navigator.clipboard.writeText(url).catch(() => undefined);
+      toast.ok(`:${port} es público`, `${url} (copiado). Cualquiera con el link entra.`);
+    } catch (e) {
+      toast.error("No pude compartirlo", errorText(e));
+    } finally {
+      set((s) => ({ pending: s.pending.filter((p) => p !== port) }));
+    }
+  },
+  unshare: async (port) => {
+    try {
+      await tunnelStop(port);
+      const rest = Object.fromEntries(Object.entries(get().byPort).filter(([p]) => Number(p) !== port));
+      set({ byPort: rest });
+      toast.ok(`:${port} dejó de ser público`);
+    } catch (e) {
+      toast.error("No pude cortar el link", errorText(e));
+    }
+  },
+  sync: async () => {
+    try {
+      const list = await tunnelList();
+      set({ byPort: Object.fromEntries(list.map((t) => [t.port, t.url])) });
+    } catch {
+      // Sin túneles o sin backend: no hay nada que mostrar.
     }
   },
 }));

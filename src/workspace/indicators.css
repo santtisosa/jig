@@ -150,3 +150,22 @@ button.header-pill[aria-expanded="true"] {
   color: var(--text-4);
   font-size: var(--text-xs);
 }
+
+/* ── link público (ngrok) ─────────────────────── */
+.tunnel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 220px;
+  padding-left: 6px;
+  border-radius: 9px;
+  background: var(--warning-soft);
+}
+.tunnel-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--warning);
+  font-size: var(--text-xs);
+}
