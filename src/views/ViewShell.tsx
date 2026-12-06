@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { AsciiField } from "../ui/Ascii";
+import { AsciiGl } from "../ui/AsciiGl";
 import "./views.css";
 
 interface ViewShellProps {
@@ -16,7 +16,7 @@ export function ViewShell({ title, subtitle, actions, pattern = "waves", childre
   return (
     <section className="workspace view" aria-label={title}>
       <header className="view-hero" data-tauri-drag-region>
-        <AsciiField pattern={pattern} cols={140} rows={9} className="view-hero-art" />
+        <AsciiGl pattern={pattern} cols={140} rows={9} className="view-hero-art" />
         <div className="view-hero-text" data-tauri-drag-region>
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}

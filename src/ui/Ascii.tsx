@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import "./ascii.css";
 
 /** Rampa de densidad: de vacío a lleno. */
-const RAMP = " .·:-=+*#%";
+export const RAMP = " .·:-=+*#%";
 /** ~12 cuadros por segundo alcanzan para que se vea vivo y no gaste CPU. */
 const FRAME_MS = 84;
 
