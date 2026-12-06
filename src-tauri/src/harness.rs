@@ -37,13 +37,15 @@ const STOP_GRACE: Duration = Duration::from_secs(5);
 /// Lo que puede correr sin preguntar: leer, editar en su rama, y tests/lint/build.
 /// Nada que publique (push, deploy) ni que borre a lo grande.
 const ALLOWED_TOOLS: &str = "Read,Edit,Write,Glob,Grep,TodoWrite,\
-Bash(git diff *),Bash(git status *),Bash(git log *),Bash(git show *),Bash(ls *),\
+Bash(git diff),Bash(git diff --stat*),Bash(git status*),Bash(git log --oneline*),Bash(ls *),\
 Bash(npm test *),Bash(npm run test*),Bash(npm run lint*),Bash(npm run build*),Bash(npm run typecheck*),\
 Bash(pnpm test*),Bash(pnpm run test*),Bash(pnpm run lint*),Bash(pnpm run build*),Bash(npx tsc *),Bash(npx vitest *),\
 Bash(go test *),Bash(go vet *),Bash(go build *),Bash(cargo test *),Bash(cargo check *),Bash(cargo clippy *),\
 Bash(make test*),Bash(make lint*),Bash(make build*)";
-const DISALLOWED_TOOLS: &str =
-    "Bash(git push *),Bash(git push:*),Bash(git merge *),Bash(git reset --hard *),Bash(git checkout -- *),Bash(rm -rf *)";
+const DISALLOWED_TOOLS: &str = "Bash(git push *),Bash(git push:*),Bash(git merge *),Bash(git reset --hard *),\
+Bash(git checkout -- *),Bash(git -c *),Bash(git * --output*),Bash(git * -o *),Bash(rm -rf *)";
+/// Solo leer: ni tests ni builds (corren código del repo).
+const PLAN_TOOLS: &str = "Read,Glob,Grep,Bash(git status*),Bash(git diff),Bash(git diff --stat*),Bash(git log --oneline*)";
 
 const EDIT_RULES: &str = "Trabajás solo, en una rama propia (un worktree que creó Jig). No hagas commit, push ni merge: \
 eso lo decide la persona al revisar. Hacé cambios chicos y verificables, corré los tests que correspondan y, al terminar, \
@@ -183,7 +185,7 @@ pub fn claude_args(run: &HarnessRun, resume: bool) -> Vec<String> {
     args.extend(["--permission-prompts".into(), "none".into()]);
     args.extend(["--max-turns".into(), run.max_turns.to_string()]);
     args.extend(["--max-budget-usd".into(), format!("{:.2}", run.budget_usd)]);
-    args.extend(["--allowedTools".into(), ALLOWED_TOOLS.into()]);
+    args.extend(["--allowedTools".into(), if is_plan { PLAN_TOOLS } else { ALLOWED_TOOLS }.into()]);
     args.extend(["--disallowedTools".into(), DISALLOWED_TOOLS.into()]);
     args.extend(["--append-system-prompt".into(), if is_plan { PLAN_RULES } else { EDIT_RULES }.into()]);
     // Sin tus hooks, plugins ni statusLine (más rápido y barato): solo los del proyecto.
@@ -397,6 +399,8 @@ impl Harness {
     pub fn kill_all(&self) {
         if let Ok(mut children) = self.children.lock() {
             for (_, mut child) in children.drain() {
+                // El grupo entero: tests, builds y servers que lanzó el agente.
+                let _ = Command::new("/bin/kill").args(["-KILL", &format!("-{}", child.id())]).status();
                 let _ = child.kill();
             }
         }
@@ -413,6 +417,9 @@ fn spawn(state: &HarnessState, id: &str, prompt: &str, resume: bool) -> Result<(
         r.activity = None;
     });
     let run = run.ok_or("tarea inexistente")?;
+    if let Ok(mut stopping) = state.stopping.lock() {
+        stopping.retain(|x| x != id);
+    }
     let mut cmd = tool("claude", "Instalá Claude Code.")?;
     cmd.args(claude_args(&run, resume))
         .current_dir(&run.cwd)
@@ -422,8 +429,11 @@ fn spawn(state: &HarnessState, id: &str, prompt: &str, resume: bool) -> Result<(
     // Grupo propio: Detener corta también lo que lanzó (tests, builds).
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let mut child = cmd.spawn().map_err(|e| format!("no pude lanzar claude: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(prompt.as_bytes()).map_err(|e| e.to_string())?;
+    if let Some(mut stdin) = child.stdin.take()
+        && let Err(e) = stdin.write_all(prompt.as_bytes())
+    {
+        let _ = child.kill();
+        return Err(format!("no pude pasarle el pedido a claude: {e}"));
     }
     let stdout = child.stdout.take().ok_or("sin stdout")?;
     let mut stderr = child.stderr.take().ok_or("sin stderr")?;
@@ -486,12 +496,16 @@ fn finish(state: &HarnessState, id: &str, stderr: &str) {
 fn start_queued(state: &HarnessState) {
     loop {
         let next = {
-            let Ok(runs) = state.runs.lock() else { return };
+            let Ok(mut runs) = state.runs.lock() else { return };
             let running = runs.iter().filter(|r| r.status == "running").count();
             if running >= MAX_CONCURRENT {
                 return;
             }
-            runs.iter().find(|r| r.status == "queued").map(|r| (r.id.clone(), r.prompt.clone()))
+            // Se marca acá, con el lock tomado: dos hilos no pueden lanzar la misma.
+            runs.iter_mut().find(|r| r.status == "queued").map(|r| {
+                r.status = "running".into();
+                (r.id.clone(), r.prompt.clone())
+            })
         };
         let Some((id, prompt)) = next else { return };
         if let Err(e) = spawn(state, &id, &prompt, false) {
@@ -595,7 +609,15 @@ fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, 
 pub async fn harness_stop(state: State<'_, HarnessState>, id: String) -> Result<(), String> {
     let state = Arc::clone(&state);
     blocking(move || {
-        let pid = state.children.lock().map_err(|e| e.to_string())?.get(&id).map(Child::id);
+        let pid = {
+            let children = state.children.lock().map_err(|e| e.to_string())?;
+            let pid = children.get(&id).map(Child::id);
+            // Con el lock tomado: si el proceso termina justo ahora, finish ve la marca.
+            if pid.is_some() {
+                state.stopping.lock().map_err(|e| e.to_string())?.push(id.clone());
+            }
+            pid
+        };
         let Some(pid) = pid else {
             // En cola: se saca de la cola.
             state.update(&id, |r| {
@@ -606,7 +628,6 @@ pub async fn harness_stop(state: State<'_, HarnessState>, id: String) -> Result<
             state.save();
             return Ok(());
         };
-        state.stopping.lock().map_err(|e| e.to_string())?.push(id.clone());
         let _ = Command::new("/bin/kill").args(["-INT", &format!("-{pid}")]).status();
         std::thread::sleep(STOP_GRACE);
         if state.children.lock().map_err(|e| e.to_string())?.contains_key(&id) {
@@ -633,11 +654,23 @@ pub async fn harness_followup(state: State<'_, HarnessState>, id: String, prompt
         if !Path::new(&run.cwd).is_dir() {
             return Err("la carpeta de la tarea ya no existe".into());
         }
+        let running = state.runs.lock().map_err(|e| e.to_string())?.iter().filter(|r| r.status == "running").count();
+        if running >= MAX_CONCURRENT {
+            return Err(format!("Ya hay {MAX_CONCURRENT} tareas corriendo: esperá a que termine una."));
+        }
+        // Si nunca llegó a arrancar, no hay sesión para retomar: arranca de cero con el pedido nuevo.
+        let resume = run.events.iter().any(|e| matches!(e.kind.as_str(), "result" | "tool" | "text"));
         state.update(&id, |r| {
             push_event(r, "user", prompt.clone());
             r.summary = None;
         });
-        spawn(&state, &id, &prompt, true)
+        spawn(&state, &id, &prompt, resume).inspect_err(|e| {
+            state.update(&id, |r| {
+                r.status = "failed".into();
+                r.error = Some(e.clone());
+            });
+            state.save();
+        })
     })
     .await
 }
@@ -656,12 +689,15 @@ pub fn harness_done(state: State<'_, HarnessState>, id: String) -> Result<(), St
 
 /// Borra la tarea; en modo edit también su worktree y su rama `jig/…`.
 #[tauri::command]
-pub async fn harness_discard(state: State<'_, HarnessState>, id: String) -> Result<(), String> {
+pub async fn harness_discard(state: State<'_, HarnessState>, id: String, force: Option<bool>) -> Result<(), String> {
     let state = Arc::clone(&state);
-    blocking(move || discard(&state, &id)).await
+    blocking(move || discard(&state, &id, force.unwrap_or(false))).await
 }
 
-fn discard(state: &HarnessState, id: &str) -> Result<(), String> {
+/// Error que la UI reconoce para ofrecer "Descartar igual".
+const UNMERGED: &str = "La rama tiene commits que no están en ninguna otra rama";
+
+fn discard(state: &HarnessState, id: &str, force: bool) -> Result<(), String> {
     {
         let run = find(state, id)?;
         if run.status == "running" || run.status == "queued" {
@@ -674,6 +710,14 @@ fn discard(state: &HarnessState, id: &str) -> Result<(), String> {
                 return Err("esa tarea no tiene un worktree de Jig: no lo borro".into());
             }
             let repo = Path::new(&run.repo_root);
+            // Commits que hizo alguien (vos desde "Revisar en Jig") y que no se mergearon: no se pierden sin avisar.
+            if !force {
+                let unmerged = git_run(git_cmd(repo, &["log", "--oneline", branch, "--not", "--exclude", branch, "--branches"]), None, GIT_TIMEOUT)
+                    .unwrap_or_default();
+                if !unmerged.trim().is_empty() {
+                    return Err(format!("{UNMERGED}: descartala igual solo si ya no te sirven."));
+                }
+            }
             if Path::new(worktree).exists() {
                 git_run(git_cmd(repo, &["worktree", "remove", "--force", worktree]), None, GIT_TIMEOUT)?;
             }
@@ -806,7 +850,7 @@ mod tests {
         }
         assert_eq!(done.status, "review");
         assert!(Path::new(done.worktree.as_ref().unwrap()).join("NOTAS.md").exists());
-        discard(&state, &run.id).unwrap();
+        discard(&state, &run.id, false).unwrap();
         assert!(!Path::new(done.worktree.as_ref().unwrap()).exists(), "descartar borra el worktree");
         let branches = git_run(git_cmd(&repo, &["branch", "--list", "jig/*"]), None, GIT_TIMEOUT).unwrap();
         assert!(branches.trim().is_empty(), "y la rama");

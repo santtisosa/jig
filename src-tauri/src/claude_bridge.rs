@@ -29,6 +29,8 @@ const HOOK_SH: &str = r#"#!/bin/sh
 input=$(cat)
 case "$JIG_PTY" in ''|*[!0-9]*) exit 0 ;; esac
 [ -n "$JIG_BRIDGE_DIR" ] || exit 0
+# Sesión que empieza o termina: no quedan herramientas ni subagentes de la anterior.
+case "$1" in start|end) rm -f "$JIG_BRIDGE_DIR/sub/$JIG_PTY-"*.json "$JIG_BRIDGE_DIR/tool/$JIG_PTY.json" 2>/dev/null ;; esac
 tmp="$JIG_BRIDGE_DIR/events/.$JIG_PTY.$$"
 printf '{"event":"%s","ts":%s,"payload":%s}\n' "$1" "$(date +%s)" "${input:-null}" > "$tmp" 2>/dev/null \
   && mv -f "$tmp" "$JIG_BRIDGE_DIR/events/$JIG_PTY.json" 2>/dev/null
@@ -60,7 +62,7 @@ d="$JIG_BRIDGE_DIR"
 now=$(date +%s)
 case "$1" in
   pre)
-    out=$(printf '%s' "$input" | jq -c --argjson ts "$now" '{id: (.tool_use_id // ""), tool: (.tool_name // "?"), target: ((.tool_input.file_path // .tool_input.command // .tool_input.pattern // .tool_input.url // .tool_input.skill // .tool_input.description // "") | tostring | gsub("[\\n\\r\\t]"; " ") | .[0:120]), agent: (.agent_type // null), ts: $ts}' 2>/dev/null) || exit 0
+    out=$(printf '%s' "$input" | jq -c --argjson ts "$now" '{id: (.tool_use_id // ""), tool: (.tool_name // "?"), target: (if .tool_input.file_path then (.tool_input.file_path | tostring | .[0:1024]) else ((.tool_input.command // .tool_input.pattern // .tool_input.url // .tool_input.skill // .tool_input.description // "") | tostring | gsub("[\\n\\r\\t]"; " ") | .[0:120]) end), agent: (.agent_type // null), ts: $ts}' 2>/dev/null) || exit 0
     tmp="$d/tool/.$JIG_PTY.$$"
     printf '%s' "$out" > "$tmp" 2>/dev/null && mv -f "$tmp" "$d/tool/$JIG_PTY.json" 2>/dev/null ;;
   post)
@@ -136,6 +138,7 @@ fn settings_json(dir: &Path) -> Value {
             "SessionEnd": hook("end"),
             "PreToolUse": tool("pre"),
             "PostToolUse": tool("post"),
+            "PostToolUseFailure": tool("post"),
             "SubagentStart": tool("substart"),
             "SubagentStop": tool("substop")
         }
@@ -280,7 +283,7 @@ fn parse_event(pty: u32, v: &Value) -> Option<BridgeMsg> {
 /// `tool/12.json`: si no existe, la herramienta terminó.
 fn read_tool(pty: u32, path: &Path) -> BridgeMsg {
     let v: Option<Value> = fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok());
-    let text = |v: &Value, k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(|s| s.chars().take(160).collect::<String>());
+    let text = |v: &Value, k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(|s| s.chars().take(1024).collect::<String>());
     match v {
         Some(v) => BridgeMsg::Tool {
             pty,

@@ -218,11 +218,17 @@ fn cache_path() -> Option<PathBuf> {
 }
 
 fn load_cache() -> Cache {
-    cache_path()
-        .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| serde_json::from_str::<Cache>(&t).ok())
-        .filter(|c| c.version == CACHE_VERSION)
-        .unwrap_or(Cache { version: CACHE_VERSION, files: HashMap::new() })
+    let empty = Cache { version: CACHE_VERSION, files: HashMap::new() };
+    let Some(path) = cache_path() else { return empty };
+    let Ok(text) = fs::read_to_string(&path) else { return empty };
+    match serde_json::from_str::<Cache>(&text) {
+        Ok(c) if c.version == CACHE_VERSION => c,
+        // Versión vieja o dañado: se guarda aparte (tiene histórico de transcripts ya borrados).
+        _ => {
+            let _ = fs::copy(&path, path.with_extension("json.bak"));
+            empty
+        }
+    }
 }
 
 fn save_cache(cache: &Cache) {
@@ -301,7 +307,8 @@ fn account(home: &Path) -> Account {
 }
 
 fn installed(home: &Path) -> (Vec<Installed>, Vec<String>) {
-    let skills = crate::claude_assets::list_commands(home, home)
+    // Proyecto inexistente: así las skills personales salen como "usuario"/"skill", no "proyecto".
+    let skills = crate::claude_assets::list_commands(home, &home.join(".jig-sin-proyecto"))
         .into_iter()
         .map(|c| Installed { name: c.name, source: c.source, description: c.description })
         .collect();

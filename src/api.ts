@@ -434,7 +434,7 @@ export const harnessStart = (spec: RunSpec) => invoke<HarnessRun>("harness_start
 export const harnessStop = (id: string) => invoke<void>("harness_stop", { id });
 export const harnessFollowup = (id: string, prompt: string) => invoke<void>("harness_followup", { id, prompt });
 export const harnessDone = (id: string) => invoke<void>("harness_done", { id });
-export const harnessDiscard = (id: string) => invoke<void>("harness_discard", { id });
+export const harnessDiscard = (id: string, force = false) => invoke<void>("harness_discard", { id, force });
 
 // ── Último turno (checkpoints.rs) ───────────────────────────────────────────
 export interface TurnFile {
