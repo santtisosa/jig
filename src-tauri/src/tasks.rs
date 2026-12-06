@@ -124,6 +124,60 @@ pub fn detect(root: &Path) -> Vec<Task> {
     out
 }
 
+/// Archivo que mejor representa el stack de una carpeta (su ícono se usa en la
+/// sidebar). Orden: lo más específico primero (Next antes que Node).
+const STACK_MARKERS: [&str; 14] = [
+    "next.config.ts",
+    "next.config.js",
+    "next.config.mjs",
+    "vite.config.ts",
+    "vite.config.js",
+    "go.mod",
+    "Cargo.toml",
+    "pyproject.toml",
+    "requirements.txt",
+    "pubspec.yaml",
+    "build.gradle",
+    "pom.xml",
+    "Gemfile",
+    "package.json",
+];
+
+fn stack_in(dir: &Path) -> Option<&'static str> {
+    if let Some(found) = STACK_MARKERS.iter().find(|m| dir.join(m).is_file()) {
+        return Some(found);
+    }
+    // .NET: el nombre del .csproj/.sln varía.
+    let has_dotnet = fs::read_dir(dir).ok()?.flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        name.ends_with(".csproj") || name.ends_with(".sln")
+    });
+    has_dotnet.then_some("project.csproj")
+}
+
+/// Stack del proyecto: la raíz, o si no tiene marcador, sus subcarpetas directas
+/// (feedlot → backend/go.mod). `None` si no se reconoce.
+pub fn stack_of(root: &Path) -> Option<String> {
+    if let Some(found) = stack_in(root) {
+        return Some(found.to_string());
+    }
+    let mut subdirs: Vec<PathBuf> = fs::read_dir(root).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    subdirs.sort();
+    subdirs.iter().find_map(|d| stack_in(d)).map(str::to_string)
+}
+
+#[tauri::command]
+pub async fn project_stacks(
+    roots: State<'_, Roots>,
+    paths: Vec<String>,
+) -> Result<std::collections::HashMap<String, Option<String>>, String> {
+    let checked: Vec<(String, PathBuf)> = paths
+        .into_iter()
+        .filter_map(|p| roots.check(&p).ok().map(|dir| (p, dir)))
+        .collect();
+    blocking(move || Ok(checked.into_iter().map(|(p, dir)| (p, stack_of(&dir))).collect())).await
+}
+
 #[tauri::command]
 pub async fn detect_tasks(roots: State<'_, Roots>, path: String) -> Result<Vec<Task>, String> {
     let root = roots.check(&path)?;
@@ -134,6 +188,19 @@ pub async fn detect_tasks(roots: State<'_, Roots>, path: String) -> Result<Vec<T
 mod tests {
     use super::*;
 
+    /// `cargo test -- --ignored real_stacks --nocapture`: stack de tus proyectos reales.
+    #[test]
+    #[ignore]
+    fn real_stacks() {
+        let home = dirs::home_dir().unwrap();
+        let toml = fs::read_to_string(home.join(".config/jig/proyectos.toml")).unwrap();
+        for line in toml.lines().filter(|l| l.starts_with("path = ")) {
+            let raw = line.trim_start_matches("path = ").trim_matches('"');
+            let dir = PathBuf::from(raw.replacen('~', &home.to_string_lossy(), 1));
+            println!("{raw}: {:?}", stack_of(&dir));
+        }
+    }
+
     #[test]
     fn detects_scripts_targets_and_subprojects() {
         let base = std::env::temp_dir().join(format!("jig-tasks-{}", std::process::id()));
@@ -143,6 +210,9 @@ mod tests {
         fs::write(base.join("pnpm-lock.yaml"), "").unwrap();
         fs::write(base.join("Makefile"), "VAR := 1\n.PHONY: lint\nlint:\n\techo hi\n%.o: %.c\n").unwrap();
         fs::write(base.join("backend/go.mod"), "module x").unwrap();
+        assert_eq!(stack_of(&base).as_deref(), Some("package.json"));
+        let only_sub = base.join("backend");
+        assert_eq!(stack_of(&only_sub).as_deref(), Some("go.mod"));
         let tasks = detect(&base);
         let labels: Vec<&str> = tasks.iter().map(|t| t.label.as_str()).collect();
         assert!(labels.contains(&"pnpm: dev"));

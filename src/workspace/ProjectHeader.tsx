@@ -21,12 +21,12 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { Project, RepoChanges } from "../api";
 import { useGit } from "../gitStore";
 import { PR_TTL_MS, useGithub } from "../github";
-import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
 import { tildify } from "../lib/paths";
 import { useProfile } from "../profile";
 import { useJig } from "../store";
 import { IconButton } from "../ui/primitives";
+import { StackIcon } from "../sidebar/Sidebar";
 import { BranchPicker } from "./BranchPicker";
 import { CheckpointPicker } from "./CheckpointPicker";
 import { SessionPicker } from "./SessionPicker";
@@ -187,7 +187,7 @@ function CheckpointsButton({ project }: { project: Project }) {
   );
 }
 
-export function ProjectHeader({ project, groupColor }: { project: Project; groupColor?: string }) {
+export function ProjectHeader({ project }: { project: Project; groupColor?: string }) {
   const home = useProfile((s) => s.profile?.home ?? null);
   const layout = useJig((s) => s.layout);
   const setLayout = useJig((s) => s.setLayout);
@@ -205,7 +205,7 @@ export function ProjectHeader({ project, groupColor }: { project: Project; group
           />
         </span>
       )}
-      <span className="header-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
+      <StackIcon project={project} />
       <div className="header-title" data-tauri-drag-region>
         <h1 className="truncate">{project.name}</h1>
         <span className="header-path mono truncate" title={project.path}>

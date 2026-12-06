@@ -75,6 +75,7 @@ pub fn run() {
             search::search_text,
             sessions::claude_sessions,
             tasks::detect_tasks,
+            tasks::project_stacks,
             fs::read_file,
             fs::write_file
         ])

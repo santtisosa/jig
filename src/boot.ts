@@ -1,6 +1,6 @@
 import { renameAgent } from "./agent";
-import { errorText, loadConfig, watchStart, type Config } from "./api";
-import { useGit } from "./gitStore";
+import { errorText, loadConfig, projectStacks, watchStart, type Config } from "./api";
+import { useGit, useStacks } from "./gitStore";
 import { useJig } from "./store";
 
 /** Errores del webview → log en disco (en el .app no hay consola a mano). */
@@ -71,6 +71,9 @@ export function applyConfig(config: Config): void {
     useGit.getState().refreshTouched(useJig.getState().config?.projects ?? [], paths);
   }).catch((e: unknown) => console.error("[jig] el watcher no arrancó", e));
   for (const project of config.projects) useGit.getState().refresh(project);
+  projectStacks(config.projects.map((p) => p.path))
+    .then((byPath) => useStacks.setState({ byPath }))
+    .catch((e: unknown) => console.warn("[jig] stacks", errorText(e)));
 }
 
 export function bootConfig(): Promise<void> {

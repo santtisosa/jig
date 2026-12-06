@@ -276,6 +276,10 @@ export function installMockBackend(): void {
         ];
       case "checkpoint_create":
         return "c".repeat(40);
+      case "project_stacks": {
+        const markers = ["vite.config.ts", "go.mod", "next.config.js", "Cargo.toml", "package.json", null];
+        return Object.fromEntries((args.paths as string[]).map((p, i) => [p, markers[i % markers.length]]));
+      }
       case "detect_tasks":
         return [
           { label: "pnpm: dev", command: "pnpm dev", cwd: path, kind: "npm" },

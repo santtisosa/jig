@@ -24,11 +24,14 @@ const MIN_WORK_MS = 4000;
 
 interface AgentState {
   status: Record<string, AgentStatus>;
+  /** Cuándo terminó el último turno de Claude en cada proyecto (ms). */
+  lastTurnEnd: Record<string, number>;
   setStatus: (project: string, status: AgentStatus) => void;
 }
 
 export const useAgent = create<AgentState>()((set) => ({
   status: {},
+  lastTurnEnd: {},
   setStatus: (project, status) =>
     set((s) => (s.status[project] === status ? s : { status: { ...s.status, [project]: status } })),
 }));
@@ -56,6 +59,9 @@ function finish(project: string): void {
   const { activeProject, prefs } = useJig.getState();
   const isWatching = activeProject === project && document.hasFocus();
   const didRealWork = Date.now() - startedAt - QUIET_MS >= MIN_WORK_MS;
+  if (didRealWork) {
+    useAgent.setState((s) => ({ lastTurnEnd: { ...s.lastTurnEnd, [project]: Date.now() } }));
+  }
   if (!didRealWork || isWatching) {
     useAgent.getState().setStatus(project, "idle");
     return;

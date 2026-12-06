@@ -99,10 +99,10 @@
 .project-row {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
-  height: 30px;
-  padding: 0 var(--s-2) 0 var(--s-3);
+  height: 42px;
+  padding: 0 var(--s-2) 0 10px;
   border-radius: var(--r-md);
   color: var(--text-2);
   transition:
@@ -125,9 +125,64 @@
   border-radius: 50%;
   box-shadow: 0 0 0 2px oklch(0 0 0 / 0.18);
 }
-.row-name {
+.row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: oklch(1 0 0 / 0.05);
+}
+.row-icon.is-lucide {
+  padding: 3px;
+  color: var(--accent-text);
+}
+.row-text {
   flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  line-height: 1.25;
+}
+.row-name {
   font-size: var(--text-md);
+}
+.row-detail {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-4);
+  font-size: var(--text-xs);
+}
+.row-detail.is-accent {
+  color: var(--accent-text);
+}
+.row-detail-part {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.row-detail-part:first-child {
+  flex-shrink: 1;
+  overflow: hidden;
+}
+/* La rama se acorta; cambios, PR y tiempo se ven siempre enteros. */
+.row-detail-part:not(:first-child) {
+  flex: none;
+}
+.row-detail-part .truncate {
+  max-width: 110px;
+}
+.row-sep {
+  margin: 0 5px;
+  color: var(--text-4);
+  opacity: 0.6;
+}
+.project-row.is-active .row-detail {
+  color: var(--text-3);
 }
 .project-row.is-active .row-name {
   font-weight: 500;

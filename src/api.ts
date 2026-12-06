@@ -172,6 +172,8 @@ export interface DetectedTask {
   kind: string;
 }
 
+export const projectStacks = (paths: string[]) =>
+  invoke<Record<string, string | null>>("project_stacks", { paths });
 export const detectTasks = (path: string) => invoke<DetectedTask[]>("detect_tasks", { path });
 
 /** Espejo de `checkpoints.rs`. */

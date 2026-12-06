@@ -4,7 +4,7 @@ import { ArchiveRestore, Camera } from "lucide-react";
 import { checkpointCreate, checkpointList, checkpointRestore, errorText, type Checkpoint, type Project } from "../api";
 import { useGit } from "../gitStore";
 import { toast } from "../ui/toast";
-import { relativeTime } from "./SessionPicker";
+import { relativeTime } from "../lib/time";
 
 /** Doble clic para restaurar: pisa el working tree (aunque antes se guarda una foto). */
 const CONFIRM_MS = 3000;

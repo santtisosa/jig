@@ -1,53 +1,101 @@
-import { ChevronRight, CircleDashed, CircleX, PanelLeftClose, Search } from "lucide-react";
+import { ChevronRight, CircleDashed, CircleX, GitFork, PanelLeftClose, Search } from "lucide-react";
 
 import type { Config, Project } from "../api";
 import { useAgent } from "../agent";
-import { useGit } from "../gitStore";
+import { useGit, useStacks } from "../gitStore";
 import { useGithub } from "../github";
-import { colorOf } from "../lib/colors";
+import { FileIcon, FolderIcon } from "../lib/fileIcons";
 import { totals } from "../lib/gitStatus";
+import { relativeTime } from "../lib/time";
 import { useJig } from "../store";
 import { IconButton, Kbd, Spinner } from "../ui/primitives";
 import { ProfileButton } from "./ProfileButton";
 import "./Sidebar.css";
 
-function ChangeCount({ project }: { project: Project }) {
-  const repos = useGit((s) => s.byProject[project.name]?.repos);
-  const count = repos ? totals(repos).files : 0;
-  if (count === 0) return null;
-  return (
-    <span className="row-count tabular" aria-label={`${count} archivos cambiados`}>
-      {count}
-    </span>
-  );
+/** Marcadores cuyo ícono es el del archivo de config: se muestra el del lenguaje. */
+const LANGUAGE_ICON: Record<string, string> = {
+  "Cargo.toml": "main.rs",
+  "pyproject.toml": "main.py",
+  "requirements.txt": "main.py",
+  "build.gradle": "Main.java",
+  "pom.xml": "Main.java",
+  Gemfile: "main.rb",
+  "pubspec.yaml": "main.dart",
+};
+
+/** Ícono del stack del proyecto (Go, React, Next, Rust…) en lugar de un punto de color. */
+export function StackIcon({ project }: { project: Project }) {
+  const marker = useStacks((s) => s.byPath[project.path]);
+  if (project.path.includes("/.jig-worktrees/")) {
+    return <GitFork size={16} strokeWidth={1.75} className="row-icon is-lucide" aria-hidden />;
+  }
+  if (marker) {
+    return (
+      <span className="row-icon">
+        <FileIcon name={LANGUAGE_ICON[marker] ?? marker} size={18} />
+      </span>
+    );
+  }
+  return <span className="row-icon"><FolderIcon name={project.name} isOpen={false} size={18} /></span>;
 }
 
-/** CI del PR de la rama: solo se muestra si falla o está corriendo (verde = sin ruido). */
-function CiIndicator({ project }: { project: Project }) {
-  const pr = useGithub((s) => s.prs[project.name]?.pr);
-  if (!pr || pr.state !== "OPEN") return null;
-  if (pr.checks === "failing")
-    return <CircleX size={12} strokeWidth={2.25} className="ci-bad" aria-label={`CI fallando en #${pr.number}`} />;
-  if (pr.checks === "pending")
-    return <CircleDashed size={12} strokeWidth={2.25} className="ci-pending" aria-label={`CI corriendo en #${pr.number}`} />;
-  return null;
-}
-
-function AgentIndicator({ project }: { project: Project }) {
+/** Estado de la derecha: Claude trabajando / esperándote, o CI fallando/corriendo. */
+function RowStatus({ project }: { project: Project }) {
   const status = useAgent((s) => s.status[project.name] ?? "idle");
-  if (status === "working") return <Spinner size={11} />;
+  const pr = useGithub((s) => s.prs[project.name]?.pr);
+  if (status === "working") return <Spinner size={12} />;
   if (status === "attention")
     return <span className="attention-dot" role="status" aria-label="Claude terminó y te espera" />;
+  if (pr?.state === "OPEN" && pr.checks === "failing")
+    return <CircleX size={13} strokeWidth={2.25} className="ci-bad" aria-label={`CI fallando en #${pr.number}`} />;
+  if (pr?.state === "OPEN" && pr.checks === "pending")
+    return <CircleDashed size={13} strokeWidth={2.25} className="ci-pending" aria-label={`CI corriendo en #${pr.number}`} />;
   return null;
+}
+
+/**
+ * Segunda línea: lo que necesitás saber sin abrir el proyecto. Prioridad:
+ * Claude trabajando/esperando → rama y cambios → hace cuánto terminó Claude.
+ */
+function RowDetail({ project }: { project: Project }) {
+  const status = useAgent((s) => s.status[project.name] ?? "idle");
+  const lastTurn = useAgent((s) => s.lastTurnEnd[project.name]);
+  const repos = useGit((s) => s.byProject[project.name]?.repos);
+  const pr = useGithub((s) => s.prs[project.name]?.pr);
+  if (status === "working") return <span className="row-detail is-accent">Claude trabajando…</span>;
+  if (status === "attention") return <span className="row-detail is-accent">Terminó · te espera</span>;
+  const t = repos ? totals(repos) : null;
+  const branch = repos?.length === 1 ? repos[0].branch.head : repos && repos.length > 1 ? `${repos.length} repos` : null;
+  const parts: React.ReactNode[] = [];
+  if (branch) parts.push(<span key="b" className="mono truncate">{branch}</span>);
+  if (t && t.files > 0) {
+    parts.push(
+      <span key="c" className="tabular">
+        {t.files} {t.files === 1 ? "cambio" : "cambios"}
+      </span>,
+    );
+  }
+  if (pr?.state === "OPEN") parts.push(<span key="pr" className="tabular">#{pr.number}</span>);
+  if (lastTurn) parts.push(<span key="t">{relativeTime(lastTurn)}</span>);
+  if (parts.length === 0) return <span className="row-detail">{repos?.length === 0 ? "sin git" : " "}</span>;
+  return (
+    <span className="row-detail">
+      {parts.map((part, i) => (
+        <span key={i} className="row-detail-part">
+          {i > 0 && <span className="row-sep" aria-hidden>·</span>}
+          {part}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 interface ProjectRowProps {
   project: Project;
   index: number;
-  groupColor?: string;
 }
 
-function ProjectRow({ project, index, groupColor }: ProjectRowProps) {
+function ProjectRow({ project, index }: ProjectRowProps) {
   const isActive = useJig((s) => s.activeProject === project.name && s.route === "workspace");
   const activate = useJig((s) => s.activate);
   const shortcut = index < 9 ? `⌘${index + 1}` : undefined;
@@ -60,12 +108,13 @@ function ProjectRow({ project, index, groupColor }: ProjectRowProps) {
         aria-current={isActive ? "page" : undefined}
         title={shortcut ? `${project.path}  ·  ${shortcut}` : project.path}
       >
-        <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
-        <span className="row-name truncate">{project.name}</span>
+        <StackIcon project={project} />
+        <span className="row-text">
+          <span className="row-name truncate">{project.name}</span>
+          <RowDetail project={project} />
+        </span>
         <span className="row-meta">
-          <CiIndicator project={project} />
-          <AgentIndicator project={project} />
-          <ChangeCount project={project} />
+          <RowStatus project={project} />
         </span>
       </button>
     </li>
@@ -129,7 +178,7 @@ export function Sidebar({ config }: { config: Config }) {
               {!isCollapsed && (
                 <ul className="project-list">
                   {members.map((p) => (
-                    <ProjectRow key={p.name} project={p} index={indexOf(p)} groupColor={group.color} />
+                    <ProjectRow key={p.name} project={p} index={indexOf(p)} />
                   ))}
                 </ul>
               )}
