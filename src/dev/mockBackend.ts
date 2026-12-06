@@ -260,6 +260,8 @@ export function installMockBackend(): void {
           .filter((f) => f.matches.length > 0);
         return { files, is_truncated: false };
       }
+      case "git_worktree_add":
+        return `${ROOT}/.jig-worktrees/atlas/${String(args.branch).replace(/\//g, "-")}`;
       case "claude_memory":
         return [
           { label: "CLAUDE.md del proyecto", path: `${path}/CLAUDE.md`, group: "proyecto", exists: false },

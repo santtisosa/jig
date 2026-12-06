@@ -6,6 +6,7 @@ import {
   FolderGit2,
   Keyboard,
   BookOpenText,
+  GitFork,
   Play,
   PanelLeft,
   PanelRight,
@@ -29,6 +30,7 @@ import {
   type Project,
 } from "../api";
 import { sendToClaude } from "../terminal/registry";
+import { createWorktreeAgent, isJigWorktree, removeWorktreeAgent } from "../workspace/worktrees";
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
@@ -39,7 +41,7 @@ import "./palette.css";
 
 interface Item {
   id: string;
-  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude" | "Tareas" | "Memoria y reglas";
+  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude" | "Tareas" | "Memoria y reglas" | "Worktree";
   label: string;
   /** Texto contra el que se busca; `label` es su final (nombre de archivo). */
   haystack: string;
@@ -161,6 +163,20 @@ function buildActions(active: Project | undefined): Item[] {
   ];
   if (active) {
     actions.push({
+      id: "a:worktree",
+      label: "Nuevo agente en worktree…",
+      icon: GitFork,
+      run: () => setTimeout(() => useJig.getState().openPalette("worktree"), 0),
+    });
+    if (isJigWorktree(active)) {
+      actions.push({
+        id: "a:worktree-remove",
+        label: `Quitar el worktree ${active.name}`,
+        icon: GitFork,
+        run: () => void removeWorktreeAgent(active),
+      });
+    }
+    actions.push({
       id: "a:restart",
       label: `Relanzar las terminales de ${active.name}`,
       icon: RotateCw,
@@ -228,6 +244,9 @@ function PaletteDialog() {
           },
         }))
       : [];
+    if (mode === "worktree") {
+      return [];
+    }
     if (mode === "memory") {
       const missingClaudeMd = memory?.find((f) => f.label.startsWith("CLAUDE.md del proyecto") && !f.exists);
       const create: Item[] =
@@ -300,6 +319,20 @@ function PaletteDialog() {
   );
 
   const results = useMemo(() => {
+    if (mode === "worktree") {
+      const branch = query.trim().replace(/\s+/g, "-");
+      if (!branch || !active) return [];
+      const item: Item = {
+        id: "w:create",
+        section: "Worktree",
+        label: `Crear agente en la rama ${branch}`,
+        haystack: branch,
+        hint: `worktree aparte de ${active.name}: otro Claude en paralelo`,
+        leading: <GitFork size={15} strokeWidth={1.75} aria-hidden />,
+        run: () => void createWorktreeAgent(active, branch),
+      };
+      return [{ item, indices: [] as number[] }];
+    }
     if (isCommandMode) {
       const q = query.slice(1).trim();
       const ranked = q
@@ -319,7 +352,7 @@ function PaletteDialog() {
     return sections.flatMap((section) =>
       ranked.filter((r) => r.item.section === section).map(({ item, match }) => ({ item, indices: match.indices })),
     );
-  }, [items, query, mode, isCommandMode, commandItems]);
+  }, [items, query, mode, isCommandMode, commandItems, active]);
 
   useEffect(() => setSelected(0), [query, mode]);
   useEffect(() => {
@@ -368,6 +401,8 @@ function PaletteDialog() {
             <FileSearch size={16} strokeWidth={1.75} aria-hidden />
           ) : mode === "tasks" ? (
             <Play size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "worktree" ? (
+            <GitFork size={16} strokeWidth={1.75} aria-hidden />
           ) : mode === "memory" ? (
             <BookOpenText size={16} strokeWidth={1.75} aria-hidden />
           ) : (
@@ -384,6 +419,8 @@ function PaletteDialog() {
                 ? `Correr una tarea de ${active?.name ?? "el proyecto"}`
                 : mode === "memory"
                 ? "CLAUDE.md, reglas y memoria que Claude lee en este proyecto"
+                : mode === "worktree"
+                ? "Nombre de la rama nueva (ej. fix/login)"
                 : "Buscar proyectos, archivos o acciones — / para comandos de Claude"
             }
             aria-label="Buscar"
@@ -398,6 +435,8 @@ function PaletteDialog() {
             <p className="palette-empty">
               {error
                 ? `No pude listar los archivos: ${error}`
+                : mode === "worktree"
+                  ? "Escribí el nombre de la rama: se crea un worktree aparte con su propio Claude."
                 : mode === "tasks"
                   ? tasks === null
                     ? "Buscando tareas…"

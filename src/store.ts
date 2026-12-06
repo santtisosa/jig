@@ -7,7 +7,7 @@ import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/th
 export type CodeView = "changes" | "files" | "search";
 export type OpenMode = "diff" | "edit";
 export type Route = "workspace" | "settings";
-export type PaletteMode = "all" | "files" | "tasks" | "memory";
+export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree";
 export type SettingsSection = "profile" | "projects" | "appearance" | "shortcuts" | "about";
 
 export interface OpenTab {

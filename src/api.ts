@@ -139,6 +139,8 @@ export const gitSwitch = (repo: string, branch: string, create: boolean) =>
   invoke<void>("git_switch", { repo, branch, create });
 export const gitFileLog = (path: string) => invoke<Commit[]>("git_file_log", { path });
 export const gitFileAt = (path: string, rev: string) => invoke<string>("git_file_at", { path, rev });
+export const gitWorktreeAdd = (repo: string, branch: string) => invoke<string>("git_worktree_add", { repo, branch });
+export const gitWorktreeRemove = (path: string) => invoke<void>("git_worktree_remove", { path });
 export const aiCommitMessage = (repo: string) => invoke<string>("ai_commit_message", { repo });
 
 /** Espejo de `claude_assets.rs`. */

@@ -257,6 +257,50 @@ pub async fn git_switch(roots: State<'_, Roots>, repo: String, branch: String, c
     .await
 }
 
+/// Carpeta hermana del repo donde viven los worktrees de Jig: `<repo>/../.jig-worktrees/<repo>/<rama>`.
+fn worktree_dir(repo: &Path, branch: &str) -> Result<PathBuf, String> {
+    let name = repo.file_name().ok_or("ruta inválida")?.to_string_lossy().into_owned();
+    let parent = repo.parent().ok_or("ruta inválida")?;
+    Ok(parent.join(".jig-worktrees").join(name).join(branch.replace('/', "-")))
+}
+
+/// Worktree nuevo en una rama nueva para correr otro Claude en paralelo sin
+/// pisarse con el principal. Devuelve la carpeta creada.
+#[tauri::command]
+pub async fn git_worktree_add(roots: State<'_, Roots>, repo: String, branch: String) -> Result<String, String> {
+    let repo = roots.check(&repo)?;
+    if !is_valid_branch(&branch) {
+        return Err(format!("\"{branch}\" no es un nombre de rama válido"));
+    }
+    blocking(move || {
+        let dir = worktree_dir(&repo, &branch)?;
+        if dir.exists() {
+            return Err(format!("ya existe {}", dir.display()));
+        }
+        if let Some(parent) = dir.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let path = dir.to_string_lossy().into_owned();
+        run(git_cmd(&repo, &["worktree", "add", "-b", &branch, &path]), None, LOCAL_TIMEOUT)?;
+        Ok(path)
+    })
+    .await
+}
+
+/// Saca un worktree de Jig (solo si no tiene cambios sin commitear: git lo exige).
+#[tauri::command]
+pub async fn git_worktree_remove(roots: State<'_, Roots>, path: String) -> Result<(), String> {
+    let dir = roots.check(&path)?;
+    if !dir.to_string_lossy().contains("/.jig-worktrees/") {
+        return Err("solo se pueden quitar worktrees creados por Jig".into());
+    }
+    blocking(move || {
+        let path = dir.to_string_lossy().into_owned();
+        run(git_cmd(&dir, &["worktree", "remove", &path]), None, LOCAL_TIMEOUT).map(|_| ())
+    })
+    .await
+}
+
 #[derive(Debug, Serialize)]
 pub struct Commit {
     pub sha: String,
@@ -363,6 +407,12 @@ mod tests {
         assert_eq!(b.len(), 2);
         assert!(b[0].is_current && !b[0].is_remote && b[0].name == "main");
         assert!(b[1].is_remote && b[1].name == "origin/feat");
+    }
+
+    #[test]
+    fn worktree_dir_is_a_sibling_folder() {
+        let dir = worktree_dir(Path::new("/p/code/api"), "feat/login").unwrap();
+        assert_eq!(dir, Path::new("/p/code/.jig-worktrees/api/feat-login"));
     }
 
     #[test]

@@ -62,6 +62,8 @@ pub fn run() {
             git_ops::git_pull,
             git_ops::git_branches,
             git_ops::git_switch,
+            git_ops::git_worktree_add,
+            git_ops::git_worktree_remove,
             git_ops::git_file_log,
             git_ops::git_file_at,
             git_ops::ai_commit_message,
