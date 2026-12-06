@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
 import { AlertTriangle, FileWarning, Trash2 } from "lucide-react";
 
-import { errorText, readFile, writeFile } from "../api";
+import { errorText, gitHeadFile, readFile, writeFile } from "../api";
+import { gutterMarks } from "../lib/lineDiff";
 import { useJig } from "../store";
 import { EmptyState } from "../ui/primitives";
 import { resolveDiskChange } from "./conflict";
@@ -10,6 +11,9 @@ import { useDrafts } from "./drafts";
 import { addMentionAction } from "./mention";
 import { editorOptions, JIG_THEME, languageOf, monaco, releaseDiffModels } from "./monaco";
 import { useFsChange } from "./useFsChange";
+
+/** Recalcular las marcas del margen después de una pausa al tipear. */
+const GUTTER_DEBOUNCE_MS = 250;
 
 type Notice =
   | { kind: "conflict"; disk: string }
@@ -123,6 +127,31 @@ export function FileEditor({ path, line }: FileEditorProps) {
     editor.setPosition({ lineNumber: line, column: 1 });
     editor.focus();
   }, [line, saved === null]);
+  // Marcas de cambios en el margen (vs HEAD), como en VS Code.
+  const [head, setHead] = useState<string | null>(null);
+  // El editor monta después de cargar el archivo: las marcas esperan a que exista.
+  const [isEditorReady, setIsEditorReady] = useState(false);
+  const decorations = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
+  useEffect(() => {
+    gitHeadFile(path)
+      .then(setHead)
+      .catch(() => setHead(null));
+  }, [path, saved]);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || head === null) return;
+    // Archivo nuevo (sin HEAD): no se marca todo como agregado.
+    if (head === "") return void decorations.current?.clear();
+    const timer = setTimeout(() => {
+      const marks = gutterMarks(head, buffer).map((m) => ({
+        range: new monaco.Range(m.startLine, 1, m.endLine, 1),
+        options: { isWholeLine: true, linesDecorationsClassName: `gutter-${m.kind}` },
+      }));
+      if (decorations.current) decorations.current.set(marks);
+      else decorations.current = editor.createDecorationsCollection(marks);
+    }, GUTTER_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [head, buffer, isEditorReady]);
   const saveAction = useRef<{ dispose: () => void } | null>(null);
   const mentionAction = useRef<{ dispose: () => void } | null>(null);
   useEffect(
@@ -134,6 +163,8 @@ export function FileEditor({ path, line }: FileEditorProps) {
   );
   const onMount: OnMount = (editor) => {
     editorRef.current = editor;
+    decorations.current = null;
+    setIsEditorReady(true);
     if (line) {
       editor.revealLineInCenter(line);
       editor.setPosition({ lineNumber: line, column: 1 });

@@ -807,3 +807,26 @@
   position: relative;
   z-index: 15;
 }
+
+/* ── marcas de cambios en el margen del editor ──── */
+.monaco-editor .gutter-added,
+.monaco-editor .gutter-modified {
+  width: 3px !important;
+  margin-left: 3px;
+  border-radius: 1px;
+}
+.monaco-editor .gutter-added {
+  background: #5bcc80;
+}
+.monaco-editor .gutter-modified {
+  background: #53a3f2;
+}
+.monaco-editor .gutter-deleted {
+  width: 0 !important;
+  height: 0 !important;
+  margin-left: 3px;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #f75d59;
+  transform: translateY(calc(100% - 4px));
+}

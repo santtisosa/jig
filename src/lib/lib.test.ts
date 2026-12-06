@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RepoChanges } from "../api";
 import { parseFileRefs } from "../terminal/fileLinks";
+import { gutterMarks } from "./lineDiff";
 import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
@@ -91,5 +92,20 @@ describe("archivo:línea en la terminal", () => {
       path: "/Users/x/app/config.toml",
       line: undefined,
     });
+  });
+});
+
+describe("marcas del margen", () => {
+  it("distingue agregadas, modificadas y borradas", () => {
+    const before = ["a", "b", "c", "d", "e"].join("\n");
+    const after = ["a", "B", "c", "nueva", "e"].join("\n").replace("\nd", "");
+    // a, B (mod b), c, nueva (en lugar de d → mod), e
+    expect(gutterMarks(before, after)).toEqual([
+      { kind: "modified", startLine: 2, endLine: 2 },
+      { kind: "modified", startLine: 4, endLine: 4 },
+    ]);
+    expect(gutterMarks("a\nb", "a\nx\ny\nb")).toEqual([{ kind: "added", startLine: 2, endLine: 3 }]);
+    expect(gutterMarks("a\nb\nc", "a\nc")).toEqual([{ kind: "deleted", startLine: 1, endLine: 1 }]);
+    expect(gutterMarks("igual", "igual")).toEqual([]);
   });
 });
