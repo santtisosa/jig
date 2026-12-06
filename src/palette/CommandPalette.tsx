@@ -10,11 +10,13 @@ import {
   RotateCw,
   Search,
   Settings,
+  SquareSlash,
   User,
   type LucideIcon,
 } from "lucide-react";
 
-import { errorText, listFiles, type Project } from "../api";
+import { claudeCommands, errorText, listFiles, type ClaudeCommand, type Project } from "../api";
+import { sendToClaude } from "../terminal/registry";
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
@@ -25,7 +27,7 @@ import "./palette.css";
 
 interface Item {
   id: string;
-  section: "Proyectos" | "Archivos" | "Acciones";
+  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude";
   label: string;
   /** Texto contra el que se busca; `label` es su final (nombre de archivo). */
   haystack: string;
@@ -59,6 +61,18 @@ function useProjectFiles(project: Project | undefined): FilesState {
       .catch((e: unknown) => setState({ files: [], error: errorText(e), isLoading: false }));
   }, [project]);
   return state;
+}
+
+/** Comandos/skills por proyecto: se leen del disco una vez por apertura de la paleta. */
+function useClaudeCommands(project: Project | undefined, isEnabled: boolean): ClaudeCommand[] {
+  const [commands, setCommands] = useState<ClaudeCommand[]>([]);
+  useEffect(() => {
+    if (!project || !isEnabled) return;
+    claudeCommands(project.path)
+      .then(setCommands)
+      .catch((e: unknown) => console.warn("[palette] comandos", errorText(e)));
+  }, [project, isEnabled]);
+  return commands;
 }
 
 const iconNode = (Icon: LucideIcon) => <Icon size={15} strokeWidth={1.75} aria-hidden />;
@@ -117,6 +131,9 @@ function PaletteDialog() {
   const listRef = useRef<HTMLDivElement>(null);
   const active = config?.projects.find((p) => p.name === activeName);
   const { files, error, isLoading } = useProjectFiles(active);
+  // "/" al principio = modo comandos de Claude (como el prompt de Claude Code).
+  const isCommandMode = query.startsWith("/");
+  const commands = useClaudeCommands(active, isCommandMode);
   // Al cerrar, el foco vuelve a donde estaba (ej. la terminal de Claude).
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -159,7 +176,35 @@ function PaletteDialog() {
     return [...projectItems, ...buildActions(active), ...fileItems];
   }, [config, mode, active, files]);
 
+  const commandItems = useMemo<Item[]>(
+    () =>
+      active
+        ? commands.map((c) => ({
+            id: `c:${c.name}`,
+            section: "Comandos de Claude" as const,
+            label: `/${c.name}`,
+            haystack: `/${c.name}`,
+            hint: `${c.source} · ${c.description}`,
+            leading: <SquareSlash size={15} strokeWidth={1.75} aria-hidden />,
+            run: () => {
+              // Se escribe en el input de Claude sin Enter: el usuario completa los argumentos.
+              if (!sendToClaude(active.path, `/${c.name} `)) {
+                useJig.getState().activate(active.name);
+              }
+            },
+          }))
+        : [],
+    [commands, active],
+  );
+
   const results = useMemo(() => {
+    if (isCommandMode) {
+      const q = query.slice(1).trim();
+      const ranked = q
+        ? fuzzyRank(commandItems, q, (i) => i.haystack, 60).map(({ item, match }) => ({ item, indices: match.indices }))
+        : commandItems.slice(0, 60).map((item) => ({ item, indices: [] as number[] }));
+      return ranked;
+    }
     const q = query.trim();
     if (!q) {
       // Sin búsqueda: proyectos y acciones (o los primeros archivos en modo ⌘P).
@@ -172,7 +217,7 @@ function PaletteDialog() {
     return sections.flatMap((section) =>
       ranked.filter((r) => r.item.section === section).map(({ item, match }) => ({ item, indices: match.indices })),
     );
-  }, [items, query, mode]);
+  }, [items, query, mode, isCommandMode, commandItems]);
 
   useEffect(() => setSelected(0), [query, mode]);
   useEffect(() => {
@@ -229,7 +274,7 @@ function PaletteDialog() {
             placeholder={
               mode === "files"
                 ? `Buscar archivo en ${active?.name ?? "el proyecto"}`
-                : "Buscar proyectos, archivos o acciones"
+                : "Buscar proyectos, archivos o acciones — / para comandos de Claude"
             }
             aria-label="Buscar"
             aria-controls="palette-results"
@@ -247,7 +292,9 @@ function PaletteDialog() {
                   ? "Buscando archivos…"
                   : !active
                     ? "Elegí un proyecto primero."
-                    : query.trim()
+                    : isCommandMode
+                      ? "Sin comandos que coincidan."
+                      : query.trim()
                       ? "Nada coincide con tu búsqueda."
                       : "Este proyecto no tiene archivos para mostrar."}
             </p>

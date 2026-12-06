@@ -141,6 +141,17 @@ export const gitFileLog = (path: string) => invoke<Commit[]>("git_file_log", { p
 export const gitFileAt = (path: string, rev: string) => invoke<string>("git_file_at", { path, rev });
 export const aiCommitMessage = (repo: string) => invoke<string>("ai_commit_message", { repo });
 
+/** Espejo de `claude_assets.rs`. */
+export interface ClaudeCommand {
+  name: string;
+  description: string;
+  argument_hint: string | null;
+  source: string;
+  path: string;
+}
+
+export const claudeCommands = (path: string) => invoke<ClaudeCommand[]>("claude_commands", { path });
+
 export const githubSummary = (weekStart: string) => invoke<GithubSummary>("github_summary", { weekStart });
 export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr", { path });
 

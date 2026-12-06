@@ -1,3 +1,4 @@
+mod claude_assets;
 mod config;
 mod fs;
 mod git;
@@ -33,6 +34,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            claude_assets::claude_commands,
             config::load_config,
             config::save_config,
             config::config_file_path,

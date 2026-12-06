@@ -260,6 +260,12 @@ export function installMockBackend(): void {
           .filter((f) => f.matches.length > 0);
         return { files, is_truncated: false };
       }
+      case "claude_commands":
+        return [
+          { name: "spec", description: "Spec corta antes de tocar código", argument_hint: "<feature>", source: "usuario", path: "" },
+          { name: "review", description: "Revisar el diff actual", argument_hint: null, source: "proyecto", path: "" },
+          { name: "vercel:deploy", description: "Deploy a Vercel", argument_hint: null, source: "vercel", path: "" },
+        ];
       case "ai_commit_message":
         await new Promise((r) => setTimeout(r, 900));
         return "feat: precios en pesos uruguayos y tabla de productos";
