@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Play, SquareTerminal, X } from "lucide-react";
 import type { Project } from "../api";
 import { useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
+import { ClaudeBar } from "./ClaudeBar";
 import { Composer } from "./Composer";
 import { TerminalPane } from "./TerminalPane";
 import { terminalBackground } from "./theme";
@@ -74,6 +75,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
         />
         {isActive && isComposerOpen && <Composer project={project} onClose={() => setComposerOpen(false)} />}
       </div>
+      <ClaudeBar project={project} />
       {extras.length > 0 && (
         <>
           {isExtraOpen && (
