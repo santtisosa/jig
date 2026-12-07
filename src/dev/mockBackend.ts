@@ -6,7 +6,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { Config, DirEntry, RepoChanges } from "../api";
+import type { AccountsState, Config, DirEntry, RepoChanges } from "../api";
 
 const HOME = "/Users/demo";
 const ROOT = `${HOME}/code`;
@@ -204,6 +204,12 @@ function listFilesUnder(root: string): string[] {
 }
 
 let harnessChannel: Channel<unknown> | null = null;
+let mockAccounts: AccountsState = {
+  active: null,
+  principal_email: "alex@example.com",
+  accounts: [{ name: "Trabajo", slug: "trabajo", email: "alex@empresa.com" }],
+  diverged: [],
+};
 const HARNESS_RUNS: Array<Record<string, unknown>> = [
   {
     id: "a1", title: "Tests para el formato de precios", prompt: "Escribí tests…", project_name: "Atlas", project_path: `${ROOT}/atlas`,
@@ -261,6 +267,18 @@ export function installMockBackend(): void {
         return args.config;
       case "config_file_path":
         return `${HOME}/.config/jig/proyectos.toml`;
+      case "accounts_list":
+        return mockAccounts;
+      case "accounts_add": {
+        const name = String(args.name ?? "").trim();
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        if (!slug) throw new Error("el nombre necesita al menos una letra o número");
+        mockAccounts = { ...mockAccounts, accounts: [...mockAccounts.accounts, { name, slug, email: null }] };
+        return mockAccounts;
+      }
+      case "accounts_set_active":
+        mockAccounts = { ...mockAccounts, active: (args.slug as string | null) ?? null };
+        return mockAccounts;
       case "get_profile":
         return {
           name: "Alex Rivera",

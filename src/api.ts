@@ -214,6 +214,24 @@ export const loadConfig = () => invoke<Config>("load_config");
 export const saveConfig = (config: Config) => invoke<Config>("save_config", { config });
 export const configFilePath = () => invoke<string>("config_file_path");
 export const getProfile = () => invoke<Profile>("get_profile");
+
+/** Cuenta de Claude extra (Principal es `active: null`, la de `~/.claude`). */
+export interface AccountInfo {
+  name: string;
+  slug: string;
+  /** null hasta el primer /login en esa cuenta. */
+  email: string | null;
+}
+export interface AccountsState {
+  active: string | null;
+  principal_email: string | null;
+  accounts: AccountInfo[];
+  /** Elementos compartidos que dejaron de ser symlink en la cuenta activada. */
+  diverged: string[];
+}
+export const listAccounts = () => invoke<AccountsState>("accounts_list");
+export const addAccount = (name: string) => invoke<AccountsState>("accounts_add", { name });
+export const setActiveAccount = (slug: string | null) => invoke<AccountsState>("accounts_set_active", { slug });
 export const gitStatus = (path: string) => invoke<RepoChanges[]>("git_status", { path });
 export const gitHeadFile = (path: string) => invoke<string>("git_head_file", { path });
 export const listDir = (path: string) => invoke<DirEntry[]>("list_dir", { path });

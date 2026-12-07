@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 
 import { useGithub } from "../github";
 import { initialsOf, useProfile } from "../profile";
-import { useJig } from "../store";
+import { Popover } from "../ui/Popover";
+import { AccountMenu } from "./AccountMenu";
 
 /** Foto de GitHub si hay sesión con `gh`; si no (o si no carga), las iniciales. */
 export function Avatar({ size = 26 }: { size?: number }) {
@@ -33,27 +34,38 @@ export function Avatar({ size = 26 }: { size?: number }) {
 export function ProfileButton() {
   const profile = useProfile((s) => s.profile);
   const load = useProfile((s) => s.load);
-  const openSettings = useJig((s) => s.openSettings);
   const github = useGithub((s) => s.summary);
   const loadGithub = useGithub((s) => s.loadSummary);
   useEffect(load, [load]);
   useEffect(() => loadGithub(), [loadGithub]);
 
   return (
-    <button
-      type="button"
-      className="profile-btn"
-      onClick={() => openSettings("profile")}
-      title="Perfil y ajustes  ⌘,"
-      aria-label="Abrir perfil y ajustes"
-    >
-      <Avatar />
-      <span className="profile-text">
-        <span className="profile-name truncate">{github?.name ?? profile?.name ?? "Tu perfil"}</span>
-        <span className="profile-sub truncate">
-          {github ? `@${github.login}` : (profile?.email ?? "Configurá git para verlo acá")}
-        </span>
-      </span>
-    </button>
+    <div className="account-menu">
+      <Popover
+        label="Cuenta de Claude y ajustes"
+        width={260}
+        trigger={({ isOpen, toggle }) => (
+          <button
+            type="button"
+            className="profile-btn"
+            onClick={toggle}
+            title="Cuenta de Claude y ajustes"
+            aria-label="Cuenta de Claude y ajustes"
+            aria-haspopup="menu"
+            aria-expanded={isOpen}
+          >
+            <Avatar />
+            <span className="profile-text">
+              <span className="profile-name truncate">{github?.name ?? profile?.name ?? "Tu perfil"}</span>
+              <span className="profile-sub truncate">
+                {github ? `@${github.login}` : (profile?.email ?? "Configurá git para verlo acá")}
+              </span>
+            </span>
+          </button>
+        )}
+      >
+        {(close) => <AccountMenu onClose={close} />}
+      </Popover>
+    </div>
   );
 }

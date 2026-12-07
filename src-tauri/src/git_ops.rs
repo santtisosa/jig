@@ -472,6 +472,8 @@ pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String, scope: Opt
         // retoma el próximo `claude --continue` del proyecto.
         cmd.args(["-l", "-c", "claude -p --model haiku --no-session-persistence"])
             .current_dir(std::env::temp_dir());
+        // El `claude` del string usa la cuenta activa (no pasa por `tools::tool`).
+        crate::accounts::apply_env(&mut cmd);
         let message = run(cmd, Some(&prompt), AI_TIMEOUT)?;
         let message = message.trim().trim_matches('`').trim().to_string();
         if message.is_empty() {

@@ -289,7 +289,7 @@ pub struct ClaudeStats {
 }
 
 fn account(home: &Path) -> Account {
-    let v: Value = fs::read_to_string(home.join(".claude.json"))
+    let v: Value = fs::read_to_string(crate::accounts::claude_json(home))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(Value::Null);
