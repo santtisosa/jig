@@ -1,0 +1,58 @@
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { FileText, Folder, SquarePen } from "lucide-react";
+
+import { errorText, type Project } from "../api";
+import { useJig } from "../store";
+import { Kbd } from "../ui/primitives";
+import { toast } from "../ui/toast";
+import { mentionText, sendToClaude } from "./registry";
+
+/**
+ * Barra de jig debajo de la terminal principal: elegir archivos o una carpeta
+ * escribe su ruta absoluta en el input de Claude (sin Enter), y abre el compositor.
+ */
+export function ClaudeBar({ project }: { project: Project }) {
+  const isComposerOpen = useJig((s) => s.isComposerOpen);
+  const setComposerOpen = useJig((s) => s.setComposerOpen);
+
+  const pick = async (directory: boolean) => {
+    try {
+      const picked = await openDialog({
+        directory,
+        multiple: !directory,
+        defaultPath: project.path,
+        title: directory ? "Elegí una carpeta para Claude" : "Elegí archivos para Claude",
+      });
+      if (picked === null) return; // canceló
+      const paths = Array.isArray(picked) ? picked : [picked];
+      // mentionText pone comillas si la ruta tiene espacios y deja un espacio al final.
+      if (!sendToClaude(project.path, paths.map((p) => mentionText(p)).join(""))) {
+        toast.error("La terminal todavía no está lista", "Esperá a que arranque y probá de nuevo.");
+      }
+    } catch (e) {
+      toast.error("No se pudo abrir el selector", errorText(e));
+    }
+  };
+
+  return (
+    <div className="claude-bar" role="toolbar" aria-label="Agregar a Claude">
+      <button type="button" className="btn btn-ghost is-small" onClick={() => void pick(false)} title="Escribe la ruta en el chat de Claude">
+        <FileText size={12} strokeWidth={2} aria-hidden />
+        Archivo
+      </button>
+      <button type="button" className="btn btn-ghost is-small" onClick={() => void pick(true)} title="Escribe la ruta en el chat de Claude">
+        <Folder size={12} strokeWidth={2} aria-hidden />
+        Carpeta
+      </button>
+      <button
+        type="button"
+        className="btn btn-ghost is-small"
+        onClick={() => setComposerOpen(!isComposerOpen)}
+        aria-pressed={isComposerOpen}
+      >
+        <SquarePen size={12} strokeWidth={2} aria-hidden />
+        Compositor <Kbd>⌘L</Kbd>
+      </button>
+    </div>
+  );
+}

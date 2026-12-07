@@ -81,6 +81,17 @@
   flex-direction: column;
 }
 
+/* Barra de jig bajo Claude: adjuntar rutas y abrir el compositor. */
+.claude-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  height: 30px;
+  padding: 0 var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
 .term-extra-bar {
   flex: none;
   display: flex;
