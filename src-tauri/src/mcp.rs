@@ -56,7 +56,7 @@ fn read_json(path: &Path) -> Value {
 }
 
 pub fn configured(home: &Path, project: &Path) -> Vec<McpServer> {
-    let global = read_json(&home.join(".claude.json"));
+    let global = read_json(&crate::accounts::claude_json(home));
     let key = project.to_string_lossy();
     let mut out = servers_in(&global["projects"][key.as_ref()]["mcpServers"], "local");
     out.extend(servers_in(&read_json(&project.join(".mcp.json"))["mcpServers"], "project"));

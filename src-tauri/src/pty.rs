@@ -151,6 +151,13 @@ fn login_shell(cwd: &Path, startup: Option<&str>, id: u32, bridge: bool) -> Comm
     if let Some(dir) = claude_bridge::run_dir() {
         cmd.env("JIG_BRIDGE_DIR", dir);
     }
+    // Cuenta de Claude activa (Principal = sin variable). Va por env y no en `-c`:
+    // así también la usa un `claude` que tipees a mano en esta terminal.
+    // Principal la quita: una variable heredada por jig no tiene que colarse.
+    match crate::accounts::active_config_dir() {
+        Some(dir) => cmd.env("CLAUDE_CONFIG_DIR", dir),
+        None => cmd.env_remove("CLAUDE_CONFIG_DIR"),
+    }
     cmd.env("SHELL", &shell);
     cmd.cwd(cwd);
     cmd.env("TERM", "xterm-256color");

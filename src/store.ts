@@ -142,6 +142,8 @@ interface JigState {
   setConfig: (config: Config | null, error: string | null) => void;
   activate: (project: string) => void;
   restartProject: (project: string) => void;
+  /** Relanza la terminal de Claude de cada proyecto abierto (ej. al cambiar de cuenta). */
+  restartAllClaude: () => void;
   toggleGroup: (group: string) => void;
   setCodeView: (view: CodeView) => void;
   openTab: (project: string, tab: OpenTab) => void;
@@ -190,6 +192,13 @@ export const useJig = create<JigState>()(
           mainRestarts: { ...s.mainRestarts, [project]: (s.mainRestarts[project] ?? 0) + 1 },
         })),
       mainRestarts: {},
+      restartAllClaude: () =>
+        set((s) => ({
+          mainRestarts: {
+            ...s.mainRestarts,
+            ...Object.fromEntries(s.started.map((p) => [p, (s.mainRestarts[p] ?? 0) + 1])),
+          },
+        })),
       collapsedGroups: [],
       codeView: "changes",
       tabs: {},

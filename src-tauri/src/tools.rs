@@ -86,6 +86,10 @@ pub fn tool(name: &str, install_hint: &str) -> Result<Command, String> {
     if let Some(dir) = find_tool(name).and_then(|p| p.parent().map(|d| d.to_path_buf())) {
         cmd.env("PATH", format!("{}:{}", dir.display(), login_path()));
     }
+    // Los `claude` del backend (mcp, harness, agentes, stats) usan la cuenta activa.
+    if name == "claude" {
+        crate::accounts::apply_env(&mut cmd);
+    }
     Ok(cmd)
 }
 

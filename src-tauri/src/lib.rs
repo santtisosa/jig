@@ -1,3 +1,4 @@
+mod accounts;
 mod checkpoints;
 mod ci;
 mod cloudrun;
@@ -68,6 +69,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             tools::installed_browsers,
+            accounts::accounts_list,
+            accounts::accounts_add,
+            accounts::accounts_set_active,
             checkpoints::checkpoint_create,
             checkpoints::checkpoint_list,
             checkpoints::checkpoint_restore,
