@@ -37,6 +37,10 @@ interface TerminalPaneProps {
   agentProject?: string;
   /** Solo la terminal principal toma el foco al mostrarse (si no, gana la última montada). */
   shouldAutoFocus?: boolean;
+  /** Si está, al terminar el proceso se llama en vez de ofrecer relanzarlo (splits). */
+  onExit?: () => void;
+  /** Toma el foco una vez, al abrirse (un split recién creado). */
+  shouldFocusOnOpen?: boolean;
 }
 
 /** Lo que Claude Code entiende como salto de línea (ver `/terminal-setup`). */
@@ -69,7 +73,15 @@ function loadFont(prefs: Prefs): Promise<unknown> {
   return document.fonts.load(`${prefs.terminalFontSize}px '${font.loadName}'`).catch(() => undefined);
 }
 
-export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAutoFocus = false }: TerminalPaneProps) {
+export function TerminalPane({
+  cwd,
+  startup,
+  isVisible,
+  agentProject,
+  shouldAutoFocus = false,
+  onExit,
+  shouldFocusOnOpen = false,
+}: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -80,6 +92,8 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
   // Por ref: renombrar el proyecto no debe reiniciar la PTY (claude seguiría vivo).
   const agentRef = useRef(agentProject);
   agentRef.current = agentProject;
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
   // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
   const [instance, setInstance] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
@@ -199,6 +213,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
         if (agentRef.current) resetAgent(agentRef.current);
         ptyId = null;
         hasExited = true;
+        if (onExitRef.current) return onExitRef.current();
         term.write(EXIT_MESSAGE);
       };
       invoke<number>("pty_spawn", {
@@ -237,6 +252,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       if (disposed) return;
       term.open(host);
       if (host.clientWidth > 0) fit.fit();
+      if (shouldFocusOnOpen) term.focus();
       spawn();
       setInstance((n) => n + 1);
     });

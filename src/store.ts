@@ -4,6 +4,18 @@ import { persist } from "zustand/middleware";
 import type { Config } from "./api";
 import type { Accent, SidebarDensity, SidebarGlass } from "./appearance";
 import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/theme";
+import {
+  insertBeside,
+  leaf,
+  leafIds,
+  MAIN_PANE,
+  MAX_SPLITS,
+  moveLeaf,
+  removeLeaf,
+  setRatio,
+  type Side,
+  type SplitNode,
+} from "./terminal/splitLayout";
 
 export type CodeView = "changes" | "files" | "search" | "project";
 export type OpenMode = "diff" | "edit";
@@ -117,6 +129,15 @@ interface JigState {
   runTask: (project: string, task: Omit<TaskPane, "id">) => void;
   closeTask: (project: string, id: string) => void;
   setActiveExtra: (project: string, id: string) => void;
+  /** Terminales split por proyecto (hoja `main` = Claude). No se persiste: las PTYs no sobreviven. */
+  splits: Record<string, SplitNode>;
+  /** Último panel split con foco: ahí parte ⌘D. */
+  focusedSplit: Record<string, string>;
+  openSplit: (project: string) => void;
+  closeSplit: (project: string, id: string) => void;
+  moveSplit: (project: string, id: string, targetId: string, side: Side) => void;
+  setSplitRatio: (project: string, path: string, ratio: number) => void;
+  setFocusedSplit: (project: string, id: string) => void;
   collapsedGroups: string[];
   codeView: CodeView;
   tabs: Record<string, ProjectTabs>;
@@ -185,6 +206,38 @@ export const useJig = create<JigState>()(
       closeTask: (project, id) =>
         set((s) => ({ taskPanes: { ...s.taskPanes, [project]: (s.taskPanes[project] ?? []).filter((t) => t.id !== id) } })),
       setActiveExtra: (project, id) => set((s) => ({ activeExtra: { ...s.activeExtra, [project]: id } })),
+      splits: {},
+      focusedSplit: {},
+      openSplit: (project) =>
+        set((s) => {
+          const tree = s.splits[project] ?? leaf(MAIN_PANE);
+          const ids = leafIds(tree);
+          if (ids.length > MAX_SPLITS) return {};
+          const focused = s.focusedSplit[project];
+          const target = focused && ids.includes(focused) ? focused : MAIN_PANE;
+          const id = `split:${Date.now()}`;
+          return {
+            splits: { ...s.splits, [project]: insertBeside(tree, target, id, "right") },
+            focusedSplit: { ...s.focusedSplit, [project]: id },
+          };
+        }),
+      closeSplit: (project, id) =>
+        set((s) => {
+          const tree = s.splits[project];
+          if (!tree || id === MAIN_PANE) return {};
+          return { splits: { ...s.splits, [project]: removeLeaf(tree, id) ?? leaf(MAIN_PANE) } };
+        }),
+      moveSplit: (project, id, targetId, side) =>
+        set((s) => {
+          const tree = s.splits[project];
+          return tree ? { splits: { ...s.splits, [project]: moveLeaf(tree, id, targetId, side) } } : {};
+        }),
+      setSplitRatio: (project, path, ratio) =>
+        set((s) => {
+          const tree = s.splits[project];
+          return tree ? { splits: { ...s.splits, [project]: setRatio(tree, path, ratio) } } : {};
+        }),
+      setFocusedSplit: (project, id) => set((s) => ({ focusedSplit: { ...s.focusedSplit, [project]: id } })),
       setSessionStartup: (project, startup) =>
         set((s) => ({
           sessionStartup: { ...s.sessionStartup, [project]: startup },

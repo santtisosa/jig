@@ -161,6 +161,85 @@
   color: var(--text-1);
 }
 
+/* ── splits (⌘D): paneles en absoluto desde el árbol ─ */
+.split-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.split-pane {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.split-area.is-split .split-pane {
+  padding: 0 var(--s-2);
+}
+.split-pane-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.split-pane-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  height: 22px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  cursor: grab;
+  user-select: none;
+}
+.split-pane-close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+.split-pane-close:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.split-area.is-dragging,
+.split-area.is-dragging * {
+  cursor: grabbing !important;
+}
+.split-area.is-dragging .xterm {
+  pointer-events: none;
+}
+.split-pane.is-dragged {
+  opacity: 0.5;
+}
+.split-divider {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+}
+.split-divider.is-row {
+  width: 1px;
+}
+.split-divider.is-col {
+  height: 1px;
+  flex-direction: column;
+}
+.split-drop {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  transition: all var(--t-fast) var(--ease-out);
+}
+
 /* ── compositor de prompts (⌘L) ─────────────────── */
 .composer {
   position: absolute;

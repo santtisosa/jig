@@ -5,12 +5,11 @@ import type { Project } from "../api";
 import { useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
 import { ClaudeBar } from "./ClaudeBar";
-import { Composer } from "./Composer";
+import { SplitArea } from "./SplitArea";
 import { TerminalPane } from "./TerminalPane";
 import { terminalBackground } from "./theme";
 import "./terminal.css";
 
-const DEFAULT_COMMAND = "claude";
 const EXTRA_RATIO: readonly [number, number] = [0.15, 0.75];
 
 interface ProjectTerminalsProps {
@@ -28,15 +27,10 @@ interface ExtraPane {
 
 /** Terminal principal (claude) + terminales extra (de la config o tareas) en un panel inferior. */
 function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
-  // Cambiar de conversación cambia el comando: TerminalPane relanza la PTY sola.
-  const sessionStartup = useJig((s) => s.sessionStartup[project.name]);
-  const mainRestart = useJig((s) => s.mainRestarts[project.name] ?? 0);
   const tasks = useJig((s) => s.taskPanes[project.name]);
   const selectedId = useJig((s) => s.activeExtra[project.name]);
   const setActiveExtra = useJig((s) => s.setActiveExtra);
   const closeTask = useJig((s) => s.closeTask);
-  const isComposerOpen = useJig((s) => s.isComposerOpen);
-  const setComposerOpen = useJig((s) => s.setComposerOpen);
   const extras: ExtraPane[] = useMemo(
     () => [
       ...(project.extra_panes ?? []).map((command, i) => ({
@@ -65,15 +59,7 @@ function ProjectTerminals({ project, isActive }: ProjectTerminalsProps) {
   return (
     <div ref={containerRef} className="project-terms" hidden={!isActive}>
       <div className="term-main">
-        <TerminalPane
-          key={mainRestart}
-          cwd={project.path}
-          startup={sessionStartup ?? project.command ?? DEFAULT_COMMAND}
-          isVisible={isActive}
-          agentProject={project.name}
-          shouldAutoFocus
-        />
-        {isActive && isComposerOpen && <Composer project={project} onClose={() => setComposerOpen(false)} />}
+        <SplitArea project={project} isActive={isActive} />
       </div>
       <ClaudeBar project={project} />
       {extras.length > 0 && (
