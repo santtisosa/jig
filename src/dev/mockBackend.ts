@@ -279,6 +279,8 @@ export function installMockBackend(): void {
       case "accounts_set_active":
         mockAccounts = { ...mockAccounts, active: (args.slug as string | null) ?? null };
         return mockAccounts;
+      case "clipboard_file_paths":
+        return [];
       case "get_profile":
         return {
           name: "Alex Rivera",

@@ -13,6 +13,7 @@ mod claude_bridge;
 mod claude_stats;
 mod claude_assets;
 mod claude_memory;
+mod clipboard;
 mod config;
 mod fs;
 mod git;
@@ -72,6 +73,7 @@ pub fn run() {
             accounts::accounts_list,
             accounts::accounts_add,
             accounts::accounts_set_active,
+            clipboard::clipboard_file_paths,
             checkpoints::checkpoint_create,
             checkpoints::checkpoint_list,
             checkpoints::checkpoint_restore,

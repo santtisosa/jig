@@ -20,7 +20,7 @@ import {
 } from "../agent";
 import { useJig, type Prefs } from "../store";
 import { fileLinkProvider } from "./fileLinks";
-import { registerMainTerminal } from "./registry";
+import { mentionText, registerMainTerminal, sanitizeForPaste } from "./registry";
 import { ACCENT_HUE } from "../appearance";
 import { TERMINAL_FONTS, terminalTheme } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
@@ -126,6 +126,28 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       }
       return true;
     });
+    // ⌘V de archivos copiados en Finder: pega sus rutas (xterm solo pega texto y el
+    // WebView no expone la ruta, así que la lee el backend). Captura = antes que xterm.
+    const onPaste = (e: ClipboardEvent) => {
+      const data = e.clipboardData;
+      const text = data?.getData("text/plain") ?? "";
+      // Sin "Files" y con texto = pegado normal: que lo maneje xterm.
+      if (!data?.types.includes("Files") && text) return;
+      e.preventDefault();
+      e.stopPropagation();
+      invoke<string[]>("clipboard_file_paths")
+        .then((paths) =>
+          paths.length > 0 ? sanitizeForPaste(paths.map((p) => mentionText(p)).join("")) : text,
+        )
+        .catch((err) => {
+          console.error(err);
+          return text;
+        })
+        .then((toPaste) => {
+          if (toPaste && !disposed) term.paste(toPaste);
+        });
+    };
+    host.addEventListener("paste", onPaste, true);
     termRef.current = term;
     fitRef.current = fit;
     searchRef.current = search;
@@ -243,6 +265,7 @@ export function TerminalPane({ cwd, startup, isVisible, agentProject, shouldAuto
       clearTimeout(screenTimer);
       unregister();
       fileLinks.dispose();
+      host.removeEventListener("paste", onPaste, true);
       observer.disconnect();
       input.dispose();
       resize.dispose();
