@@ -61,6 +61,14 @@ export function useGlobalHotkeys(): void {
         s.setComposerOpen(!s.isComposerOpen);
         return handled();
       }
+      if (key === "d" && !e.shiftKey) {
+        // ⌘D = split de terminal; en el editor queda para Monaco (siguiente coincidencia).
+        const isInEditor = document.activeElement?.closest(".monaco-editor") != null;
+        if (isInEditor || s.route !== "workspace" || !s.activeProject) return;
+        // Mantener ⌘D apretado no abre un shell por cada repetición.
+        if (!e.repeat) s.openSplit(s.activeProject);
+        return handled();
+      }
       if (key === "p" && !e.shiftKey) {
         s.openPalette("files");
         return handled();

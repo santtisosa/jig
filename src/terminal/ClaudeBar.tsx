@@ -1,11 +1,12 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { FileText, Folder, SquarePen } from "lucide-react";
+import { Columns2, FileText, Folder, SquarePen } from "lucide-react";
 
 import { errorText, type Project } from "../api";
 import { useJig } from "../store";
 import { Kbd } from "../ui/primitives";
 import { toast } from "../ui/toast";
 import { mentionText, sendToClaude } from "./registry";
+import { leafIds, MAX_SPLITS } from "./splitLayout";
 
 /**
  * Barra de jig debajo de la terminal principal: elegir archivos o una carpeta
@@ -14,6 +15,9 @@ import { mentionText, sendToClaude } from "./registry";
 export function ClaudeBar({ project }: { project: Project }) {
   const isComposerOpen = useJig((s) => s.isComposerOpen);
   const setComposerOpen = useJig((s) => s.setComposerOpen);
+  const openSplit = useJig((s) => s.openSplit);
+  const splitCount = useJig((s) => (s.splits[project.name] ? leafIds(s.splits[project.name]).length - 1 : 0));
+  const isSplitFull = splitCount >= MAX_SPLITS;
 
   const pick = async (directory: boolean) => {
     try {
@@ -52,6 +56,16 @@ export function ClaudeBar({ project }: { project: Project }) {
       >
         <SquarePen size={12} strokeWidth={2} aria-hidden />
         Compositor <Kbd>⌘L</Kbd>
+      </button>
+      <button
+        type="button"
+        className="btn btn-ghost is-small"
+        onClick={() => openSplit(project.name)}
+        disabled={isSplitFull}
+        title={isSplitFull ? `Máximo ${MAX_SPLITS} splits` : "Shell nuevo al lado de la terminal con foco"}
+      >
+        <Columns2 size={12} strokeWidth={2} aria-hidden />
+        Split <Kbd>⌘D</Kbd>
       </button>
     </div>
   );

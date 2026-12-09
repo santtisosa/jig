@@ -311,14 +311,17 @@ export function installMockBackend(): void {
         return null;
       case "pty_spawn": {
         const channel = args.onData as Channel<ArrayBuffer>;
-        const startup = args.startup as string;
+        // Sin startup (splits) = shell solo.
+        const startup = (args.startup as string | undefined) ?? "";
         const isDialog = location.search.includes("dialog") && String(args.cwd).endsWith("/notes");
         const text =
           startup === "claude"
             ? isDialog
               ? ACCOUNT_DIALOG
               : BANNER.replace("CWD", args.cwd as string)
-            : `$ ${startup}\r\n`;
+            : startup
+              ? `$ ${startup}\r\n`
+              : "$ ";
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         const id = nextPty++;
         if (startup.startsWith("claude")) {
@@ -660,9 +663,9 @@ export function installMockBackend(): void {
         return "0.1.0";
       case "plugin:dialog|open":
         return `${ROOT}/nuevo-proyecto`;
-      default:
       case "installed_browsers":
         return ["Dia", "Google Chrome", "Safari"];
+      default:
         // pty_write, pty_resize, pty_kill, watch_start, log_frontend, opener, notify: sin efecto.
         return null;
     }
