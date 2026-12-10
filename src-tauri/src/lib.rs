@@ -1,4 +1,5 @@
 mod accounts;
+mod bots;
 mod checkpoints;
 mod ci;
 mod cloudrun;
@@ -70,6 +71,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             tools::installed_browsers,
+            bots::bot_load,
+            bots::bot_save,
+            bots::bot_logo,
             accounts::accounts_list,
             accounts::accounts_add,
             accounts::accounts_set_active,

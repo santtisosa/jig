@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { useEffect } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 import type { Config, Project } from "../api";
@@ -26,10 +27,29 @@ import { useJig, type Route } from "../store";
 import { IconButton, Kbd } from "../ui/primitives";
 import { REVIEW_STATUSES, useHarness } from "../harness/store";
 import { ProfileButton } from "./ProfileButton";
+import { useBotLogos } from "../bots";
+import { initials } from "../profile";
 import "./Sidebar.css";
 
-/** Punto con el color del proyecto (o el de su grupo). */
+/** Logo del bot (o sus iniciales si no tiene). */
+function BotLogo({ name }: { name: string }) {
+  const url = useBotLogos((s) => s.urls[name]);
+  const load = useBotLogos((s) => s.load);
+  useEffect(() => load(name), [load, name]);
+  return (
+    <span className="row-icon is-bot" aria-hidden>
+      {url ? <img src={url} alt="" /> : initials(name)}
+    </span>
+  );
+}
+
+/** Punto con el color del proyecto (o el de su grupo); los bots llevan su logo. */
 export function ProjectDot({ project }: { project: Project }) {
+  if (project.bot) return <BotLogo name={project.name} />;
+  return <ColorDot project={project} />;
+}
+
+function ColorDot({ project }: { project: Project }) {
   const groupColor = useJig(
     (s) => s.config?.groups.find((g) => g.name === project.group)?.color,
   );
@@ -161,7 +181,7 @@ function RowDetail({ project }: { project: Project }) {
   if (parts.length === 0)
     return (
       <span className="row-detail">
-        {repos?.length === 0 ? "sin git" : " "}
+        {repos?.length === 0 && !project.bot ? "sin git" : " "}
       </span>
     );
   return (
@@ -286,16 +306,22 @@ function ViewNav() {
   );
 }
 
-/** Orden visual = orden de los atajos ⌘1…⌘9. */
+/** Orden visual = orden de los atajos ⌘1…⌘9: grupos, «Otros» y al final los bots. */
 export function orderedProjects(config: Config): Project[] {
+  const projects = config.projects.filter((p) => !p.bot);
   const grouped = config.groups.flatMap((g) =>
-    config.projects.filter((p) => p.group === g.name),
+    projects.filter((p) => p.group === g.name),
   );
-  return [...grouped, ...config.projects.filter((p) => !p.group)];
+  return [
+    ...grouped,
+    ...projects.filter((p) => !p.group),
+    ...config.projects.filter((p) => p.bot),
+  ];
 }
 
-/** Clave de «Otros» en collapsedGroups; no choca con un grupo real llamado "Otros". */
+/** Claves de «Otros» y «Bots» en collapsedGroups; no chocan con grupos reales con ese nombre. */
 const LOOSE_GROUP = "__otros__";
+const BOTS_GROUP = "__bots__";
 
 /** Grupo desplegable de la barra lateral. */
 function GroupSection({
@@ -352,7 +378,8 @@ export function Sidebar({ config }: { config: Config }) {
   const width = useJig((s) => s.layout.sidebarWidth);
   const order = orderedProjects(config);
   const indexOf = (p: Project) => order.indexOf(p);
-  const loose = config.projects.filter((p) => !p.group);
+  const loose = config.projects.filter((p) => !p.group && !p.bot);
+  const bots = config.projects.filter((p) => p.bot);
 
   return (
     <aside className="sidebar" style={{ width }}>
@@ -385,7 +412,7 @@ export function Sidebar({ config }: { config: Config }) {
               key={group.name}
               id={group.name}
               label={group.name}
-              members={config.projects.filter((p) => p.group === group.name)}
+              members={config.projects.filter((p) => p.group === group.name && !p.bot)}
               indexOf={indexOf}
             />
           ))}
@@ -406,6 +433,9 @@ export function Sidebar({ config }: { config: Config }) {
                 </ul>
               </motion.section>
             ))}
+          {bots.length > 0 && (
+            <GroupSection id={BOTS_GROUP} label="Bots" members={bots} indexOf={indexOf} />
+          )}
         </LayoutGroup>
       </motion.nav>
 

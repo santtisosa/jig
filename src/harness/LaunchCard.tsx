@@ -66,7 +66,8 @@ export function LaunchCard() {
   const projects = useJig((s) => s.config?.projects ?? []);
   const active = useJig((s) => s.activeProject);
   const [projectName, setProjectName] = useState<string | null>(null);
-  const projectOptions = useMemo(() => projects.filter((p) => !p.path.includes("/.jig-worktrees/")), [projects]);
+  const projectOptions = useMemo(() => // Los bots no son repos git: el harness necesita una rama.
+    projects.filter((p) => !p.bot && !p.path.includes("/.jig-worktrees/")), [projects]);
   const project = projectOptions.find((p) => p.name === (projectName ?? active)) ?? projectOptions[0];
   const repoRoot = useRepoOf(project);
   const [title, setTitle] = useState("");

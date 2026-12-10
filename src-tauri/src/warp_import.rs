@@ -100,6 +100,7 @@ fn tab_to_project(tab: &WarpTab, groups: &[WarpGroup]) -> Result<Project, String
         color: tab.color.clone(),
         command: (!command.is_empty() && command != "claude").then_some(command),
         extra_panes,
+        bot: false,
     })
 }
 

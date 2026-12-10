@@ -22,7 +22,7 @@ export type OpenMode = "diff" | "edit";
 /** Vistas de pantalla completa (además de los proyectos). */
 export type Route = "workspace" | "settings" | "claude" | "agents" | "harness";
 export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree";
-export type SettingsSection = "profile" | "projects" | "claude" | "appearance" | "shortcuts" | "about";
+export type SettingsSection = "profile" | "projects" | "bots" | "claude" | "appearance" | "shortcuts" | "about";
 
 export interface OpenTab {
   path: string;

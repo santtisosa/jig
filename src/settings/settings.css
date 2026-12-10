@@ -408,6 +408,44 @@
   color: var(--text-4);
 }
 
+.settings-page textarea.bot-role {
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-0);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--text-md);
+  resize: vertical;
+  outline: none;
+}
+.settings-page textarea.bot-role:focus {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-softer);
+}
+.bot-plugins {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.bot-plugins legend,
+.bot-plugins .field-help {
+  grid-column: 1 / -1;
+}
+.bot-plugin {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+.settings-page .bot-plugin input {
+  height: auto;
+  box-shadow: none;
+}
+
 .project-form-foot {
   grid-column: 1 / -1;
   display: flex;
