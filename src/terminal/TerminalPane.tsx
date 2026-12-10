@@ -158,7 +158,9 @@ export function TerminalPane({
           return text;
         })
         .then((toPaste) => {
-          if (toPaste && !disposed) term.paste(toPaste);
+          // Pegar aunque esté vacío, como hace xterm: Claude Code toma el pegado vacío
+          // (imagen en el portapapeles) como señal para leer la imagen él mismo.
+          if (!disposed) term.paste(toPaste);
         });
     };
     host.addEventListener("paste", onPaste, true);
