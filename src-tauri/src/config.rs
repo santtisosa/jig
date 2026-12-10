@@ -38,6 +38,9 @@ pub struct Project {
     pub command: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_panes: Vec<String>,
+    /// Bot = trabajador: `path` es su carpeta en `~/.config/jig/bots/` (rol, plugins, logo).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bot: bool,
 }
 
 fn home() -> Result<PathBuf, String> {

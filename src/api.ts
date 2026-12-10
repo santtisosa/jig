@@ -13,6 +13,8 @@ export interface Project {
   color?: string;
   command?: string;
   extra_panes?: string[];
+  /** Bot = trabajador; `path` es su carpeta en `~/.config/jig/bots/`. */
+  bot?: boolean;
 }
 
 export interface Config {
@@ -213,6 +215,20 @@ export const githubPr = (path: string) => invoke<PullRequest | null>("github_pr"
 export const loadConfig = () => invoke<Config>("load_config");
 export const saveConfig = (config: Config) => invoke<Config>("save_config", { config });
 export const configFilePath = () => invoke<string>("config_file_path");
+
+/** Espejo de `bots.rs`: rol y plugins activos del bot, más todos los instalados. */
+export interface BotFiles {
+  role: string;
+  plugins: string[];
+  installed: string[];
+}
+/** `name` null = bot nuevo: solo trae los plugins instalados. */
+export const loadBot = (name: string | null) => invoke<BotFiles>("bot_load", { name });
+/** Devuelve la ruta de la carpeta del bot. `logo`: ruta de un .svg/.png nuevo, o null. */
+export const saveBot = (name: string, role: string, plugins: string[], logo: string | null) =>
+  invoke<string>("bot_save", { name, role, plugins, logo });
+export const botLogo = (name: string) =>
+  invoke<{ mime: string; bytes: number[] } | null>("bot_logo", { name });
 export const getProfile = () => invoke<Profile>("get_profile");
 
 /** Cuenta de Claude extra (Principal es `active: null`, la de `~/.claude`). */

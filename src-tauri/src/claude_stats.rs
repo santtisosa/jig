@@ -312,13 +312,18 @@ fn installed(home: &Path) -> (Vec<Installed>, Vec<String>) {
         .into_iter()
         .map(|c| Installed { name: c.name, source: c.source, description: c.description })
         .collect();
+    (skills, installed_plugins(home))
+}
+
+/// Ids `plugin@marketplace` instalados, ordenados.
+pub fn installed_plugins(home: &Path) -> Vec<String> {
     let manifest: Value = fs::read_to_string(home.join(".claude/plugins/installed_plugins.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(Value::Null);
     let mut plugins: Vec<String> = manifest["plugins"].as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect();
     plugins.sort();
-    (skills, plugins)
+    plugins
 }
 
 fn claude_version() -> Option<String> {

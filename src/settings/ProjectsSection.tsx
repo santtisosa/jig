@@ -301,7 +301,8 @@ export function ProjectsSection() {
         </button>
       </div>
       <ul className="project-editors">
-        {draft.projects.map((p, i) => (
+        {/* Los bots se editan en su propia sección (Ajustes › Bots). */}
+        {draft.projects.map((p, i) => p.bot ? null : (
           <ProjectEditor
             key={keys[i] ?? `extra-${i}`}
             project={p}

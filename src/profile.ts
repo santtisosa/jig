@@ -22,7 +22,11 @@ export const useProfile = create<ProfileState>()((set, get) => ({
 
 /** "Santiago Sosa" → "SS"; sin nombre, la inicial del mail; si nada, "J". */
 export function initialsOf(profile: Profile | null): string {
-  const source = profile?.name?.trim() || profile?.email?.trim() || "";
+  return initials(profile?.name?.trim() || profile?.email?.trim() || "");
+}
+
+/** Dos letras de un nombre: «Juan Pérez» → JP, «revisor» → RE. */
+export function initials(source: string): string {
   const words = source.split(/[\s@._-]+/).filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0]?.slice(0, 2) ?? "J");
   return letters.toUpperCase();
