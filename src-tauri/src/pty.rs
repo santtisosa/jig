@@ -106,7 +106,13 @@ fn resolve_startup(command: &str, cwd: &Path) -> String {
     let has_session = dirs::home_dir().is_some_and(|home| {
         has_jsonl(claude_sessions_dir(&home, &real)) || has_jsonl(claude_sessions_dir(&home, cwd))
     });
-    if command == "claude" && has_session {
+    // Los bots arrancan limpios: cada pedido sin arrastrar la conversación anterior.
+    // Ruta real: un `..` o un symlink no hacen pasar un proyecto por bot (ni al revés).
+    let is_bot = dirs::home_dir().is_some_and(|home| {
+        let bots = home.join(".config/jig/bots");
+        real.starts_with(bots.canonicalize().unwrap_or(bots))
+    });
+    if command == "claude" && has_session && !is_bot {
         "claude --continue".into()
     } else {
         command.into()
@@ -206,6 +212,12 @@ pub async fn pty_spawn(
     let cwd = Path::new(&cwd);
     if !cwd.is_dir() {
         return Err(format!("la carpeta no existe: {}", cwd.display()));
+    }
+    // Un bot arranca sin diálogos: su carpeta se marca confiable antes de lanzar Claude.
+    // Si falla, Claude igual arranca (a lo sumo te pide confirmar la carpeta).
+    let trust_cwd = cwd.to_path_buf();
+    if let Err(e) = crate::git::blocking(move || crate::bots::trust_if_bot(&trust_cwd)).await {
+        eprintln!("[jig] confianza del bot en {}: {e}", cwd.display());
     }
 
     let pair = native_pty_system()

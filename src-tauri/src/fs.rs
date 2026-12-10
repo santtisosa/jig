@@ -127,7 +127,7 @@ fn tmp_counter() -> u64 {
 /// Guardado atómico: temporal en la misma carpeta + rename. Un disco lleno o un
 /// corte a mitad nunca deja el archivo truncado. Se escribe sobre el destino real
 /// (si es symlink, el link queda intacto) y se conservan sus permisos.
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let target = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let dir = target.parent().ok_or("ruta inválida")?;
     let name = target.file_name().ok_or("ruta inválida")?.to_string_lossy();

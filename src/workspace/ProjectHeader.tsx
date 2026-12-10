@@ -27,7 +27,7 @@ import { tildify } from "../lib/paths";
 import { useProfile } from "../profile";
 import { useJig } from "../store";
 import { IconButton } from "../ui/primitives";
-import { ProjectDot } from "../sidebar/Sidebar";
+import { ProjectDot } from "../sidebar/ProjectRow";
 import { BranchPicker } from "./BranchPicker";
 import { CheckpointPicker } from "./CheckpointPicker";
 import { ClaudeMeter, PortsPill } from "./HeaderIndicators";

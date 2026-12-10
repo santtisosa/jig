@@ -224,11 +224,19 @@ export interface BotFiles {
 }
 /** `name` null = bot nuevo: solo trae los plugins instalados. */
 export const loadBot = (name: string | null) => invoke<BotFiles>("bot_load", { name });
-/** Devuelve la ruta de la carpeta del bot. `logo`: ruta de un .svg/.png nuevo, o null. */
-export const saveBot = (name: string, role: string, plugins: string[], logo: string | null) =>
-  invoke<string>("bot_save", { name, role, plugins, logo });
+/**
+ * Devuelve la ruta de la carpeta del bot. `logo`: ruta de un .svg/.png nuevo, o null.
+ * `isNew`: falla si ya hay una carpeta con ese nombre (de un bot quitado), en vez de pisarla.
+ */
+export const saveBot = (name: string, role: string, plugins: string[], logo: string | null, isNew: boolean) =>
+  invoke<string>("bot_save", { name, role, plugins, logo, isNew });
 /** Deja que el bot edite `dir` (la carpeta del proyecto que le pidió trabajo). */
 export const botGrantDir = (name: string, dir: string) => invoke<void>("bot_grant_dir", { name, dir });
+/** Copia rol, plugins, MCP y logo a un bot nuevo con el primer nombre libre (ni en `taken` ni como carpeta). */
+export const duplicateBotFiles = (from: string, taken: string[]) =>
+  invoke<{ name: string; path: string }>("bot_duplicate", { from, taken });
+/** Pone el logo de una plantilla (`builder`, `reviewer`…) en un bot ya guardado. */
+export const botTemplateLogo = (name: string, slug: string) => invoke<void>("bot_template_logo", { name, slug });
 /** Quiénes pueden recibir pedidos de `jig-send`: [nombre, carpeta]. */
 export const bridgeRoster = (entries: Array<[string, string]>) => invoke<void>("bridge_roster", { entries });
 export const botLogo = (name: string) =>

@@ -75,6 +75,8 @@ pub fn run() {
             bots::bot_save,
             bots::bot_logo,
             bots::bot_grant_dir,
+            bots::bot_duplicate,
+            bots::bot_template_logo,
             accounts::accounts_list,
             accounts::accounts_add,
             accounts::accounts_set_active,

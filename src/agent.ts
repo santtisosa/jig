@@ -68,6 +68,8 @@ interface AgentState {
   limits: ClaudeLimits | null;
   /** Cuándo terminó el último turno de Claude en cada proyecto (ms). */
   lastTurnEnd: Record<string, number>;
+  /** Claude corriendo con los hooks de Jig (copia reactiva de `hooked`, para la interfaz). */
+  live: Record<string, boolean>;
   setStatus: (project: string, status: AgentStatus) => void;
 }
 
@@ -80,6 +82,7 @@ export const useAgent = create<AgentState>()((set) => ({
   meter: {},
   limits: null,
   lastTurnEnd: {},
+  live: {},
   setStatus: (project, status) =>
     set((s) => (s.status[project] === status ? s : { status: { ...s.status, [project]: status } })),
 }));
@@ -225,7 +228,7 @@ export function acknowledge(project: string): void {
 /** La terminal principal se cerró (relanzar, renombrar, quitar): sin avisos fantasma. */
 export function resetAgent(project: string): void {
   clearTurn(project);
-  hooked.delete(project);
+  setHooked(project, false);
   pendingWhileWatching.delete(project);
   clearTimeout(silenceTimers.get(project));
   silenceTimers.delete(project);
@@ -244,7 +247,7 @@ export function resetAgent(project: string): void {
 export function renameAgent(from: string, to: string): void {
   const status = useAgent.getState().status[from];
   for (const [pty, project] of ptyProject) if (project === from) ptyProject.set(pty, to);
-  if (hooked.delete(from)) hooked.add(to);
+  if (hooked.has(from)) setHooked(to, true);
   resetAgent(from);
   if (status) useAgent.getState().setStatus(to, status);
 }
@@ -280,6 +283,14 @@ export function bindAgentPty(pty: number, project: string): void {
 }
 
 /** Proyecto (o bot) cuya terminal principal es `pty`. */
+/** `hooked` + su copia en el store (solo cuando cambia: los eventos llegan seguido). */
+function setHooked(project: string, isOn: boolean): void {
+  if (hooked.has(project) === isOn) return;
+  if (isOn) hooked.add(project);
+  else hooked.delete(project);
+  useAgent.setState((s) => ({ live: { ...s.live, [project]: isOn } }));
+}
+
 export function projectOfPty(pty: number): string | undefined {
   return ptyProject.get(pty);
 }
@@ -313,7 +324,7 @@ export type BridgeMsg =
       message: string | null;
     }
   /** Pedido de otro agente (`jig-send`): `pty` es quien lo manda. */
-  | { kind: "peer"; pty: number; to: string; reply: boolean; body: string }
+  | { kind: "peer"; pty: number; to: string; reply: boolean; body: string; cwd: string | null }
   | {
       kind: "status";
       pty: number;
@@ -360,13 +371,13 @@ function onEvent(project: string, event: string, message: string | null): void {
   // Claude salió (/exit, Ctrl+D): se vuelve a la detección por actividad.
   if (event === "end") {
     clearTurn(project);
-    hooked.delete(project);
+    setHooked(project, false);
     workStarted.delete(project);
     setReason(project, null);
     useAgent.getState().setStatus(project, "idle");
     return;
   }
-  hooked.add(project);
+  setHooked(project, true);
   // Cualquier evento después de un permiso significa que ya se contestó.
   pendingWhileWatching.delete(project);
   if (event === "start") return;
@@ -436,6 +447,8 @@ export function handleBridgeMsg(msg: BridgeMsg): void {
       linesRemoved: msg.linesRemoved,
     };
     useAgent.setState((s) => ({ meter: { ...s.meter, [project]: meter } }));
+    // La statusline solo corre con Claude vivo: cubre un `start` que llegó antes que el watcher.
+    setHooked(project, true);
     return;
   }
   // Los pedidos entre agentes los maneja peers.ts.

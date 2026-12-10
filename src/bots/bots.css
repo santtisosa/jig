@@ -1,0 +1,271 @@
+/* ── Vista de un bot ────────── */
+.bot-header {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  display: grid;
+  gap: 2px;
+  padding: var(--s-2) var(--s-2) 0 var(--s-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-1);
+}
+.bot-header-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 36px;
+}
+.bot-header-logo .row-icon.is-bot {
+  width: 40px;
+  height: 40px;
+  font-size: 12px;
+}
+.bot-header-logo .row-icon.is-bot img {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+.bot-header-title {
+  min-width: 0;
+  display: grid;
+}
+.bot-header-title h1 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.bot-header-role {
+  margin: 0 0 2px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.bot-tabs {
+  display: flex;
+  gap: var(--s-1);
+  margin-top: var(--s-1);
+}
+.bot-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 var(--s-2);
+  border-bottom: 2px solid transparent;
+  color: var(--text-3);
+  font-size: var(--text-md);
+}
+.bot-tab:hover {
+  color: var(--text-1);
+}
+.bot-tab.is-active {
+  border-bottom-color: var(--accent);
+  color: var(--text-1);
+}
+.bot-tab-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  text-align: center;
+}
+
+/* Actividad / Configuración: encima de la terminal, que sigue viva debajo. */
+.workspace-body {
+  position: relative;
+}
+.bot-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: auto;
+  padding: var(--s-4);
+  background: var(--surface-0, var(--surface-1));
+}
+.bot-form {
+  max-width: 760px;
+}
+
+.bot-activity {
+  display: grid;
+  gap: var(--s-1);
+  max-width: 860px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bot-activity-item {
+  display: grid;
+  grid-template-columns: 16px 1fr auto auto;
+  align-items: start;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--wash-2, var(--wash-3));
+}
+.bot-activity-dir {
+  margin-top: 2px;
+  color: var(--text-3);
+}
+.bot-activity-text {
+  min-width: 0;
+}
+.bot-activity-who {
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.bot-activity-body {
+  display: -webkit-box;
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.bot-activity-time {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.bot-status {
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.bot-status.is-working {
+  background: color-mix(in oklch, var(--accent) 22%, transparent);
+  color: var(--accent-text);
+}
+.bot-status.is-done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.bot-status.is-failed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.bot-config {
+  padding: 0;
+}
+/* En la cabecera el ⋯ se ve siempre (en la fila solo al pasar el mouse). */
+.bot-header .row-menu-button {
+  position: static;
+  opacity: 1;
+  transform: none;
+  background: none;
+}
+
+/* ── Página Bots ────────── */
+.bot-cards,
+.bot-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--s-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bot-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-lg, var(--r-md));
+  background: var(--wash-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.bot-card-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.bot-card-top .bot-header-title {
+  flex: 1;
+}
+.bot-card-top h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.bot-card .row-menu-button {
+  position: static;
+  opacity: 1;
+  transform: none;
+  background: none;
+}
+.bot-card-role {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.bot-card-plugins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bot-card-plugins li {
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+.bot-card-actions {
+  display: flex;
+  gap: var(--s-1);
+  margin-top: auto;
+}
+
+.bot-template {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: var(--s-4) var(--s-3);
+  border-radius: var(--r-lg, var(--r-md));
+  background: var(--wash-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: center;
+  transition: background var(--t-fast) var(--ease-out);
+}
+.bot-template:hover {
+  background: var(--wash-3);
+}
+.bot-template-logo {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+.bot-template-logo.is-blank {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-md);
+  background: var(--surface-3);
+  color: var(--text-3);
+}
+.bot-template-name {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.bot-template-tagline {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}

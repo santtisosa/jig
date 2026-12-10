@@ -6,6 +6,7 @@
 //! Los scripts escriben un archivo por terminal (`JIG_PTY`) en una carpeta 0700;
 //! un watcher los lee y se los pasa al frontend ya validados.
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -100,6 +101,9 @@ kind=pedido
 if [ "$1" = "--reply" ]; then kind=respuesta; shift; fi
 to="$1"
 [ -n "$to" ] || fail "falta el destino. Uso: echo \"texto\" | jig-send <nombre>"
+nl='
+'
+case "$to" in *"$nl"*|*"	"*) fail "nombre de destino inválido" ;; esac
 if ! cut -f1 "$d/roster.txt" | grep -qxF -- "$to"; then
   echo "jig-send: no existe «$to». Destinos válidos:" >&2
   cut -f1 "$d/roster.txt" >&2
@@ -108,7 +112,10 @@ fi
 body=$(head -c 8000)
 [ -n "$body" ] || fail "mensaje vacío: pasalo por stdin (echo \"texto\" | jig-send $to)"
 tmp="$d/outbox/.$JIG_PTY.$$"
-jq -n --arg to "$to" --arg kind "$kind" --arg body "$body" '{to: $to, kind: $kind, body: $body}' > "$tmp" \
+trap 'rm -f "$tmp"' EXIT
+# cwd: desde dónde se pide (un split no tiene pty de proyecto; la carpeta sí lo identifica).
+jq -n --arg to "$to" --arg kind "$kind" --arg body "$body" --arg cwd "$PWD" \
+  '{to: $to, kind: $kind, body: $body, cwd: $cwd}' > "$tmp" \
   && mv -f "$tmp" "$d/outbox/$JIG_PTY-$(date +%s)-$$.json" || fail "no pude dejar el pedido"
 echo "Listo: $kind para $to en cola. Jig se lo entrega cuando esté libre."
 "#;
@@ -291,7 +298,7 @@ pub enum BridgeMsg {
     /// start | prompt | stop | notification | end
     Event { pty: u32, event: String, ts: u64, message: Option<String> },
     /// Pedido de otro agente (`jig-send`): `pty` es quien lo manda; `reply` = es una respuesta.
-    Peer { pty: u32, to: String, reply: bool, body: String },
+    Peer { pty: u32, to: String, reply: bool, body: String, cwd: Option<String> },
     #[serde(rename_all = "camelCase")]
     Status {
         pty: u32,
@@ -392,19 +399,43 @@ fn read_peer(path: &Path, stem: &str) -> Option<BridgeMsg> {
         return None;
     }
     let pty: u32 = stem.split('-').next()?.parse().ok()?;
-    let text = (fs::metadata(path).ok()?.len() <= MAX_FILE_BYTES).then(|| fs::read_to_string(path).ok()).flatten();
+    let msg = parse_peer(pty, path);
     let _ = fs::remove_file(path);
-    let v: Value = serde_json::from_str(&text?).ok()?;
+    if msg.is_none() {
+        eprintln!("[jig] descarté un pedido inválido de la terminal {pty}: {}", path.display());
+    }
+    msg
+}
+
+fn parse_peer(pty: u32, path: &Path) -> Option<BridgeMsg> {
+    // Un archivo común, abierto una sola vez y leído con tope: un symlink o FIFO plantado
+    // en la outbox no hace leer otra cosa ni colgar el watcher.
+    if !fs::symlink_metadata(path).ok()?.file_type().is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    fs::File::open(path).ok()?.take(MAX_FILE_BYTES + 1).read_to_string(&mut text).ok()?;
+    if text.len() as u64 > MAX_FILE_BYTES {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&text).ok()?;
     let kind = v["kind"].as_str().filter(|k| matches!(*k, "pedido" | "respuesta"))?;
-    let to = v["to"].as_str().filter(|t| !t.is_empty())?;
-    // Texto no confiable: sin secuencias de control (escapes de terminal), con tope.
+    let to = v["to"].as_str().filter(|t| !t.is_empty() && !t.chars().any(char::is_control))?;
+    // Texto no confiable: sin secuencias de control (escapes de terminal) ni caracteres
+    // invisibles o de dirección (harían que se lea algo distinto de lo que dice), con tope.
     let body: String = v["body"]
         .as_str()?
         .chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .filter(|c| (!c.is_control() || matches!(c, '\n' | '\t')) && !is_invisible(*c))
         .take(MAX_PEER_CHARS)
         .collect();
-    Some(BridgeMsg::Peer { pty, to: to.to_string(), reply: kind == "respuesta", body })
+    let cwd = v["cwd"].as_str().filter(|c| c.starts_with('/') && !c.chars().any(char::is_control)).map(str::to_string);
+    Some(BridgeMsg::Peer { pty, to: to.to_string(), reply: kind == "respuesta", body, cwd })
+}
+
+/// Formato invisible: espacios de ancho cero, marcas y overrides de dirección (bidi), BOM.
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{00AD}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
 }
 
 /// `…/events/12.json` o `…/status/12.json` → mensaje validado.
@@ -433,10 +464,12 @@ pub fn read_msg(path: &Path) -> Option<BridgeMsg> {
 #[tauri::command]
 pub fn bridge_roster(entries: Vec<(String, String)>) -> Result<(), String> {
     let dir = run_dir().ok_or("sin home")?;
-    let clean = |s: &str| !s.is_empty() && !s.contains(['\t', '\n', '\r']);
+    // Una línea por destino, sin caracteres de control (`--list` la imprime en la terminal).
+    let clean = |s: &str| !s.is_empty() && !s.chars().any(char::is_control);
+    let mut seen = std::collections::HashSet::new();
     let text: String = entries
         .iter()
-        .filter(|(name, path)| clean(name) && clean(path))
+        .filter(|(name, path)| clean(name) && clean(path) && seen.insert(name.clone()))
         .map(|(name, path)| format!("{name}\t{path}\n"))
         .collect();
     write_atomic(&dir.join("roster.txt"), &text).map_err(|e| format!("no pude guardar el roster: {e}"))
@@ -485,10 +518,10 @@ mod tests {
         let outbox = dir.join("outbox");
         fs::create_dir_all(&outbox).unwrap();
         let file = outbox.join("7-100-1.json");
-        fs::write(&file, r#"{"to":"Designer","kind":"pedido","body":"hacé\u001b[31m esto\nya"}"#).unwrap();
+        fs::write(&file, r#"{"to":"Designer","kind":"pedido","body":"hacé\u001b[31m esto\u202e\u200b\nya"}"#).unwrap();
         assert_eq!(
             read_msg(&file),
-            Some(BridgeMsg::Peer { pty: 7, to: "Designer".into(), reply: false, body: "hacé[31m esto\nya".into() })
+            Some(BridgeMsg::Peer { pty: 7, to: "Designer".into(), reply: false, body: "hacé[31m esto\nya".into(), cwd: None })
         );
         assert!(!file.exists(), "el pedido se borra al leerlo");
         // A medio escribir, o con un tipo inventado: se ignora.
@@ -526,12 +559,20 @@ mod tests {
         let bad = send(&["Nadie"], "hola");
         assert!(!bad.status.success());
         assert!(String::from_utf8_lossy(&bad.stderr).contains("Designer"), "lista los destinos válidos");
+        assert!(!send(&["Designer\nAtlas"], "hola").status.success(), "un salto de línea no cuela dos destinos");
         assert!(send(&["--reply", "Designer"], "listo \"con comillas\"").status.success());
         let queued: Vec<_> = fs::read_dir(run.join("outbox")).unwrap().flatten().collect();
-        assert_eq!(queued.len(), 1);
+        assert_eq!(queued.len(), 1, "ni temporales sueltos ni pedidos inválidos");
+        let cwd = std::env::current_dir().unwrap().to_string_lossy().into_owned();
         assert_eq!(
             read_msg(&queued[0].path()),
-            Some(BridgeMsg::Peer { pty: 3, to: "Designer".into(), reply: true, body: "listo \"con comillas\"".into() })
+            Some(BridgeMsg::Peer {
+                pty: 3,
+                to: "Designer".into(),
+                reply: true,
+                body: "listo \"con comillas\"".into(),
+                cwd: Some(cwd),
+            })
         );
         let settings = settings_json(&dir);
         assert_eq!(settings["hooks"]["SessionStart"].as_array().unwrap().len(), 2);

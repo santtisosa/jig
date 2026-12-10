@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { acknowledge, handleBridgeMsg, syncDockBadge, watchFocusLoss } from "./agent";
 import { claudeBridgeStart, errorText } from "./api";
+import { startBots } from "./bots/start";
 import { handlePeerMsg, startPeers } from "./peers";
 import { startPortsWatcher, useTunnels } from "./ports";
 import { startHarnessWatch } from "./harness/store";
@@ -132,6 +133,8 @@ export function useGlobalHotkeys(): void {
   }, []);
   // Roster de jig-send (quiénes pueden recibir pedidos) al día con la config.
   useEffect(startPeers, []);
+  // Bots siempre prendidos, listos para recibir pedidos.
+  useEffect(startBots, []);
   useEffect(
     () =>
       startPrWatcher(() =>
