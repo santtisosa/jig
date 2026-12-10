@@ -28,6 +28,7 @@ import { IconButton, Kbd } from "../ui/primitives";
 import { REVIEW_STATUSES, useHarness } from "../harness/store";
 import { ProfileButton } from "./ProfileButton";
 import { useBotLogos } from "../bots";
+import { usePeers } from "../peers";
 import { initials } from "../profile";
 import "./Sidebar.css";
 
@@ -127,6 +128,25 @@ function RowDetail({ project }: { project: Project }) {
   const firstPort = usePorts((s) => portsOf(s.all, project.path)[0]?.port);
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const pr = useGithub((s) => s.prs[project.name]?.pr);
+  const servingFor = usePeers((s) => s.servingFor[project.name]);
+  const queuedFrom = usePeers((s) => s.queue[project.name]?.[0]?.from);
+  // Pedido de otro agente (jig-send): para quién trabaja, o quién espera turno.
+  if (status === "working" && servingFor) {
+    return (
+      <span className="row-detail is-accent">
+        <span className="truncate">Trabajando para {servingFor}</span>
+      </span>
+    );
+  }
+  // Un diálogo o permiso pendiente se muestra antes: es lo que traba la cola.
+  const isBlockedByYou = status === "waiting" || (status === "attention" && reason);
+  if (queuedFrom && status !== "working" && !isBlockedByYou) {
+    return (
+      <span className="row-detail is-accent">
+        <span className="truncate">Pedido en cola de {queuedFrom}</span>
+      </span>
+    );
+  }
   if (status === "working") return <WorkingDetail project={project} />;
   if (status === "waiting") {
     return (

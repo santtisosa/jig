@@ -227,6 +227,10 @@ export const loadBot = (name: string | null) => invoke<BotFiles>("bot_load", { n
 /** Devuelve la ruta de la carpeta del bot. `logo`: ruta de un .svg/.png nuevo, o null. */
 export const saveBot = (name: string, role: string, plugins: string[], logo: string | null) =>
   invoke<string>("bot_save", { name, role, plugins, logo });
+/** Deja que el bot edite `dir` (la carpeta del proyecto que le pidió trabajo). */
+export const botGrantDir = (name: string, dir: string) => invoke<void>("bot_grant_dir", { name, dir });
+/** Quiénes pueden recibir pedidos de `jig-send`: [nombre, carpeta]. */
+export const bridgeRoster = (entries: Array<[string, string]>) => invoke<void>("bridge_roster", { entries });
 export const botLogo = (name: string) =>
   invoke<{ mime: string; bytes: number[] } | null>("bot_logo", { name });
 export const getProfile = () => invoke<Profile>("get_profile");
