@@ -294,9 +294,59 @@ export function orderedProjects(config: Config): Project[] {
   return [...grouped, ...config.projects.filter((p) => !p.group)];
 }
 
-export function Sidebar({ config }: { config: Config }) {
-  const collapsed = useJig((s) => s.collapsedGroups);
+/** Clave de «Otros» en collapsedGroups; no choca con un grupo real llamado "Otros". */
+const LOOSE_GROUP = "__otros__";
+
+/** Grupo desplegable de la barra lateral. */
+function GroupSection({
+  id,
+  label,
+  members,
+  indexOf,
+}: {
+  id: string;
+  label: string;
+  members: Project[];
+  indexOf: (p: Project) => number;
+}) {
+  const isCollapsed = useJig((s) => s.collapsedGroups.includes(id));
   const toggleGroup = useJig((s) => s.toggleGroup);
+  return (
+    <motion.section layout="position" className="group">
+      <button
+        type="button"
+        className="group-header"
+        onClick={() => toggleGroup(id)}
+        aria-expanded={!isCollapsed}
+      >
+        <ChevronRight
+          size={13}
+          strokeWidth={2}
+          className={`chevron ${isCollapsed ? "" : "is-open"}`}
+          aria-hidden
+        />
+        <span className="truncate">{label}</span>
+        <span className="group-count tabular">{members.length}</span>
+      </button>
+      <AnimatePresence initial={false}>
+        {!isCollapsed && (
+          <motion.ul
+            className="project-list"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
+          >
+            {members.map((p) => (
+              <ProjectRow key={p.name} project={p} index={indexOf(p)} />
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </motion.section>
+  );
+}
+
+export function Sidebar({ config }: { config: Config }) {
   const openPalette = useJig((s) => s.openPalette);
   const setLayout = useJig((s) => s.setLayout);
   const width = useJig((s) => s.layout.sidebarWidth);
@@ -330,69 +380,32 @@ export function Sidebar({ config }: { config: Config }) {
       <motion.nav layoutScroll className="projects" aria-label="Proyectos">
         {/* Al plegar un grupo, los de abajo suben deslizándose (layout) en vez de saltar. */}
         <LayoutGroup>
-          {config.groups.map((group) => {
-            const isCollapsed = collapsed.includes(group.name);
-            const members = config.projects.filter(
-              (p) => p.group === group.name,
-            );
-            return (
-              <motion.section
-                layout="position"
-                className="group"
-                key={group.name}
-              >
-                <button
-                  type="button"
-                  className="group-header"
-                  onClick={() => toggleGroup(group.name)}
-                  aria-expanded={!isCollapsed}
-                >
-                  <ChevronRight
-                    size={13}
-                    strokeWidth={2}
-                    className={`chevron ${isCollapsed ? "" : "is-open"}`}
-                    aria-hidden
-                  />
-                  <span className="truncate">{group.name}</span>
-                  <span className="group-count tabular">{members.length}</span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {!isCollapsed && (
-                    <motion.ul
-                      className="project-list"
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{
-                        opacity: 0,
-                        y: -4,
-                        transition: { duration: 0.1 },
-                      }}
-                    >
-                      {members.map((p) => (
-                        <ProjectRow
-                          key={p.name}
-                          project={p}
-                          index={indexOf(p)}
-                        />
-                      ))}
-                    </motion.ul>
-                  )}
-                </AnimatePresence>
+          {config.groups.map((group) => (
+            <GroupSection
+              key={group.name}
+              id={group.name}
+              label={group.name}
+              members={config.projects.filter((p) => p.group === group.name)}
+              indexOf={indexOf}
+            />
+          ))}
+          {loose.length > 0 &&
+            (config.groups.length > 0 ? (
+              <GroupSection
+                id={LOOSE_GROUP}
+                label="Otros"
+                members={loose}
+                indexOf={indexOf}
+              />
+            ) : (
+              <motion.section layout="position" className="group">
+                <ul className="project-list">
+                  {loose.map((p) => (
+                    <ProjectRow key={p.name} project={p} index={indexOf(p)} />
+                  ))}
+                </ul>
               </motion.section>
-            );
-          })}
-          {loose.length > 0 && (
-            <motion.section layout="position" className="group">
-              {config.groups.length > 0 && (
-                <div className="group-header is-static">Otros</div>
-              )}
-              <ul className="project-list">
-                {loose.map((p) => (
-                  <ProjectRow key={p.name} project={p} index={indexOf(p)} />
-                ))}
-              </ul>
-            </motion.section>
-          )}
+            ))}
         </LayoutGroup>
       </motion.nav>
 
