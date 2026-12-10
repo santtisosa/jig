@@ -87,11 +87,8 @@
   font-size: var(--text-sm);
   font-weight: 500;
 }
-.group-header:not(.is-static):hover {
+.group-header:hover {
   color: var(--text-2);
-}
-.group-header.is-static {
-  padding-left: 27px;
 }
 .chevron {
   flex: none;
