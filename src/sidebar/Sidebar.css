@@ -163,10 +163,21 @@
   font-weight: 600;
   color: var(--text-2);
 }
+/* Con logo: sin el cuadrito de fondo y más grande; desborda la caja para no agrandar la fila. */
+.row-icon.is-bot.has-logo {
+  overflow: visible;
+  background: none;
+}
 .row-icon.is-bot img {
-  width: 100%;
-  height: 100%;
+  width: 28px;
+  height: 28px;
+  margin: -3px;
   object-fit: contain;
+  image-rendering: pixelated;
+}
+[data-density="compact"] .row-icon.is-bot img {
+  width: 24px;
+  height: 24px;
 }
 .row-text {
   flex: 1;
@@ -480,4 +491,109 @@
   flex: none;
   margin-left: 6px;
   color: var(--text-3);
+}
+
+/* ── Bots (en la nav de vistas) ────────── */
+.bots-nav {
+  margin: 0 var(--s-2) var(--s-1);
+}
+.bots-nav-head {
+  gap: 2px;
+  padding: 0 var(--s-1) 0 0;
+}
+.bots-nav-head > button {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  color: inherit;
+}
+.bots-nav-toggle {
+  width: 22px;
+  justify-content: center;
+  color: var(--text-3);
+}
+.bots-nav-open {
+  flex: 1;
+  gap: 9px;
+  min-width: 0;
+}
+.bots-nav-open > svg {
+  color: var(--text-3);
+}
+.bots-nav-head.is-active .bots-nav-open > svg {
+  color: var(--accent-text);
+}
+.bots-nav-head .view-nav-badge {
+  margin-left: 4px;
+}
+.bots-nav-add {
+  width: 22px;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+.bots-nav-add:hover,
+.bots-nav-toggle:hover {
+  color: var(--text-1);
+}
+.bots-nav-list {
+  padding-left: 10px;
+}
+
+/* Menú ⋯ de una fila: aparece al pasar el mouse (o con el menú abierto). */
+.project-list li.has-menu {
+  position: relative;
+}
+.row-menu-button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  background: var(--surface-2);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+li.has-menu:hover .row-menu-button,
+li.has-menu:focus-within .row-menu-button,
+.row-menu-button.is-open {
+  opacity: 1;
+}
+.row-menu-button:hover {
+  color: var(--text-1);
+}
+li.has-menu .popover-anchor {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+}
+.bot-menu {
+  display: grid;
+  padding: 4px;
+}
+.bot-menu-item {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--text-md);
+  text-align: left;
+}
+.bot-menu-item:hover {
+  background: var(--wash-3);
+  color: var(--text-1);
+}
+.bot-menu-item.is-danger {
+  color: var(--danger);
+}
+.bot-menu-note {
+  margin: 4px 10px 6px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
 }

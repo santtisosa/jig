@@ -6,6 +6,7 @@ import { AsciiGl } from "./ui/AsciiGl";
 import { AsciiLogo } from "./ui/AsciiLogo";
 import { ClaudeView } from "./claude/ClaudeView";
 import { AgentsView } from "./agents/AgentsView";
+import { BotsPage } from "./bots/BotsPage";
 import { HarnessView } from "./harness/HarnessView";
 import { FolderX, LockKeyhole } from "lucide-react";
 
@@ -127,6 +128,7 @@ function App() {
         {route === "claude" && <ClaudeView />}
         {route === "agents" && <AgentsView />}
         {route === "harness" && <HarnessView />}
+        {route === "bots" && <BotsPage />}
         <CommandPalette />
         <Toaster />
       </main>

@@ -20,9 +20,11 @@ import {
 export type CodeView = "changes" | "files" | "search" | "project";
 export type OpenMode = "diff" | "edit";
 /** Vistas de pantalla completa (además de los proyectos). */
-export type Route = "workspace" | "settings" | "claude" | "agents" | "harness";
+export type Route = "workspace" | "settings" | "claude" | "agents" | "harness" | "bots";
+/** Pestaña de la vista de un bot. */
+export type BotTab = "work" | "activity" | "config";
 export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree";
-export type SettingsSection = "profile" | "projects" | "bots" | "claude" | "appearance" | "shortcuts" | "about";
+export type SettingsSection = "profile" | "projects" | "claude" | "appearance" | "shortcuts" | "about";
 
 export interface OpenTab {
   path: string;
@@ -164,6 +166,18 @@ interface JigState {
   activate: (project: string) => void;
   /** Arranca la terminal de `project` sin cambiar de vista (pedido de otro agente). */
   startInBackground: (project: string) => void;
+  /** Pestaña abierta en la vista de cada bot (default: work). */
+  botTab: Record<string, BotTab>;
+  /** Abre el bot en una pestaña (ej. ⋯ › Editar → config). */
+  openBot: (name: string, tab: BotTab) => void;
+  /** Sube al guardar un bot: rol, plugins y resumen se vuelven a leer. */
+  botsVersion: number;
+  bumpBots: () => void;
+  /** Página Bots mostrando la galería de «Nuevo bot». */
+  isCreatingBot: boolean;
+  setCreatingBot: (isCreating: boolean) => void;
+  /** Relanza solo el Claude del proyecto (en un bot: conversación nueva). */
+  restartClaude: (project: string) => void;
   restartProject: (project: string) => void;
   /** Relanza la terminal de Claude de cada proyecto abierto (ej. al cambiar de cuenta). */
   restartAllClaude: () => void;
@@ -308,10 +322,25 @@ export const useJig = create<JigState>()(
         set((s) => ({
           activeProject: project,
           route: "workspace",
+          isCreatingBot: false,
           started: s.started.includes(project) ? s.started : [...s.started, project],
         })),
       startInBackground: (project) =>
         set((s) => (s.started.includes(project) ? s : { started: [...s.started, project] })),
+      botTab: {},
+      openBot: (name, tab) =>
+        set((s) => ({
+          activeProject: name,
+          route: "workspace",
+          started: s.started.includes(name) ? s.started : [...s.started, name],
+          botTab: { ...s.botTab, [name]: tab },
+        })),
+      botsVersion: 0,
+      bumpBots: () => set((s) => ({ botsVersion: s.botsVersion + 1 })),
+      isCreatingBot: false,
+      setCreatingBot: (isCreating) => set(isCreating ? { isCreatingBot: true, route: "bots" } : { isCreatingBot: false }),
+      restartClaude: (project) =>
+        set((s) => ({ mainRestarts: { ...s.mainRestarts, [project]: (s.mainRestarts[project] ?? 0) + 1 } })),
       // Relanzar no vuelve a correr las tareas abiertas (podían ser deploys o migraciones).
       restartProject: (project) =>
         set((s) => ({
@@ -364,7 +393,8 @@ export const useJig = create<JigState>()(
       openSettings: (section) =>
         set((s) => ({ route: "settings", settingsSection: section ?? s.settingsSection })),
       closeSettings: () => set({ route: "workspace" }),
-      openView: (route) => set({ route }),
+      // Salir a otra vista cierra la galería de «Nuevo bot»: volver a Bots muestra las tarjetas.
+      openView: (route) => set({ route, isCreatingBot: false }),
       openPalette: (paletteMode) => set({ isPaletteOpen: true, paletteMode }),
       closePalette: () => set({ isPaletteOpen: false }),
       pushFsChanges: (paths) => set((s) => ({ fsSeq: s.fsSeq + 1, fsChanged: paths })),

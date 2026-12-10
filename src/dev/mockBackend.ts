@@ -294,6 +294,10 @@ export function installMockBackend(): void {
         };
       case "bot_save":
         return `${HOME}/.config/jig/bots/${String(args.name)}`;
+      case "bot_duplicate": {
+        const name = `${String(args.from)} 2`;
+        return { name, path: `${HOME}/.config/jig/bots/${name}` };
+      }
       case "bot_logo":
         return args.name === "Revisor"
           ? { mime: "image/svg+xml", bytes: Array.from(new TextEncoder().encode(MOCK_BOT_LOGO)) }
