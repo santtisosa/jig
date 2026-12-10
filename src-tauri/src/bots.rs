@@ -116,6 +116,43 @@ pub async fn bot_save(name: String, role: String, plugins: Vec<String>, logo: Op
     .await
 }
 
+/// Deja que el bot lea y edite `dir` (la carpeta del proyecto que le pidió trabajo).
+/// Va en `settings.local.json`: Claude lo toma en caliente, sin reiniciar la sesión.
+#[tauri::command]
+pub async fn bot_grant_dir(name: String, dir: String) -> Result<(), String> {
+    crate::git::blocking(move || {
+        let bot = bot_dir(&home()?, &name)?;
+        if !Path::new(&dir).is_absolute() || !Path::new(&dir).is_dir() {
+            return Err(format!("no existe la carpeta {dir}"));
+        }
+        let path = bot.join(".claude/settings.local.json");
+        let settings: Map<String, Value> =
+            fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let Some(next) = with_extra_dir(settings, &dir) else { return Ok(()) };
+        let json = serde_json::to_string_pretty(&next).map_err(|e| e.to_string())?;
+        fs::write(&path, json).map_err(|e| format!("no pude darle acceso al bot: {e}"))
+    })
+    .await
+}
+
+/// `settings` con `dir` en `permissions.additionalDirectories`; `None` si ya estaba.
+fn with_extra_dir(mut settings: Map<String, Value>, dir: &str) -> Option<Map<String, Value>> {
+    let permissions = settings.entry("permissions").or_insert_with(|| Value::Object(Map::new()));
+    if !permissions.is_object() {
+        *permissions = Value::Object(Map::new());
+    }
+    let dirs = permissions.as_object_mut()?.entry("additionalDirectories").or_insert_with(|| Value::Array(Vec::new()));
+    if !dirs.is_array() {
+        *dirs = Value::Array(Vec::new());
+    }
+    let list = dirs.as_array_mut()?;
+    if list.iter().any(|d| d == dir) {
+        return None;
+    }
+    list.push(Value::String(dir.to_string()));
+    Some(settings)
+}
+
 #[derive(Serialize)]
 pub struct BotLogo {
     mime: &'static str,
@@ -146,6 +183,16 @@ mod tests {
         for bad in ["", "  ", "..", ".oculto", "a/b", "a\\b", "../x"] {
             assert!(bot_dir(home, bad).is_err(), "{bad:?} debería fallar");
         }
+    }
+
+    #[test]
+    fn with_extra_dir_adds_once_and_keeps_other_keys() {
+        let mut settings = Map::new();
+        settings.insert("hooks".into(), serde_json::json!({"Stop": []}));
+        let once = with_extra_dir(settings, "/p/atlas").unwrap();
+        assert_eq!(once["permissions"]["additionalDirectories"], serde_json::json!(["/p/atlas"]));
+        assert_eq!(once["hooks"], serde_json::json!({"Stop": []}));
+        assert!(with_extra_dir(once, "/p/atlas").is_none(), "no se duplica");
     }
 
     #[test]

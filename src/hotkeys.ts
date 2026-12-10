@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { acknowledge, handleBridgeMsg, syncDockBadge, watchFocusLoss } from "./agent";
 import { claudeBridgeStart, errorText } from "./api";
+import { handlePeerMsg, startPeers } from "./peers";
 import { startPortsWatcher, useTunnels } from "./ports";
 import { startHarnessWatch } from "./harness/store";
 import { useGit } from "./gitStore";
@@ -123,8 +124,14 @@ export function useGlobalHotkeys(): void {
   useEffect(startHarnessWatch, []);
   // Hooks + statusLine de Claude: estado exacto, contexto y costo por proyecto.
   useEffect(() => {
-    claudeBridgeStart(handleBridgeMsg).catch((e: unknown) => console.warn("[bridge]", errorText(e)));
+    claudeBridgeStart((msg) => {
+      handleBridgeMsg(msg);
+      // Después del estado: un aviso de Claude puede dejar libre a un destino con pedidos en cola.
+      handlePeerMsg(msg);
+    }).catch((e: unknown) => console.warn("[bridge]", errorText(e)));
   }, []);
+  // Roster de jig-send (quiénes pueden recibir pedidos) al día con la config.
+  useEffect(startPeers, []);
   useEffect(
     () =>
       startPrWatcher(() =>

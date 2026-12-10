@@ -72,12 +72,13 @@ export async function isClaudeReady(projectPath: string): Promise<boolean> {
  * Solo si Claude está en primer plano: si ya salió, ese Enter ejecutaría el
  * texto (un issue, un log) en el shell.
  */
-export async function sendRawToClaude(projectPath: string, text: string): Promise<boolean> {
+export async function sendRawToClaude(projectPath: string, text: string, shouldFocus = true): Promise<boolean> {
   const write = writers.get(projectPath);
   if (!write || !(await isClaudeReady(projectPath))) return false;
   write(`\x1b[200~${sanitizeForPaste(text)}\x1b[201~`);
   // El Enter va aparte: si llega pegado al paste, algunas versiones lo toman como parte del texto.
   setTimeout(() => write("\r"), 60);
-  focusers.get(projectPath)?.();
+  // Un pedido entre agentes llega en segundo plano: no te saca de donde estás.
+  if (shouldFocus) focusers.get(projectPath)?.();
   return true;
 }

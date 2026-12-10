@@ -162,6 +162,8 @@ interface JigState {
 
   setConfig: (config: Config | null, error: string | null) => void;
   activate: (project: string) => void;
+  /** Arranca la terminal de `project` sin cambiar de vista (pedido de otro agente). */
+  startInBackground: (project: string) => void;
   restartProject: (project: string) => void;
   /** Relanza la terminal de Claude de cada proyecto abierto (ej. al cambiar de cuenta). */
   restartAllClaude: () => void;
@@ -308,6 +310,8 @@ export const useJig = create<JigState>()(
           route: "workspace",
           started: s.started.includes(project) ? s.started : [...s.started, project],
         })),
+      startInBackground: (project) =>
+        set((s) => (s.started.includes(project) ? s : { started: [...s.started, project] })),
       // Relanzar no vuelve a correr las tareas abiertas (podían ser deploys o migraciones).
       restartProject: (project) =>
         set((s) => ({

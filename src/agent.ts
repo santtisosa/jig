@@ -279,6 +279,11 @@ export function bindAgentPty(pty: number, project: string): void {
   ptyProject.set(pty, project);
 }
 
+/** Proyecto (o bot) cuya terminal principal es `pty`. */
+export function projectOfPty(pty: number): string | undefined {
+  return ptyProject.get(pty);
+}
+
 export function unbindAgentPty(pty: number): void {
   ptyProject.delete(pty);
 }
@@ -307,6 +312,8 @@ export type BridgeMsg =
       ts: number;
       message: string | null;
     }
+  /** Pedido de otro agente (`jig-send`): `pty` es quien lo manda. */
+  | { kind: "peer"; pty: number; to: string; reply: boolean; body: string }
   | {
       kind: "status";
       pty: number;
@@ -431,6 +438,8 @@ export function handleBridgeMsg(msg: BridgeMsg): void {
     useAgent.setState((s) => ({ meter: { ...s.meter, [project]: meter } }));
     return;
   }
+  // Los pedidos entre agentes los maneja peers.ts.
+  if (msg.kind === "peer") return;
   if (project) onEvent(project, msg.event, msg.message);
 }
 
