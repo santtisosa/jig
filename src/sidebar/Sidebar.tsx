@@ -1,5 +1,4 @@
 import {
-  Activity,
   ChevronRight,
   PanelLeftClose,
   Search,
@@ -10,25 +9,19 @@ import {
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 import type { Config, Project } from "../api";
-import { useAgent } from "../agent";
 import { useJig, type Route } from "../store";
 import { IconButton, Kbd } from "../ui/primitives";
 import { REVIEW_STATUSES, useHarness } from "../harness/store";
 import { ProfileButton } from "./ProfileButton";
 import { ProjectRow } from "./ProjectRow";
 import { BotsNav } from "../bots/BotsNav";
+import { AgentsNav } from "../agents/AgentsNav";
 import "./Sidebar.css";
 
 /** Vistas de toda la app: en qué está cada agente, el harness y tu Claude. */
-function ViewNav() {
+function ViewNav({ projects, indexOf }: { projects: Project[]; indexOf: (p: Project) => number }) {
   const route = useJig((s) => s.route);
   const openView = useJig((s) => s.openView);
-  const statuses = useAgent((s) => s.status);
-  const config = useJig((s) => s.config);
-  // Los bots tienen su propio contador en «Bots»: acá solo proyectos.
-  const projectStatuses = (config?.projects ?? []).filter((p) => !p.bot).map((p) => statuses[p.name]);
-  const working = projectStatuses.filter((st) => st === "working").length;
-  const waiting = projectStatuses.filter((st) => st === "attention" || st === "waiting").length;
   const harnessRunning = useHarness(
     (s) => s.runs.filter((r) => r.status === "running").length,
   );
@@ -41,17 +34,6 @@ function ViewNav() {
     icon: LucideIcon;
     badge?: React.ReactNode;
   }> = [
-    {
-      id: "agents",
-      label: "Agentes",
-      icon: Activity,
-      badge:
-        waiting > 0 ? (
-          <span className="view-nav-badge is-attention tabular">{waiting}</span>
-        ) : working > 0 ? (
-          <span className="view-nav-badge tabular">{working}</span>
-        ) : undefined,
-    },
     {
       id: "harness",
       label: "Harness",
@@ -74,6 +56,7 @@ function ViewNav() {
   ];
   return (
     <nav className="view-nav" aria-label="Vistas">
+      <AgentsNav projects={projects} indexOf={indexOf} />
       {items.map(({ id, label, icon: Icon, badge }) => (
         <button
           key={id}
@@ -186,7 +169,7 @@ export function Sidebar({ config }: { config: Config }) {
         <Kbd>⌘K</Kbd>
       </button>
 
-      <ViewNav />
+      <ViewNav projects={config.projects.filter((p) => !p.bot)} indexOf={indexOf} />
       {bots.length > 0 && <BotsNav bots={bots} indexOf={indexOf} />}
 
       <motion.nav layoutScroll className="projects" aria-label="Proyectos">

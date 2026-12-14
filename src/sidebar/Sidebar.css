@@ -585,3 +585,7 @@ li.has-menu .popover-anchor {
   color: var(--text-2);
   font-size: var(--text-sm);
 }
+/* «Agentes» vive dentro de la nav de vistas: sin el margen propio de .bots-nav. */
+.view-nav > .bots-nav {
+  margin: 0;
+}
