@@ -1,0 +1,54 @@
+# Compila Jig para macOS (universal: Apple Silicon e Intel) y sube el .dmg y el .app al
+# Release del tag. Lo llama release-please al crear un Release (un Release creado por la
+# Action no dispara otros workflows solo); también se puede correr a mano con un tag.
+# Sin certificado de Apple la app va con firma ad-hoc: macOS la bloquea al bajarla hasta
+# correr `xattr -cr /Applications/Jig.app`.
+name: release-assets
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag del Release (ej. jig-v0.2.0)"
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ inputs.tag }}
+          args: --target universal-apple-darwin --bundles app,dmg
+          retryAttempts: 1
