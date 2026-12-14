@@ -589,3 +589,8 @@ li.has-menu .popover-anchor {
 .view-nav > .bots-nav {
   margin: 0;
 }
+/* Con muchos agentes activos la lista no empuja el resto del sidebar fuera de pantalla: scrollea sola. */
+.agents-nav-list {
+  max-height: 40vh;
+  overflow-y: auto;
+}

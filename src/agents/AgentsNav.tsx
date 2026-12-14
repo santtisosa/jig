@@ -61,7 +61,7 @@ export function AgentsNav({ projects, indexOf }: { projects: Project[]; indexOf:
       <AnimatePresence initial={false}>
         {!isCollapsed && active.length > 0 && (
           <motion.ul
-            className="project-list bots-nav-list"
+            className="project-list bots-nav-list agents-nav-list"
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
