@@ -28,6 +28,7 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 const HOOK_SH: &str = r#"#!/bin/sh
 # Jig: avisa a la app qué hace Claude en esta terminal. Nunca bloquea ni imprime.
 input=$(cat)
+#JIG_ENV
 case "$JIG_PTY" in ''|*[!0-9]*) exit 0 ;; esac
 [ -n "$JIG_BRIDGE_DIR" ] || exit 0
 # Sesión que empieza o termina: no quedan herramientas ni subagentes de la anterior.
@@ -41,6 +42,7 @@ exit 0
 const STATUSLINE_SH: &str = r#"#!/bin/sh
 # Jig: guarda el estado de Claude (contexto, costo, límites) y muestra tu statusLine de siempre.
 input=$(cat)
+#JIG_ENV
 case "$JIG_PTY" in ''|*[!0-9]*) ;; *)
   if [ -n "$JIG_BRIDGE_DIR" ]; then
     tmp="$JIG_BRIDGE_DIR/status/.$JIG_PTY.$$"
@@ -55,6 +57,7 @@ printf '%s' "$input" | /bin/sh -c "$user"
 const TOOL_SH: &str = r#"#!/bin/sh
 # Jig: qué herramienta usa Claude ahora y qué subagentes corren. Solo el nombre y
 # un objetivo recortado (ruta o comando), nunca el input completo. Sin jq, nada.
+#JIG_ENV
 case "$JIG_PTY" in ''|*[!0-9]*) cat >/dev/null; exit 0 ;; esac
 [ -n "$JIG_BRIDGE_DIR" ] || { cat >/dev/null; exit 0; }
 command -v jq >/dev/null 2>&1 || { cat >/dev/null; exit 0; }
@@ -92,6 +95,7 @@ const SEND_SH: &str = r#"#!/bin/sh
 #   echo "texto" | jig-send --reply <nombre>  respuesta a un pedido (no se contesta)
 #   jig-send --list                           quiénes hay
 fail() { echo "jig-send: $*" >&2; exit 1; }
+#JIG_ENV
 case "$JIG_PTY" in ''|*[!0-9]*) fail "solo funciona dentro de una terminal de Jig" ;; esac
 d="$JIG_BRIDGE_DIR"
 [ -n "$d" ] && [ -f "$d/roster.txt" ] || fail "Jig no está escuchando pedidos"
@@ -119,6 +123,28 @@ jq -n --arg to "$to" --arg kind "$kind" --arg body "$body" --arg cwd "$PWD" \
   && mv -f "$tmp" "$d/outbox/$JIG_PTY-$(date +%s)-$$.json" || fail "no pude dejar el pedido"
 echo "Listo: $kind para $to en cola. Jig se lo entrega cuando esté libre."
 "#;
+
+/// Va al principio de cada script (`#JIG_ENV`). Un panel que herdr restauró (su servidor se
+/// reinició) relanza el shell sin el entorno de Jig: el id sale del mapa que Jig escribe al
+/// adjuntarse (`run/herdr/panes/<HERDR_PANE_ID>`). El id se valida: es parte de una ruta.
+const HERDR_ENV_SH: &str = r#"if [ -z "$JIG_PTY" ] && [ "$HERDR_SESSION" = jig ]; then
+  case "$HERDR_PANE_ID" in ''|*[!A-Za-z0-9:]*) ;; *)
+    JIG_BRIDGE_DIR="$HOME/.config/jig/claude/run/herdr"
+    JIG_PTY=$(cat "$JIG_BRIDGE_DIR/panes/$HERDR_PANE_ID" 2>/dev/null) ;;
+  esac
+fi"#;
+
+fn with_herdr_env(script: &str) -> String {
+    script.replacen("#JIG_ENV", HERDR_ENV_SH, 1)
+}
+
+/// Jig se adjuntó al panel `pane` de herdr: sus hooks van a reportar como `agent_id`.
+pub fn map_herdr_pane(pane: &str, agent_id: u32) -> std::io::Result<()> {
+    let Some(dir) = herdr_run_dir() else { return Ok(()) };
+    let panes = dir.join("panes");
+    fs::create_dir_all(&panes)?;
+    write_atomic(&panes.join(pane), &agent_id.to_string())
+}
 
 /// Lo que cada Claude de Jig sabe al arrancar (hook SessionStart).
 fn context_text(send: &Path) -> String {
@@ -248,11 +274,11 @@ fn install_at(dir: &Path, run: &Path) -> std::io::Result<()> {
     // Restos de la versión anterior (carpetas compartidas).
     let _ = fs::remove_dir_all(dir.join("events"));
     let _ = fs::remove_dir_all(dir.join("status"));
-    write_atomic(&dir.join("hook.sh"), HOOK_SH)?;
-    write_atomic(&dir.join("statusline.sh"), STATUSLINE_SH)?;
-    write_atomic(&dir.join("tool.sh"), TOOL_SH)?;
+    write_atomic(&dir.join("hook.sh"), &with_herdr_env(HOOK_SH))?;
+    write_atomic(&dir.join("statusline.sh"), &with_herdr_env(STATUSLINE_SH))?;
+    write_atomic(&dir.join("tool.sh"), &with_herdr_env(TOOL_SH))?;
     let send = dir.join("jig-send");
-    write_atomic(&send, SEND_SH)?;
+    write_atomic(&send, &with_herdr_env(SEND_SH))?;
     fs::set_permissions(&send, fs::Permissions::from_mode(0o700))?;
     let context = serde_json::json!({ "hookSpecificOutput": {
         "hookEventName": "SessionStart",
@@ -561,6 +587,33 @@ pub fn claude_bridge_start(state: State<'_, BridgeState>, on_msg: Channel<Bridge
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restored_herdr_panes_find_their_id_in_the_map() {
+        let home = std::env::temp_dir().join(format!("jig-herdr-env-{}", std::process::id()));
+        let panes = home.join(".config/jig/claude/run/herdr/panes");
+        fs::create_dir_all(&panes).unwrap();
+        fs::write(panes.join("w3:p1"), "4242").unwrap();
+        let script = with_herdr_env("#JIG_ENV\nprintf '%s|%s' \"$JIG_PTY\" \"$JIG_BRIDGE_DIR\"");
+        let run = |pane: &str, pty: &str| {
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-c", &script])
+                .env("HOME", &home)
+                .env("HERDR_SESSION", "jig")
+                .env("HERDR_PANE_ID", pane)
+                .env("JIG_PTY", pty)
+                .env_remove("JIG_BRIDGE_DIR")
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let dir = home.join(".config/jig/claude/run/herdr");
+        assert_eq!(run("w3:p1", ""), format!("4242|{}", dir.display()));
+        // El entorno de Jig manda; un id raro no arma una ruta.
+        assert_eq!(run("w3:p1", "7"), "7|");
+        assert_eq!(run("../x", ""), "|");
+        let _ = fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn peer_requests_are_read_once_and_cleaned() {

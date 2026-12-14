@@ -225,6 +225,10 @@ fn herdr_pane_for(bin: &Path, key: &str, cwd: &Path, startup: Option<&str>, brid
             herdr::create_pane(bin, key, cwd, &env, command.as_deref())?
         }
     };
+    // Si herdr restaura el panel sin nuestro entorno, los hooks sacan el id de acá.
+    if let Err(e) = claude_bridge::map_herdr_pane(&pane, agent_id) {
+        eprintln!("[pty] no pude anotar el panel {pane} de herdr: {e}");
+    }
     Ok(HerdrPane { bin: bin.to_path_buf(), pane, agent_id })
 }
 
