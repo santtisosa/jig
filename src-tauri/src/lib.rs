@@ -82,6 +82,7 @@ pub fn run() {
             accounts::accounts_add,
             accounts::accounts_set_active,
             clipboard::clipboard_file_paths,
+            clipboard::clipboard_write,
             checkpoints::checkpoint_create,
             checkpoints::checkpoint_list,
             checkpoints::checkpoint_restore,

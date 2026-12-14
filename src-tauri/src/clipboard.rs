@@ -32,3 +32,29 @@ pub async fn clipboard_file_paths() -> Result<Vec<String>, String> {
     })
     .await
 }
+
+/// Copia texto al portapapeles del sistema con `pbcopy`. Lo usa OSC 52 (Claude Code copia su
+/// selección así): llega desde la PTY sin gesto del usuario y el WebView rechaza
+/// `navigator.clipboard.writeText` en ese caso.
+#[tauri::command]
+pub async fn clipboard_write(text: String) -> Result<(), String> {
+    crate::git::blocking(move || {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = Command::new("/usr/bin/pbcopy")
+            .env("LANG", "en_US.UTF-8")
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("no pude lanzar pbcopy: {e}"))?;
+        child
+            .stdin
+            .take()
+            .ok_or("pbcopy sin entrada")?
+            .write_all(text.as_bytes())
+            .map_err(|e| e.to_string())?;
+        child.wait().map_err(|e| e.to_string()).and_then(|st| {
+            if st.success() { Ok(()) } else { Err("pbcopy falló".into()) }
+        })
+    })
+    .await
+}

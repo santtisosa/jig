@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { openLink } from "../lib/openLink";
 import { Terminal } from "@xterm/xterm";
+import { Base64, ClipboardAddon, type IClipboardProvider } from "@xterm/addon-clipboard";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
@@ -103,6 +104,12 @@ function loadFont(prefs: Prefs): Promise<unknown> {
   return document.fonts.load(`${prefs.terminalFontSize}px '${font.loadName}'`).catch(() => undefined);
 }
 
+const writeOnlyClipboard: IClipboardProvider = {
+  readText: () => Promise.resolve(""),
+  writeText: (_selection, text) =>
+    invoke<void>("clipboard_write", { text }).catch((err: unknown) => console.error("OSC 52:", err)),
+};
+
 export function TerminalPane({
   cwd,
   startup,
@@ -142,6 +149,8 @@ export function TerminalPane({
       ...formatOptions(prefsRef.current),
       allowProposedApi: true,
       scrollback: 10_000,
+      // Con el mouse reporting de Claude Code activo, ⌥+arrastrar fuerza la selección nativa (Mac).
+      macOptionClickForcesSelection: true,
       // Hipervínculos OSC 8 (los links que dibuja Claude Code). Sin esto xterm usa `confirm()`
       // del navegador, que en la ventana de Tauri pide permiso y no abre nada.
       linkHandler: { activate: (_event, uri) => openLink(uri) },
@@ -150,6 +159,9 @@ export function TerminalPane({
     const search = new SearchAddon();
     term.loadAddon(fit);
     term.loadAddon(search);
+    // OSC 52: Claude Code copia su selección con esta secuencia; sin el addon xterm la ignora.
+    // Solo escritura: leer el portapapeles queda cerrado para los programas de la terminal.
+    term.loadAddon(new ClipboardAddon(new Base64(), writeOnlyClipboard));
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = "11";
     // Links (ej. el PR que abre Claude): clic abre el navegador.
