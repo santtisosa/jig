@@ -1,0 +1,19 @@
+# release-please: con cada push a main mantiene abierto un PR "chore: release x.y.z" con el
+# CHANGELOG y la versión nueva (según los commits feat/fix). Mergear ese PR crea el tag y el
+# Release de GitHub. La configuración está en release-please-config.json.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
