@@ -52,3 +52,22 @@ export const useGit = create<GitState>()((set, get) => ({
     }
   },
 }));
+
+/** Volver a la ventana varias veces seguidas no lanza un `git status` por proyecto cada vez. */
+const FOCUS_REFRESH_GAP_MS = 5_000;
+
+/**
+ * Red de seguridad del watcher: al volver a Jig se vuelve a preguntar el estado de git de
+ * todos los proyectos. FSEvents puede perder avisos (suspensión, discos externos) y hay
+ * cambios que no pasan por ningún archivo vigilado.
+ */
+export function refreshGitOnFocus(projects: () => readonly Project[]): () => void {
+  let last = Date.now();
+  const onFocus = () => {
+    if (Date.now() - last < FOCUS_REFRESH_GAP_MS) return;
+    last = Date.now();
+    for (const project of projects()) useGit.getState().refresh(project);
+  };
+  window.addEventListener("focus", onFocus);
+  return () => window.removeEventListener("focus", onFocus);
+}
