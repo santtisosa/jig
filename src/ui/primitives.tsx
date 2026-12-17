@@ -97,6 +97,9 @@ export function Splitter({ orientation, onDrag, onDragStart, label }: SplitterPr
       aria-label={label}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      // Arrastrar con el mouse no se lleva el foco (con Tab sí): si no, después de mover un
+      // divisor las flechas lo siguen moviendo en vez de llegar a la terminal.
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         origin.current = axis(e);
