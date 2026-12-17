@@ -12,12 +12,23 @@ const PR_TTL_SLACK_MS = 10_000;
 
 export type GithubError = "gh-missing" | "gh-no-auth" | string;
 
+export interface PrEntry {
+  pr: PullRequest | null;
+  /** Último pedido (no respuesta): evita consultas duplicadas. */
+  at: number;
+  branch: string;
+  /** El último pedido falló: `pr` es lo que se sabía a las `okAt`, no el estado de ahora. */
+  error?: string | null;
+  /** Última respuesta buena de `gh`. */
+  okAt?: number;
+}
+
 interface GithubState {
   summary: GithubSummary | null;
   error: GithubError | null;
   isLoading: boolean;
   loadedAt: number;
-  prs: Record<string, { pr: PullRequest | null; at: number; branch: string }>;
+  prs: Record<string, PrEntry>;
   loadSummary: (force?: boolean) => void;
   /** `branch`: si cambió desde el último pedido, se descarta el PR viejo y se pide ya. */
   /** `siblings`: otras pestañas con el mismo repo y rama; reciben la misma respuesta. */
@@ -66,13 +77,21 @@ export const useGithub = create<GithubState>()((set, get) => ({
     prRequestSeq.set(key, seq);
     // Forzado (cambio de rama): el PR viejo se borra ya, no queda mostrando otro.
     // Normal: se marca antes de pedir para que dos montajes no dupliquen la consulta.
-    set((s) => ({ prs: { ...s.prs, [key]: { pr: force ? null : (cached?.pr ?? null), at: Date.now(), branch } } }));
+    const pending: PrEntry = force ? { pr: null, at: Date.now(), branch } : { ...cached, pr: cached?.pr ?? null, at: Date.now(), branch };
+    set((s) => ({ prs: { ...s.prs, [key]: pending } }));
+    const keys = [key, ...siblings];
     githubPr(path)
       .then((pr) => {
         if (prRequestSeq.get(key) !== seq) return;
-        set((s) => ({ prs: withSiblings(s.prs, { pr, at: Date.now(), branch }, [key, ...siblings]) }));
+        const now = Date.now();
+        set((s) => ({ prs: withSiblings(s.prs, { pr, at: now, branch, error: null, okAt: now }, keys) }));
       })
-      .catch((e: unknown) => console.warn("[github] PR", errorText(e)));
+      .catch((e: unknown) => {
+        console.warn("[github] PR", errorText(e));
+        if (prRequestSeq.get(key) !== seq) return;
+        // El PR viejo queda a la vista, pero marcado: no es el estado de ahora.
+        set((s) => ({ prs: withSiblings(s.prs, { ...pending, error: errorText(e) }, keys) }));
+      });
   },
 }));
 

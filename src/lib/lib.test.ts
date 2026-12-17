@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import type { RepoChanges } from "../api";
+import type { PullRequest, RepoChanges } from "../api";
 import { parseFileRefs } from "../terminal/fileLinks";
 import { gutterMarks } from "./lineDiff";
 import { prGroups, prTransition, useGithub, withSiblings } from "../github";
@@ -251,5 +251,15 @@ describe("PR en pestañas hermanas", () => {
     useGithub.setState({ prs: { web: entry } });
     useGithub.getState().loadPr("web", "/mono", "main", ["api"]);
     expect(useGithub.getState().prs.api).toBe(entry);
+  });
+
+  it("si gh falla, el PR que se sabía queda marcado con el error y la hora del último dato bueno", async () => {
+    const pr = { number: 7 } as PullRequest;
+    useGithub.setState({ prs: { web: { pr, at: 0, branch: "main", okAt: 123 } } });
+    // Fuera de Tauri `invoke` rechaza: es el camino de «gh no respondió».
+    useGithub.getState().loadPr("web", "/mono", "main", ["api"]);
+    await vi.waitFor(() => expect(useGithub.getState().prs.web.error).toBeTruthy());
+    expect(useGithub.getState().prs.web).toMatchObject({ pr, okAt: 123 });
+    expect(useGithub.getState().prs.api).toMatchObject({ pr, okAt: 123 });
   });
 });

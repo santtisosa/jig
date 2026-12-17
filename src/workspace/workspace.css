@@ -163,3 +163,7 @@
 .pr-review {
   color: var(--text-3);
 }
+/* gh no respondió: el dato es viejo. */
+.pr-pill.is-stale > :not(:last-child) {
+  opacity: 0.55;
+}

@@ -15,6 +15,7 @@ import {
   PanelLeftOpen,
   PanelRight,
   RotateCw,
+  TriangleAlert,
 } from "lucide-react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { openLink } from "../lib/openLink";
@@ -22,6 +23,7 @@ import { openLink } from "../lib/openLink";
 import type { Project, RepoChanges } from "../api";
 import { useGit } from "../gitStore";
 import { PR_TTL_MS, useGithub } from "../github";
+import { relativeTime } from "../lib/time";
 import { totals } from "../lib/gitStatus";
 import { tildify } from "../lib/paths";
 import { useProfile } from "../profile";
@@ -127,17 +129,22 @@ function PullRequestPill({ project }: { project: Project }) {
   const Icon = pr.state === "MERGED" ? GitMerge : pr.is_draft ? GitPullRequestDraft : GitPullRequest;
   const check = pr.checks === "none" ? null : CHECKS[pr.checks];
   const review = REVIEW[pr.review];
+  // gh falló: lo que se ve es el último dato bueno, y se dice.
+  const stale = entry.error
+    ? `No pude actualizar el PR${entry.okAt ? ` (dato de ${relativeTime(entry.okAt)})` : ""}: ${entry.error}`
+    : null;
   return (
     <button
       type="button"
-      className={`header-pill pr-pill state-${pr.state.toLowerCase()}`}
-      title={`${pr.title}${check ? ` · ${check.label}` : ""}${review ? ` · ${review}` : ""} — abrir en GitHub`}
+      className={`header-pill pr-pill state-${pr.state.toLowerCase()}${stale ? " is-stale" : ""}`}
+      title={stale ?? `${pr.title}${check ? ` · ${check.label}` : ""}${review ? ` · ${review}` : ""} — abrir en GitHub`}
       onClick={() => openLink(pr.url)}
     >
       <Icon size={13} strokeWidth={1.75} aria-hidden />
       <span className="tabular">#{pr.number}</span>
       {check && <check.icon size={13} strokeWidth={2} className={check.className} aria-label={check.label} />}
       {review && <span className="pr-review">{review}</span>}
+      {stale && <TriangleAlert size={12} strokeWidth={2} className="is-pending" aria-label="Sin actualizar" />}
     </button>
   );
 }
