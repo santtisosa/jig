@@ -95,9 +95,10 @@ function ContainerRow({ container, project, onChanged }: { container: Container;
 /** Contenedores del proyecto (compose o por nombre): estado, puertos, logs y acciones. */
 export function DockerSection({ project }: { project: Project }) {
   const { data: all, error, loadedAt, reload } = useKeyedLoad(project.path, dockerContainers);
-  // Solo si Docker respondió alguna vez: sin Docker no se lanza un proceso cada 10 s.
-  useVisiblePoll(all !== null, DOCKER_POLL_MS, PROJECT_VIEW, reload);
   const mine = all?.filter((c) => belongsTo(c, project)) ?? [];
+  // Solo con la sección a la vista (hay contenedores del proyecto): sin Docker, o sin nada
+  // que mostrar, no se lanza un proceso cada 10 s. Lo nuevo aparece al reabrir el tablero.
+  useVisiblePoll(mine.length > 0, DOCKER_POLL_MS, PROJECT_VIEW, reload);
   const running = mine.filter((c) => c.state === "running").length;
   // Sin contenedores del proyecto, sin Docker instalado o con Docker apagado desde el arranque:
   // no ocupa lugar (si no, todos los proyectos mostrarían el mismo aviso en rojo). Si Docker
