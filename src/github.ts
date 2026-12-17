@@ -56,7 +56,12 @@ export const useGithub = create<GithubState>()((set, get) => ({
     const cached = get().prs[key];
     const force = cached?.branch !== branch;
     // Margen: `at` se marca al responder, y el intervalo de 90 s caería justo antes.
-    if (!force && cached && Date.now() - cached.at < PR_TTL_MS - PR_TTL_SLACK_MS) return;
+    if (!force && cached && Date.now() - cached.at < PR_TTL_MS - PR_TTL_SLACK_MS) {
+      // La pestaña que mirás se refresca sola y siempre está al día: las hermanas igual
+      // tienen que recibir lo que ya se sabe.
+      if (siblings.length > 0) set((s) => ({ prs: withSiblings(s.prs, cached, siblings) }));
+      return;
+    }
     const seq = (prRequestSeq.get(key) ?? 0) + 1;
     prRequestSeq.set(key, seq);
     // Forzado (cambio de rama): el PR viejo se borra ya, no queda mostrando otro.
@@ -65,12 +70,16 @@ export const useGithub = create<GithubState>()((set, get) => ({
     githubPr(path)
       .then((pr) => {
         if (prRequestSeq.get(key) !== seq) return;
-        const entry = { pr, at: Date.now(), branch };
-        set((s) => ({ prs: { ...s.prs, ...Object.fromEntries([key, ...siblings].map((k) => [k, entry])) } }));
+        set((s) => ({ prs: withSiblings(s.prs, { pr, at: Date.now(), branch }, [key, ...siblings]) }));
       })
       .catch((e: unknown) => console.warn("[github] PR", errorText(e)));
   },
 }));
+
+/** `prs` con la misma entrada copiada a cada pestaña de `keys` (inmutable). */
+export function withSiblings<T>(prs: Record<string, T>, entry: T, keys: readonly string[]): Record<string, T> {
+  return { ...prs, ...Object.fromEntries(keys.map((k) => [k, entry])) };
+}
 
 export interface WeekStats {
   contributions: number;

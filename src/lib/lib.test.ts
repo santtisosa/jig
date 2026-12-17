@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RepoChanges } from "../api";
 import { parseFileRefs } from "../terminal/fileLinks";
 import { gutterMarks } from "./lineDiff";
-import { prTransition } from "../github";
+import { prGroups, prTransition, useGithub, withSiblings } from "../github";
 import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
 import { buildStatusIndex, totals } from "./gitStatus";
@@ -221,5 +221,35 @@ describe("comentarios para Claude", () => {
     const prompt = reviewPrompt([c("/p/b.ts", 3, 3, "uno"), c("/p/a.ts", 20, 22, "dos")], (p) => p.replace("/p/", ""));
     expect(prompt).toContain("2 comentarios");
     expect(prompt.indexOf("a.ts:20-22 — dos")).toBeLessThan(prompt.indexOf("b.ts:3 — uno"));
+  });
+});
+
+describe("prGroups", () => {
+  it("las pestañas con el mismo repo y rama comparten una consulta", () => {
+    const repo = (root: string, head: string | null) => [{ root, branch: { head } }];
+    const groups = prGroups([
+      { name: "web", repos: repo("/mono", "main") },
+      { name: "api", repos: repo("/mono", "main") },
+      { name: "otro", repos: repo("/otro", "feat") },
+      { name: "sin-rama", repos: repo("/x", null) },
+      { name: "sin-git", repos: undefined },
+    ]);
+    expect(groups).toEqual([
+      { name: "web", path: "/mono", branch: "main", siblings: ["api"] },
+      { name: "otro", path: "/otro", branch: "feat", siblings: [] },
+    ]);
+  });
+});
+
+describe("PR en pestañas hermanas", () => {
+  it("withSiblings copia la entrada sin tocar las demás", () => {
+    expect(withSiblings({ a: 1, z: 9 }, 2, ["a", "b"])).toEqual({ a: 2, b: 2, z: 9 });
+  });
+
+  it("con la entrada de la primera pestaña todavía fresca, las hermanas la reciben igual", () => {
+    const entry = { pr: null, at: Date.now(), branch: "main" };
+    useGithub.setState({ prs: { web: entry } });
+    useGithub.getState().loadPr("web", "/mono", "main", ["api"]);
+    expect(useGithub.getState().prs.api).toBe(entry);
   });
 });
