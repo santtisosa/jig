@@ -273,6 +273,12 @@ export function ClaudeSection() {
         >
           <Toggle label="Puente con Claude" isOn={prefs.claudeBridge} onChange={(v) => setPrefs({ claudeBridge: v })} />
         </SettingRow>
+        <SettingRow
+          title="Terminales que sobreviven a cerrar Jig"
+          help="Con herdr instalado, cada terminal vive en herdr y Claude sigue trabajando aunque cierres Jig. Apagado, las terminales son directas: no sobreviven a cerrar o reiniciar Jig (lo que esté corriendo se corta), pero el teclado va sin intermediarios. Aplica a las terminales que se abran desde ahora; al reabrir Jig se cierran las que queden en herdr."
+        >
+          <Toggle label="Usar herdr" isOn={prefs.useHerdr} onChange={(v) => setPrefs({ useHerdr: v })} />
+        </SettingRow>
       </div>
       <h3 className="settings-h3">Servidores MCP</h3>
       <McpManager />

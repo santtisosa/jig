@@ -325,6 +325,8 @@ pub async fn pty_spawn(
     bridge: Option<bool>,
     // Terminal con identidad estable (`Atlas/main`, `Atlas/split-3`): con herdr, sobrevive a Jig.
     key: Option<String>,
+    // Ajustes → Claude: con «Usar herdr» apagado, PTY directa aunque herdr esté instalado.
+    herdr: Option<bool>,
     on_data: Channel<InvokeResponseBody>,
 ) -> Result<SpawnedPty, String> {
     let cwd = Path::new(&cwd);
@@ -339,7 +341,8 @@ pub async fn pty_spawn(
     }
 
     let bridge = bridge.unwrap_or(true);
-    let herdr_pane = match (key, herdr::binary()) {
+    let herdr_bin = if herdr.unwrap_or(true) { herdr::binary() } else { None };
+    let herdr_pane = match (key, herdr_bin) {
         (Some(key), Some(bin)) => {
             let (cwd, startup) = (cwd.to_path_buf(), startup.clone());
             match crate::git::blocking(move || herdr_pane_for(&bin, &key, &cwd, startup.as_deref(), bridge)).await {

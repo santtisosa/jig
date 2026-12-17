@@ -291,6 +291,7 @@ export function TerminalPane({
             rows: term.rows,
             startup,
             bridge: useJig.getState().prefs.claudeBridge,
+            herdr: useJig.getState().prefs.useHerdr,
             key: terminalKey,
             onData,
           }),

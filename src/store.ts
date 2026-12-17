@@ -70,6 +70,8 @@ export interface Prefs {
   notifyWhenDone: boolean;
   /** Lanzar claude con los hooks y el statusLine de Jig (estado exacto, contexto, costo). */
   claudeBridge: boolean;
+  /** Las terminales viven en herdr (si está instalado) y sobreviven a cerrar Jig. */
+  useHerdr: boolean;
   accent: Accent;
   sidebarDensity: SidebarDensity;
   sidebarGlass: SidebarGlass;
@@ -336,6 +338,7 @@ export const useJig = create<JigState>()(
         diffSideBySide: false,
         notifyWhenDone: true,
         claudeBridge: true,
+        useHerdr: true,
         accent: "violet",
         sidebarDensity: "detailed",
         sidebarGlass: "glass",
