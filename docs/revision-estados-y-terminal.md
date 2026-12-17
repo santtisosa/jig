@@ -390,14 +390,219 @@ imágenes (`TerminalPane.tsx`, `onPaste`) y la selección con el mouse.
 
 ---
 
+## Tercera pasada
+
+Las decisiones abiertas, aplicadas con los valores que elegiste. Una por commit. Al final de esta
+sección está qué quedó sin hacer y qué no pude probar.
+
+### `639a9ee` fix(terminal): Esc sin dueño ya no se reenvía a la terminal (decisión 3)
+
+**Causa.** `keyRoute` (`src/terminal/keyFallback.ts`) reenviaba a la terminal cualquier tecla
+especial que llegara sin foco en nada, Esc incluido. Esc corta el turno de Claude: un Esc apretado
+para cerrar otra cosa podía interrumpirlo.
+
+**Cambio.** Una condición antes del resto: `if (e.key === "Escape") return "none"`. Tab, Enter,
+flechas y Ctrl+letra siguen igual. El test que afirmaba `Escape → redispatch` ahora afirma `none`.
+
+**Cómo verlo.** Cerrá la paleta (el foco queda en la nada) y apretá Esc con Claude trabajando: no
+se corta. Hacé clic en la terminal y Esc vuelve a cortar.
+
+### `e6ac9de` feat(terminal): ⌘V sin nada enfocado pega en la última terminal (decisión 8)
+
+**Causa.** Las teclas con ⌘ no se redirigían, así que ⌘V con el foco en `<body>` no pegaba en
+ningún lado.
+
+**Cambio.** `keyRoute` devuelve `"focus"` para ⌘V exacto (sin Shift, Ctrl ni Option). No se lee
+el portapapeles ni se escribe en la PTY a mano: se enfoca la terminal en el `keydown` y el evento
+`paste` nativo, que llega después, cae en el textarea de xterm.
+
+**Líneas no obvias.** Por ir por el pegado de xterm, valen el bracketed paste y el `onPaste` de
+`TerminalPane` (rutas de archivos copiados en Finder). ⌘⇧V no se toca.
+
+**Cómo verlo.** Copiá un texto de dos líneas, cerrá la paleta y ⌘V: aparece en la terminal sin
+ejecutarse (Claude y zsh lo reciben como pegado).
+
+### `aed7e52` perf(git): al volver a la ventana se relee solo el proyecto activo (decisión 4)
+
+**Causa.** `refreshGitOnFocus` (`src/gitStore.ts`) lanzaba un `git status` por proyecto en cada
+foco de la ventana.
+
+**Cambio.** Pasa a llamarse `reconcileActiveGit`: relee el proyecto activo al volver a la ventana
+(con el mismo margen de 5 s) y cada vez que cambiás de proyecto. Los demás siguen al día por el
+watcher y se releen cuando los abrís.
+
+**Cómo verlo.** Con Jig en segundo plano hacé `git commit` en dos proyectos; al volver, el activo
+se actualiza al instante y el otro al cambiar a su pestaña.
+
+### `566e578` + `5291896` feat(ajustes): «Usar herdr» (decisión 2)
+
+**Cambio.** Preferencia nueva `useHerdr` (prendida por defecto, como hasta ahora) con su `Toggle`
+en Configuración → Claude Code, igual que «Puente con Claude». `TerminalPane` la pasa a
+`pty_spawn` (`herdr: Option<bool>`); apagada, `pty.rs` no busca el binario de herdr y abre la PTY
+directa. El texto dice que apagado las terminales no sobreviven a cerrar o reiniciar Jig.
+
+**Líneas no obvias.** `herdr.unwrap_or(true)`: un frontend que no manda el campo se comporta como
+antes. Las preferencias guardadas se mezclan con los defaults (`merge` en `store.ts`), así que
+una instalación existente arranca con `useHerdr: true`.
+
+**Corrección (`5291896`).** La primera versión cerraba al reabrir Jig todo lo que quedara en herdr
+con el ajuste apagado. Lo saqué: cierra Claudes trabajando, no se puede deshacer y no era parte
+del pedido. Ahora lo que ya corre en herdr sigue ahí; al volver a prender el ajuste se reconecta.
+
+**Cómo verlo.** Apagá el ajuste, abrí un split y corré `htop`: flechas, Ctrl+B y PgUp van directo.
+Cerrá y abrí Jig: ese split arranca de cero. Prendelo y los splits nuevos vuelven a sobrevivir.
+
+### `08f8324` feat(macos): mantener una tecla apretada la repite (decisión 7)
+
+**Cambio.** `src-tauri/src/macos.rs` (nuevo): al arrancar, `NSUserDefaults.standardUserDefaults()
+.registerDefaults({ ApplePressAndHoldEnabled: false })`. No se usa `defaults write`.
+
+**Líneas no obvias.** `registerDefaults` es el valor de último recurso: no se escribe en disco y
+un `defaults write dev.jig.ide ApplePressAndHoldEnabled -bool true` tuyo le gana. `objc2` y
+`objc2-foundation` ya estaban en `Cargo.lock` (los trae Tauri); se declaran en `Cargo.toml` solo
+para macOS y `Cargo.lock` cambió en dos líneas (la lista de dependencias de `jig`).
+API verificada en Context7 (docs.rs de `objc2-foundation`).
+
+**Cómo verlo.** En la terminal de Jig mantené apretada la `e`: se repite, no sale el menú de
+acentos. Afecta a toda la app (editor e inputs incluidos).
+
+### `c913136` feat(terminal): control de flujo entre la PTY y xterm (decisión 9)
+
+**Causa.** `pump_output` (`pty.rs`) mandaba todo lo que leía y `term.write` lo encolaba sin
+límite; xterm descarta lo que pase de 50 MB pendientes.
+
+**Cambio.** El esquema de marcas de agua de la guía de xterm.js (Context7, "Flow control"):
+
+- `src/terminal/flow.ts` (nuevo): cuenta los bytes recibidos y los descuenta en el callback de
+  `term.write`. Pasados 400 KB pendientes llama a `pty_flow(id, true)`; por debajo de 50 KB,
+  `pty_flow(id, false)`. Solo avisa cuando el estado cambia.
+- `pty.rs`: `Flow` (un `Mutex<bool>` y un `Condvar`). El hilo que reenvía espera en
+  `wait_until_resumed` antes de cada lote. El canal entre el lector y el reenvío pasa a ser acotado
+  (`sync_channel`, 64 lecturas de 8 KB): con el reenvío frenado el lector se bloquea, deja de leer
+  la PTY y el kernel frena al programa.
+
+**Líneas no obvias.** `MAX_PAUSE` (5 s): si el frontend no suelta el freno (una recarga del
+WebView), la salida sigue sola; ese caso deja el freno sin efecto hasta que xterm se ponga al día.
+`pty_kill` suelta el freno para no dejar un hilo esperando. En terminales de herdr lo que se frena
+es el `attach`, no el programa: el programa lo frena herdr o no, según su propio buffer.
+
+**Cómo verlo.** `yes` y Ctrl+C: corta enseguida. `cat` de un archivo de cientos de MB: no se
+pierde salida y la app no se cuelga.
+
+### `fb7ec40` fix(harness): Detener corta de verdad y una corrida viva no se da por caída (decisión 5)
+
+**Causa.** `harness_stop` mandaba INT y, a los 5 s, TERM; nunca KILL. Un proceso que ignora las
+señales, o un nieto con la salida abierta, dejaba la tarea «corriendo» para siempre (la corrida
+termina cuando se cierra su stdout). Y `Harness::load` marcaba como fallida toda corrida en curso
+sin mirar si el proceso seguía vivo.
+
+**Cambio.**
+
+- `src-tauri/src/harness_proc.rs` (nuevo; `harness.rs` ya pasa de 1.000 líneas): `stop_group`
+  escala INT → TERM → KILL al grupo, con `KILL_GRACE` (2 s) entre TERM y KILL, y corta la espera
+  apenas la corrida termina. `survives(status, pid, is_alive)` decide qué pasa al abrir.
+- `HarnessRun.pid` (nuevo, `#[serde(default)]`): se guarda al lanzar y se borra al terminar.
+- `Harness::load`: una corrida «corriendo» sigue así solo si su pid vive **y** sigue siendo una
+  corrida del harness (`ps -o command=` contiene `--output-format stream-json`). Si no, queda
+  interrumpida como antes.
+- `watch_orphans` (desde `setup` en `lib.rs`): una corrida heredada no se puede volver a leer, así
+  que se mira cada 2 s hasta que el proceso termina y recién ahí se cierra y arranca la cola.
+- `harness_stop` usa el pid guardado si la corrida es heredada.
+
+**Líneas no obvias.** Mirar los argumentos y no solo el pid: después de un reinicio los pids se
+reusan y Detener le mandaría señales a otro programa. Al cerrar Jig normalmente las corridas se
+matan (`RunEvent::Exit`), así que una heredada solo aparece si Jig se cayó; en ese caso `claude`
+suele morir solo al no tener quién lea su salida, y la corrida termina como «Jig se cerró mientras
+corría y no vio cómo terminó».
+
+**Tests.** `stop_escalates_to_kill_when_signals_are_ignored` lanza un `sh` real que ignora INT y
+TERM y verifica que muere por SIGKILL; `a_saved_running_run_survives_only_with_a_live_process`
+cubre la decisión de arranque con la verificación de vida inyectada.
+
+### `90ac00d` fix(terminal): un split recién abierto se guarda al momento
+
+**Causa.** La sesión se guarda con 300 ms de pausa (`debouncedStorage`) y al cerrar la ventana por
+`pagehide`, que con ⌘Q no está garantizado en WKWebView. Un split sin guardar es una terminal que
+`startHerdrPrune` cierra al reabrir.
+
+**Cambio.** `flushSaves()` en `store.ts` y una suscripción: cuando cambia `splits`, se escribe ya.
+El `pagehide` que había se queda.
+
+**Líneas no obvias.** `queueMicrotask`: `persist` deja el valor pendiente después de avisar a los
+suscriptores; escribir en el mismo tick guardaría el estado anterior.
+
+### `7c5502d` fix(github): si gh falla, el PR se muestra como dato viejo y dice por qué
+
+**Causa.** `loadPr` (`src/github.ts`) mandaba el error a la consola y dejaba el PR anterior como
+si fuera el estado actual.
+
+**Cambio.** La entrada del PR guarda `error` y `okAt` (última respuesta buena). El botón del PR en
+el encabezado se atenúa, suma un ícono de aviso y el tooltip dice el error y de cuándo es el dato.
+Las pestañas hermanas reciben lo mismo. No hay toast.
+
+### `c6e10a8` feat(ci) y `0c84666` feat(docker): consultar solo mientras se ve (decisión 10)
+
+**Cambio.**
+
+- `src/lib/useVisiblePoll.ts` (nuevo): un intervalo que solo consulta si la ventana está visible y
+  el elemento indicado ocupa lugar en pantalla (`getClientRects`). Cubre ventana minimizada, otra
+  vista encima y panel cerrado.
+- **PR**: con checks corriendo se pide cada 30 s (`PR_PENDING_TTL_MS`); si no, cada 90 s como
+  antes. Solo con el encabezado a la vista.
+- **CI** (`CiSection.tsx`): con corridas en curso, cada 30 s (antes 20 s) y solo con el tablero a
+  la vista.
+- **Docker** (`DockerSection.tsx`): cada 10 s con el tablero a la vista. Antes solo se leía al
+  abrir. Solo sondea si Docker respondió alguna vez, para no lanzar un proceso que falla cada 10 s.
+- **Errores**: `useKeyedLoad` devuelve `loadedAt`; `LoadError` muestra en la sección
+  «No pude actualizar (datos de hace 2 min): …». Docker ya no desaparece si falla con contenedores
+  a la vista. El botón Actualizar del CI dice de cuándo son los datos.
+
+**Sin cambios a propósito.** El vigía de PRs en segundo plano (cada 5 min, todos los proyectos) y
+`ciWatch.ts` (tras un `git push` de Claude, cada 20 s hasta 45 min) siguen igual: existen para
+avisarte con la ventana en segundo plano, y atarlos a la visibilidad los rompería.
+
+### Lo que no hice en la tercera pasada
+
+- **⌘K para limpiar el scrollback**: choca. ⌘K abre la paleta (`src/hotkeys.ts`) desde cualquier
+  lado, terminal incluida. No lo toqué; si lo querés, hay que elegir otro atajo o mover la paleta.
+- **PR base** (decisión 6): sin tocar, lo decidís vos.
+- **Cola de pedidos entre agentes**: sin tocar, como pediste.
+- **Reporte a herdr**: escrito en `docs/herdr-bug-report.md`, sin enviar.
+
+### Verificado y sin verificar (tercera pasada)
+
+| Qué | Cómo | Resultado |
+|---|---|---|
+| Esc sin foco no llega a la PTY; con foco sí | Chromium + backend de mentira | como se esperaba |
+| ⌘V sin foco pega una vez, por xterm | Chromium + backend de mentira | `pty_write("hola jig")`, una vez |
+| Flecha sin foco sigue llegando | Chromium + backend de mentira | `ESC [ A`, una vez |
+| Marcas de agua del control de flujo | `flow.test.ts` | pasa |
+| Freno en el backend | `paused_flow_holds_output_until_resumed` | pasa |
+| KILL a un proceso que ignora INT y TERM | proceso real en el test | muere por SIGKILL |
+| Decisión de arranque del harness | test con vida inyectada | pasa |
+| `registerDefaults` se lee como apagado | test en `macos.rs` | pasa |
+| PR con error de gh | `lib.test.ts` | pasa |
+
+**Sin verificar, porque necesitan la app real:**
+
+- ⌘V en WKWebView: el ítem Pegar del menú nativo podría actuar antes de que el `keydown` mueva
+  el foco. En Chromium anda.
+- Que AppKit respete `ApplePressAndHoldEnabled` registrado así (el test solo prueba que el valor
+  se lee).
+- El control de flujo con un volcado real, y cómo se siente dentro de herdr.
+- El ajuste «Usar herdr» de punta a punta, y que ⌘Q dispare o no `pagehide`.
+- Recuperar una corrida del harness tras una caída real de Jig.
+- El sondeo de CI, Docker y PR con `gh` y Docker reales (los intervalos y la visibilidad no tienen
+  test automático).
+
 ## Verificación corrida
 
 | Qué | Resultado |
 |---|---|
 | `npx tsc --noEmit` | sin errores |
-| `npx vitest run` | 16 archivos, 83 tests, todos pasan (segunda pasada incluida) |
+| `npx vitest run` | 17 archivos, 88 tests, todos pasan (tercera pasada incluida) |
 | `npm run build` | compila |
-| `cargo test` (en `src-tauri`) | 84 pasan, 14 ignorados (los `real_*` y `herdr_roundtrip`, no los corrí) |
+| `cargo test` (en `src-tauri`) | 90 pasan, 14 ignorados (los `real_*` y `herdr_roundtrip`, no los corrí) |
 | `cargo clippy --all-targets` | 1 aviso, anterior a esta rama (`git.rs:250`, `collapsible_if`) |
 | Teclado en Chromium + backend de mentira | 16 casos, todos como se esperaba |
 | herdr real (sesión aparte) | flechas, DECCKM, Ctrl+B, PgUp, rueda, nombre del proceso |
@@ -427,12 +632,13 @@ sitio); el detalle de `_keyDown`/`keypress` lo leí del código en `node_modules
 
 - El árbol de archivos y los archivos abiertos no se reconcilian al volver a la ventana (git sí).
 - `Timeline`, `BranchPicker` y `SearchView` cargan al abrirse y no escuchan al watcher.
-- `github.ts`: si `gh` falla, el PR viejo se sigue mostrando sin indicar el error (solo queda en
-  la consola). Mostrarlo necesita un lugar en la interfaz.
-- `harness.rs:455`: al abrir, las corridas que estaban en curso se marcan fallidas sin mirar si el
-  proceso sigue vivo. `:726`: detener manda INT y TERM, nunca KILL.
+- ~~`github.ts`: si `gh` falla, el PR viejo se sigue mostrando sin indicar el error.~~ Arreglado
+  en la tercera pasada (`7c5502d`).
+- ~~`harness.rs`: corridas marcadas fallidas sin mirar el proceso; detener nunca manda KILL.~~
+  Arreglado en la tercera pasada (`fb7ec40`).
 - `git.rs:328`: un repo cuyo `git status` falla desaparece de la lista sin aviso.
-- `DockerSection.tsx:93/98`: no se refresca solo y con error la sección desaparece.
+- ~~`DockerSection.tsx`: no se refresca solo y con error la sección desaparece.~~ Arreglado en
+  la tercera pasada (`0c84666`).
 - `CiSection.tsx:47`: sin corridas en curso no sondea; un push desde la terminal no aparece solo.
 - `peers.ts`: la cola de pedidos entre agentes vive en memoria y el archivo se borra al leerlo
   (`claude_bridge.rs`, `read_peer`): una recarga del WebView los pierde. Un turno cortado con Esc
@@ -444,10 +650,10 @@ sitio); el detalle de `_keyDown`/`keypress` lo leí del código en `node_modules
 - **La búsqueda (⌘F) y el scrollback de xterm no sirven dentro de herdr.** herdr dibuja en pantalla
   alternativa, así que xterm no guarda historial: ⌘F solo encuentra lo que está en pantalla, y el
   historial es el de herdr (rueda o PgUp). Viene con usar herdr.
-- **Sin control de flujo.** `pump_output` (`pty.rs`) manda todo lo que lee y `term.write` lo
+- **Sin control de flujo** (arreglado en la tercera pasada, `c913136`). `pump_output` (`pty.rs`) manda todo lo que lee y `term.write` lo
   encola; xterm descarta lo que pase de 50 MB pendientes (`DISCARD_WATERMARK` en su `WriteBuffer.ts`). Con un `cat` de un archivo enorme podría
   perderse salida. Arreglarlo necesita pausar la lectura en el backend.
-- **⌘V sin foco en nada no pega en la terminal** (las teclas con ⌘ no se redirigen, ver decisión 3).
+- ~~**⌘V sin foco en nada no pega en la terminal.**~~ Arreglado en la tercera pasada (`e6ac9de`).
 - **Eventos de foco (`CSI ?1004`)**: medido: aunque el programa de adentro los pida, herdr no los
   pide a la terminal de afuera, así que xterm nunca los manda. Es de herdr y no rompe nada.
 - **Ancho de emoji**: Jig usa Unicode 11 en xterm; dentro de herdr el ancho lo calcula herdr. Si
@@ -470,28 +676,29 @@ modo desarrollo (`main.tsx:6-14`).
 
 ## Decisiones abiertas
 
-1. **¿Queda el rodeo de DECCKM (`8962df6`)?** Arregla htop/nano/ncurses hoy. La alternativa es
-   reportarlo a herdr y esperar. Recomiendo dejarlo y reportarlo igual.
-2. **¿Querés un ajuste "no usar herdr"?** Hoy, si herdr está instalado, se usa siempre. Los tres
-   problemas de teclado de herdr (flechas, Ctrl+B, PgUp) desaparecen con la PTY directa, a cambio de
-   que las terminales no sobrevivan a cerrar Jig.
-3. **Tab, Enter y Esc sin foco van a la terminal** (`0a4c6a3`). Enter confirma lo que Claude tenga
-   seleccionado y Esc corta su turno, igual que si la terminal tuviera el foco. Si preferís que Tab
-   recorra la interfaz, o que Esc no se reenvíe, es una condición más en `keyRoute`.
-4. **Reconciliar al volver a la ventana lanza un `git status` por proyecto** y, con herdr, un
-   `herdr pane process-info` por proyecto con Claude vivo. Con muchos proyectos convendría limitarlo
-   al activo.
-5. **Harness**: escalar a KILL y revisar si el proceso sigue vivo al abrir. Cambia comportamiento de
-   corridas en curso; no lo hice sin preguntarte.
-6. **PR base.** La rama sale de `fix/clics-terminal`; `CONTRIBUTING.md` pide PRs contra `main`.
-7. **Mantener una tecla apretada.** En el WebView de macOS, mantener una letra con variantes
-   acentuadas (a, e, i, o, u, n, c, l, s…) abre el menú de acentos en vez de repetirla; Terminal,
-   iTerm y VS Code lo apagan. Se apaga para Jig con
-   `defaults write dev.jig.ide ApplePressAndHoldEnabled -bool false` y reiniciando la app. Afecta
-   a toda la app (editor e inputs incluidos), por eso no lo puse yo. Probalo a mano; si te sirve,
-   se puede dejar fijo desde el arranque.
-8. **⌘V sin foco → terminal.** Es ampliar la regla de la decisión 3 a una tecla con ⌘.
-9. **Control de flujo** entre la PTY y xterm (ver "no arreglado"): vale la pena solo si te pasa de
-   perder salida con volcados enormes.
-10. **Errores de `gh`, Docker y CI en la interfaz.** Hoy quedan en la consola o la sección
-    desaparece. Mostrarlos necesita decidir dónde y cómo.
+Estado después de la tercera pasada. Solo la 6 sigue abierta.
+
+1. **Rodeo de DECCKM** — resuelta: queda. El reporte para herdr está escrito en
+   `docs/herdr-bug-report.md` y no se envió.
+2. **Ajuste «Usar herdr»** — resuelta (`566e578`, `5291896`): prendido por defecto; apagado, PTY
+   directa.
+3. **Tab, Enter y Esc sin foco** — resuelta (`639a9ee`): Tab, Enter y flechas van a la terminal;
+   Esc no.
+4. **Reconciliar al volver a la ventana** — resuelta (`aed7e52`): solo el proyecto activo; los
+   demás al cambiar a ellos.
+5. **Harness** — resuelta (`fb7ec40`): escala a KILL y al abrir mira si el proceso vive.
+6. **PR base** — **abierta.** La rama sale de `fix/clics-terminal`; `CONTRIBUTING.md` pide PRs
+   contra `main`.
+7. **Mantener una tecla apretada** — resuelta (`08f8324`): apagado desde el arranque con
+   `registerDefaults`.
+8. **⌘V sin foco** — resuelta (`e6ac9de`).
+9. **Control de flujo** — resuelta (`c913136`).
+10. **Errores de `gh`, Docker y CI** — resuelta (`7c5502d`, `c6e10a8`, `0c84666`): en la sección
+    que tiene el dato, con la hora; sondeo solo mientras se ve.
+
+Quedan dos preguntas nuevas, menores:
+
+- **Terminales que quedan en herdr con el ajuste apagado.** Hoy siguen corriendo hasta que lo
+  vuelvas a prender o uses «Detener todos los agentes». Si preferís que se cierren solas, es una
+  línea en `startHerdrPrune`, pero corta lo que esté trabajando.
+- **⌘K para limpiar la terminal** necesita otro atajo: ⌘K es la paleta.
