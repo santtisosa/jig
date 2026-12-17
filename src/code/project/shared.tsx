@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 
 import { errorText, type Project, type RepoChanges } from "../../api";
 import { useGit } from "../../gitStore";
+import { relativeTime } from "../../lib/time";
 
 /** Tope de texto que se le pega a Claude (un log entero ahoga el contexto). */
 export const MAX_PROMPT_CHARS = 20_000;
@@ -73,10 +74,11 @@ export function RepoState({ isLoading, error, hasRepo }: { isLoading: boolean; e
  * después de que la clave cambió se descarta: no pisa a la nueva.
  */
 export function useKeyedLoad<T>(key: string | null, fetcher: (() => Promise<T>) | null) {
-  const [state, setState] = useState<{ key: string | null; data: T | null; error: string | null }>({
+  const [state, setState] = useState<{ key: string | null; data: T | null; error: string | null; loadedAt: number }>({
     key: null,
     data: null,
     error: null,
+    loadedAt: 0,
   });
   const seq = useRef(0);
   const fetcherRef = useRef(fetcher);
@@ -86,7 +88,7 @@ export function useKeyedLoad<T>(key: string | null, fetcher: (() => Promise<T>) 
     if (!key || !run) return;
     const mine = ++seq.current;
     run()
-      .then((data) => mine === seq.current && setState({ key, data, error: null }))
+      .then((data) => mine === seq.current && setState({ key, data, error: null, loadedAt: Date.now() }))
       .catch((e: unknown) => mine === seq.current && setState((s) => ({ ...s, key, error: errorText(e) })));
   }, [key]);
   useEffect(() => {
@@ -94,7 +96,27 @@ export function useKeyedLoad<T>(key: string | null, fetcher: (() => Promise<T>) 
   }, [load]);
   // Datos de otra clave (otro repo o rama) no se muestran mientras llega lo nuevo.
   const isCurrent = state.key === key;
-  return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, reload: load };
+  // `loadedAt`: cuándo llegó `data`. Si después hubo un error, `data` es de esa hora.
+  return {
+    data: isCurrent ? state.data : null,
+    error: isCurrent ? state.error : null,
+    loadedAt: isCurrent && state.data !== null ? state.loadedAt : 0,
+    reload: load,
+  };
+}
+
+/** Selector del tablero de Proyecto: lo que tiene que verse para que valga la pena consultar. */
+export const PROJECT_VIEW = ".project-view";
+
+/** Error de una sección, en la sección: si hay datos viejos a la vista, dice de cuándo son. */
+export function LoadError({ error, loadedAt }: { error: string | null; loadedAt: number }) {
+  if (!error) return null;
+  return (
+    <Note tone="error">
+      {loadedAt > 0 && `No pude actualizar (datos de ${relativeTime(loadedAt)}): `}
+      {error}
+    </Note>
+  );
 }
 
 interface RepoTabsProps {

@@ -22,7 +22,8 @@ import { openLink } from "../lib/openLink";
 
 import type { Project, RepoChanges } from "../api";
 import { useGit } from "../gitStore";
-import { PR_TTL_MS, useGithub } from "../github";
+import { PR_PENDING_TTL_MS, PR_TTL_MS, useGithub } from "../github";
+import { useVisiblePoll } from "../lib/useVisiblePoll";
 import { relativeTime } from "../lib/time";
 import { totals } from "../lib/gitStatus";
 import { tildify } from "../lib/paths";
@@ -116,15 +117,16 @@ function PullRequestPill({ project }: { project: Project }) {
   const repo = repos?.length === 1 ? repos[0] : null;
   const branch = repo?.branch.head;
 
-  useEffect(() => {
-    if (!repo || !branch) return;
-    loadPr(project.name, repo.root, branch);
-    const timer = setInterval(() => loadPr(project.name, repo.root, branch), PR_TTL_MS);
-    return () => clearInterval(timer);
-    // `branch` en las deps: un checkout busca el PR de la rama nueva.
-  }, [project.name, repo?.root, branch, loadPr]);
-
   const pr = entry?.pr;
+  // Checks corriendo: cada 30 s; si no, cada 90 s. Solo con el encabezado a la vista.
+  const ttlMs = pr?.checks === "pending" ? PR_PENDING_TTL_MS : PR_TTL_MS;
+  const load = () => {
+    if (repo && branch) loadPr(project.name, repo.root, branch, [], ttlMs);
+  };
+  // `branch` en las deps: un checkout busca el PR de la rama nueva.
+  useEffect(load, [project.name, repo?.root, branch, loadPr]);
+  useVisiblePoll(Boolean(repo && branch), ttlMs, ".project-header", load);
+
   if (!repo || !pr) return null;
   const Icon = pr.state === "MERGED" ? GitMerge : pr.is_draft ? GitPullRequestDraft : GitPullRequest;
   const check = pr.checks === "none" ? null : CHECKS[pr.checks];

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   CircleCheck,
   CircleDashed,
@@ -14,13 +14,14 @@ import { openLink } from "../../lib/openLink";
 import { ciFailedLog, ciRerunFailed, ciRuns, errorText, type CiRun, type Project } from "../../api";
 import { askClaude } from "../../lib/askClaude";
 import { relativeTime } from "../../lib/time";
+import { useVisiblePoll } from "../../lib/useVisiblePoll";
 import { LogViewer } from "../../ui/LogViewer";
 import { Spinner } from "../../ui/primitives";
 import { toast } from "../../ui/toast";
-import { clip, Note, RepoState, RepoTabs, Section, useKeyedLoad, useRepoChoice } from "./shared";
+import { clip, LoadError, Note, PROJECT_VIEW, RepoState, RepoTabs, Section, useKeyedLoad, useRepoChoice } from "./shared";
 
-/** Mientras algo corre se vuelve a mirar seguido; si no, solo al abrir o actualizar. */
-const RUNNING_POLL_MS = 20_000;
+/** Mientras algo corre y el tablero se ve, se vuelve a mirar; si no, solo al abrir o actualizar. */
+const RUNNING_POLL_MS = 30_000;
 const ICON = { size: 14, strokeWidth: 1.75 } as const;
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 
@@ -39,15 +40,11 @@ export function CiSection({ project }: { project: Project }) {
   const root = repo?.root ?? null;
   const branch = repo?.branch.head ?? null;
   const key = root && branch ? `${root}@${branch}` : null;
-  const { data: runs, error, reload } = useKeyedLoad(key, root && branch ? () => ciRuns(root, branch) : null);
+  const { data: runs, error, loadedAt, reload } = useKeyedLoad(key, root && branch ? () => ciRuns(root, branch) : null);
   const [logRun, setLogRun] = useState<CiRun | null>(null);
 
   const isRunning = runs?.some((r) => r.status !== "completed") ?? false;
-  useEffect(() => {
-    if (!isRunning) return;
-    const timer = setInterval(reload, RUNNING_POLL_MS);
-    return () => clearInterval(timer);
-  }, [isRunning, reload]);
+  useVisiblePoll(isRunning, RUNNING_POLL_MS, PROJECT_VIEW, reload);
 
   const rerun = (run: CiRun) => {
     if (!root) return;
@@ -77,7 +74,13 @@ export function CiSection({ project }: { project: Project }) {
       }
       actions={
         key ? (
-          <button type="button" className="icon-btn" aria-label="Actualizar CI" title="Actualizar" onClick={reload}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Actualizar CI"
+            title={loadedAt > 0 ? `Actualizar · datos de ${relativeTime(loadedAt)}` : "Actualizar"}
+            onClick={reload}
+          >
             <RefreshCw size={13} strokeWidth={1.75} aria-hidden />
           </button>
         ) : undefined
@@ -86,7 +89,7 @@ export function CiSection({ project }: { project: Project }) {
       <RepoTabs repos={repos} current={root ?? undefined} onChoose={choose} />
       <RepoState isLoading={isLoading} error={gitError} hasRepo={Boolean(repo)} />
       {repo && !branch && <Note>HEAD separado: no hay rama para buscar corridas.</Note>}
-      {error && <Note tone="error">{error}</Note>}
+      <LoadError error={error} loadedAt={loadedAt} />
       {runs?.length === 0 && <Note>No hay corridas de GitHub Actions para {branch}.</Note>}
       {!runs && !error && key && <Note>Buscando corridas…</Note>}
       {runs?.map((run) => (

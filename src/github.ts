@@ -8,6 +8,8 @@ import { errorText, githubPr, githubSummary, type ContributionDay, type GithubSu
 const SUMMARY_TTL_MS = 10 * 60_000;
 /** El PR (checks, review) cambia seguido: cada 90 s para el proyecto que mirás. */
 export const PR_TTL_MS = 90_000;
+/** Con checks corriendo el resultado está por llegar: se mira más seguido. */
+export const PR_PENDING_TTL_MS = 30_000;
 const PR_TTL_SLACK_MS = 10_000;
 
 export type GithubError = "gh-missing" | "gh-no-auth" | string;
@@ -32,7 +34,8 @@ interface GithubState {
   loadSummary: (force?: boolean) => void;
   /** `branch`: si cambió desde el último pedido, se descarta el PR viejo y se pide ya. */
   /** `siblings`: otras pestañas con el mismo repo y rama; reciben la misma respuesta. */
-  loadPr: (key: string, path: string, branch: string, siblings?: readonly string[]) => void;
+  /** `ttlMs`: cada cuánto vale la pena volver a preguntar (más corto con checks corriendo). */
+  loadPr: (key: string, path: string, branch: string, siblings?: readonly string[], ttlMs?: number) => void;
 }
 
 /** Lunes de esta semana en tu zona horaria, `YYYY-MM-DD`. */
@@ -63,11 +66,11 @@ export const useGithub = create<GithubState>()((set, get) => ({
       .finally(() => set({ isLoading: false }));
   },
 
-  loadPr: (key, path, branch, siblings = []) => {
+  loadPr: (key, path, branch, siblings = [], ttlMs = PR_TTL_MS) => {
     const cached = get().prs[key];
     const force = cached?.branch !== branch;
-    // Margen: `at` se marca al responder, y el intervalo de 90 s caería justo antes.
-    if (!force && cached && Date.now() - cached.at < PR_TTL_MS - PR_TTL_SLACK_MS) {
+    // Margen: `at` se marca al responder, y el intervalo caería justo antes.
+    if (!force && cached && Date.now() - cached.at < ttlMs - PR_TTL_SLACK_MS) {
       // La pestaña que mirás se refresca sola y siempre está al día: las hermanas igual
       // tienen que recibir lo que ya se sabe.
       if (siblings.length > 0) set((s) => ({ prs: withSiblings(s.prs, cached, siblings) }));
