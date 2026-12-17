@@ -50,7 +50,9 @@ export function useGlobalHotkeys(): void {
         return handled();
       }
       // Nadie tiene el foco (clic en un botón, paleta cerrada, vuelta de otra vista): a la terminal.
-      if (sendKeyToTerminal(e, s.route === "workspace" && !s.isPaletteOpen)) return;
+      // No con Actividad/Configuración de un bot encima: taparían la terminal que recibe la tecla.
+      const isTerminalInView = !s.activeProject || (s.botTab[s.activeProject] ?? "work") === "work";
+      if (sendKeyToTerminal(e, s.route === "workspace" && !s.isPaletteOpen && isTerminalInView)) return;
       if (!e.metaKey || e.altKey || e.ctrlKey) return;
 
       const key = e.key.toLowerCase();
