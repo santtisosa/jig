@@ -223,7 +223,17 @@ pub fn close_pane(bin: &Path, pane: &str) -> Result<(), String> {
 /// Nombre del proceso en primer plano del panel (ej. `claude`, `zsh`).
 pub fn foreground(bin: &Path, pane: &str) -> Result<Option<String>, String> {
     let info = cli(bin, &["pane", "process-info", "--pane", pane])?;
-    Ok(info["process_info"]["foreground_processes"][0]["name"].as_str().map(str::to_string))
+    Ok(group_leader_name(&info["process_info"]))
+}
+
+/// herdr lista todo el grupo en primer plano, hijos incluidos y sin orden fijo (Claude con
+/// un servidor MCP daba `node`, o `sleep`). El que cuenta es el líder del grupo, igual que
+/// en la PTY directa (`process_group_leader`). Sin líder en la lista, el primero.
+fn group_leader_name(info: &Value) -> Option<String> {
+    let processes = info["foreground_processes"].as_array()?;
+    let leader = info["foreground_process_group_id"].as_u64();
+    let found = processes.iter().find(|p| leader.is_some() && p["pid"].as_u64() == leader).or(processes.first())?;
+    found["name"].as_str().map(str::to_string)
 }
 
 /// Etiquetas (`key`) de todas las terminales de Jig vivas en herdr.
@@ -303,6 +313,18 @@ mod tests {
         let missing = r#"{"error":{"code":"pane_not_found","message":"pane w9:p9 not found"},"id":"cli:pane:get"}"#;
         assert_eq!(parse_reply(missing).unwrap_err(), "pane_not_found: pane w9:p9 not found");
         assert!(parse_reply("").is_err());
+    }
+
+    #[test]
+    fn foreground_is_the_group_leader_not_its_children() {
+        let info: Value = serde_json::from_str(
+            r#"{"foreground_process_group_id":78136,"foreground_processes":[{"pid":78137,"name":"sleep"},{"pid":78136,"name":"claude.exe"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(group_leader_name(&info).as_deref(), Some("claude.exe"));
+        let alone: Value = serde_json::from_str(r#"{"foreground_processes":[{"pid":1,"name":"zsh"}]}"#).unwrap();
+        assert_eq!(group_leader_name(&alone).as_deref(), Some("zsh"));
+        assert_eq!(group_leader_name(&Value::Null), None);
     }
 
     #[test]
