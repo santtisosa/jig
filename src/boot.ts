@@ -3,6 +3,7 @@ import { errorText, loadConfig, watchStart, type Config } from "./api";
 import { useGit } from "./gitStore";
 import { useGithub } from "./github";
 import { useJig } from "./store";
+import { toast } from "./ui/toast";
 
 /** Errores del webview → log en disco (en el .app no hay consola a mano). */
 export function forwardErrors(log: (level: string, message: string) => void): void {
@@ -76,7 +77,11 @@ export function applyConfig(config: Config): void {
   watchStart((paths) => {
     pushFsChanges(paths);
     useGit.getState().refreshTouched(useJig.getState().config?.projects ?? [], paths);
-  }).catch((e: unknown) => console.error("[jig] el watcher no arrancó", e));
+  }).catch((e: unknown) => {
+    console.error("[jig] el watcher no arrancó", e);
+    // Sin watcher nada se actualiza solo: que se sepa, en vez de mostrar datos viejos callado.
+    toast.error("No pude vigilar tus archivos", `Los cambios no se van a ver solos hasta reiniciar Jig. ${errorText(e)}`);
+  });
   for (const project of config.projects) useGit.getState().refresh(project);
 }
 
