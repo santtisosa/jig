@@ -1,7 +1,7 @@
 # Revisión: estados reales y teclado de la terminal
 
 Rama `fix/estados-reales-y-teclado`, creada desde `fix/clics-terminal` (`b1a6d06`). Doce commits de
-código más este documento. Nada se pusheó ni se mergeó.
+código en la primera pasada y diez en la segunda, más este documento. Nada se pusheó ni se mergeó.
 
 Cómo se probó cada cosa está al final de cada commit. Resumen de lo que **no** pude probar: la app
 real (Tauri + WKWebView). Las pruebas de teclado corrieron en Chromium con el backend de mentira
@@ -261,12 +261,141 @@ de figurar "Libre". (c) `/exit`: el medidor de contexto desaparece. (d) `npx vit
 
 ---
 
+## Segunda pasada
+
+Arreglos de la lista "no arreglado" que no cambian trabajo en curso ni tocan las decisiones
+abiertas (diez commits; tres corrigen a otro de esta misma pasada y están anotados junto a él), y
+una revisión más a fondo de la terminal contra herdr real.
+
+### `fb3246b` fix(código): no se pierde un lote del watcher si llegan dos seguidos
+
+**Qué pasaba.** El store guarda solo el último lote (`store.ts:446`, `pushFsChanges`) y
+`useFsChange` lo leía dentro de un efecto de React disparado por `fsSeq`. Si llegaban dos lotes
+antes de que React corriera el efecto, el efecto corría una vez y leía el segundo: el primero se
+perdía y ese archivo quedaba viejo en el árbol, el editor o el diff.
+
+**Qué cambió.** `src/code/useFsChange.ts` entero (15 líneas): se suscribe al store con
+`useJig.subscribe`, que avisa de forma síncrona en cada `set`.
+
+**Lo no obvio.** `callback.current = onChange` en cada render: la suscripción se crea una vez, pero
+siempre llama a la función del último render (que cierra sobre el `path` actual). Como efecto
+lateral, los avisos ahora llegan en el momento, sin esperar a un render.
+
+**Cómo verificar.** `npx vitest run src/store` (dos lotes seguidos llegan los dos). A mano: que un
+agente escriba muchos archivos seguidos y el árbol quede completo sin tocar nada.
+
+### `71fadd3` fix(agentes): los límites de la cuenta no muestran un porcentaje ya vencido
+
+**Qué pasaba.** `limits` (`agent.ts`) se actualiza solo con la statusline de Claude. Pasada la hora
+de renovación de la ventana de 5 horas, el encabezado (`HeaderIndicators.tsx`) y Agentes
+(`AgentsView.tsx`) seguían mostrando el porcentaje viejo hasta la próxima respuesta.
+
+**Qué cambió.** `freshLimits(limits, now)` en `agent.ts`: una ventana cuya hora de renovación ya
+pasó queda sin porcentaje y se muestra "—". Las dos vistas la usan.
+
+**Lo no obvio.** Se muestra "—" y no 0 %: no sabemos cuánto se usó desde la renovación (puede
+haberse usado desde otra máquina). En Agentes, `?? 0` mostraba "0%" cuando no había dato;
+ahora también es "—" (`pctText`).
+
+**Corrección `1646260`.** La primera versión calculaba con `Date.now()` al dibujar; con Claude
+quieto nada volvía a dibujar el medidor cuando pasaba la hora. Ahora usa `useNow()` (`lib/time.ts`,
+el reloj de un segundo que ya usaba Agentes).
+
+**Cómo verificar.** `npx vitest run src/agent` cubre la función. A mano: dejar pasar la hora de
+renovación sin usar Claude; el porcentaje pasa a "—" solo. El redibujo por reloj no lo probé en la app.
+
+### `2f03636` fix(harness): el tablero dice cuándo no pudo leer las tareas y no pisa avisos con la foto inicial
+
+**Qué pasaba.** (1) Si `harness_watch` fallaba, `harness/store.ts` ponía `isReady: true` con la
+lista vacía y `HarnessView.tsx:101` mostraba "Nada corriendo". (2) La respuesta de `harness_watch`
+(la foto de todas las tareas) reemplazaba la lista entera; un aviso que hubiera llegado antes por el
+canal —una tarea que terminó justo al abrir— quedaba pisado por la foto, más vieja.
+
+**Qué cambió.** `error` en el store, que el tablero muestra en lugar del texto de vacío; y
+`mergeSnapshot`: para una misma tarea gana lo que llegó por el canal.
+
+**Cómo verificar.** `npx vitest run src/harness`. El caso real de la carrera es angosto y no lo pude
+provocar.
+
+### `d33272c` fix(github): el PR se actualiza en todas las pestañas que comparten repo y rama
+
+**Qué pasaba.** `startPrWatcher` (`github.ts`) agrupa las pestañas por repo+rama para no llamar a
+`gh` varias veces, pero guardaba la respuesta solo bajo el nombre de la primera. Las demás pestañas
+del monorepo se quedaban con lo que habían cargado la última vez que las miraste (por ejemplo,
+"abierto" después del merge).
+
+**Qué cambió.** `prGroups` arma los grupos (primera pestaña + `siblings`) y `loadPr` escribe la
+misma respuesta en todas.
+
+**Corrección `30b191d`.** La pestaña que estás mirando refresca su PR sola (`ProjectHeader.tsx:119`),
+así que el vigía la encontraba al día, salía antes de consultar y las hermanas no recibían nada.
+Ahora en esa salida temprana también se les copia lo que ya se sabe (`withSiblings`).
+
+**Cómo verificar.** `npx vitest run src/lib` (`prGroups`, `withSiblings` y el caso de la entrada
+fresca). A mano: dos proyectos del mismo monorepo y rama; mergeá el PR y esperá 5 minutos sin abrir
+el segundo.
+
+### `500afcc` + `3318a92` fix(sidebar): un bot sin señal de Claude lo dice
+
+**Qué pasaba.** `ProjectRow.tsx:192` mostraba "Arrancando…" siempre que no había señal de Claude,
+también después de un `/exit` o un crash. Era una suposición.
+
+**Qué cambió.** El texto. Primero puse "Claude no corre" (`500afcc`) y lo corregí (`3318a92`): `live`
+solo se prende con hooks o statusline, así que con el puente apagado en Ajustes un Claude que sí
+corre no da señal. Quedó "Sin señal de Claude", que es lo único que Jig sabe. Si preferís otro
+texto, es esa línea.
+
+### `350485e` fix(código): el árbol filtrado se actualiza cuando cambian los archivos
+
+**Qué pasaba.** `FilterResults` (`FileTree.tsx`) pedía la lista de archivos una vez, al escribir el
+filtro. Un archivo que Claude creaba o borraba después no entraba ni salía de los resultados.
+
+**Qué cambió.** Escucha al watcher (`useFsChange`) y vuelve a listar si el cambio cae en el proyecto.
+
+**Cómo verificar.** Con un filtro escrito, `touch nuevo-archivo.ts` en la terminal: aparece.
+No probado en la app.
+
+### `17618dd` fix: si el watcher no arranca, Jig lo avisa
+
+**Qué pasaba.** El fallo de `watch_start` quedaba en la consola (`boot.ts`) y la interfaz seguía
+mostrando datos que ya no se iban a actualizar solos.
+
+**Qué cambió.** Un aviso de error en la app. No se puede provocar fácil a mano; solo `tsc`.
+
+### Lo que revisé de la terminal y está bien
+
+Medido contra herdr 0.9.1 real (sesión aparte, ya detenida), escribiéndole a herdr directamente.
+Esto prueba el tramo herdr → programa; **no** el tramo de Jig (xterm, `onPaste`, el retardo del
+re-medido), que solo leí:
+
+- **Pegado.** Con el programa en modo "bracketed paste" las marcas llegan intactas; sin ese modo
+  herdr las saca (no aparece `^[[200~` en programas que no lo entienden). Un pegado de 120 000 bytes
+  llega completo y en orden (mismo hash).
+- **Acentos y emoji tipeados** (`áéíóú ñ ¿¡ 😀 日本`): llegan byte a byte iguales.
+- **Cambio de tamaño.** El programa ve cada tamaño nuevo y termina en el correcto, también con
+  varios cambios seguidos (arrastrar un divisor).
+- **Rueda y clic** antes de una tecla no dejan a herdr en un estado que se coma las flechas.
+
+No revisados (ni medidos ni leídos a fondo): ⌘K como "limpiar pantalla" (en Jig ⌘K abre la paleta,
+no hay limpiar), los links dentro de herdr (OSC 8 y URLs sueltas) y copiar una selección dentro de
+herdr más allá de lo que ya cubre `mouseOverride.ts`.
+
+En el arranque leí `store.ts` (qué se guarda y cómo se mezcla), `terminal/herdr.ts` (la limpieza
+de paneles) y `keys.ts`: no encontré estado falso. Un caso límite: los splits se guardan con retardo;
+si abrís un split y cerrás Jig en ese instante, al reabrir la limpieza cierra su panel de herdr.
+
+Leído en el código, sin poder probarlo en la app: Option+letra para acentos (xterm lo deja pasar
+como composición mientras "Option es Meta" esté apagado en Ajustes), el pegado de archivos e
+imágenes (`TerminalPane.tsx`, `onPaste`) y la selección con el mouse.
+
+---
+
 ## Verificación corrida
 
 | Qué | Resultado |
 |---|---|
 | `npx tsc --noEmit` | sin errores |
-| `npx vitest run` | 15 archivos, 77 tests, todos pasan |
+| `npx vitest run` | 16 archivos, 83 tests, todos pasan (segunda pasada incluida) |
 | `npm run build` | compila |
 | `cargo test` (en `src-tauri`) | 84 pasan, 14 ignorados (los `real_*` y `herdr_roundtrip`, no los corrí) |
 | `cargo clippy --all-targets` | 1 aviso, anterior a esta rama (`git.rs:250`, `collapsible_if`) |
@@ -296,27 +425,45 @@ sitio); el detalle de `_keyDown`/`keypress` lo leí del código en `node_modules
 
 **Estados** (de la auditoría; cada uno con su lugar)
 
-- `store.ts:446` + `useFsChange.ts`: `fsChanged` se reemplaza, no se acumula. Dos lotes del watcher
-  antes de un render pierden el primero. Raro con el debounce de 300 ms. Arreglo: cola por `seq`.
 - El árbol de archivos y los archivos abiertos no se reconcilian al volver a la ventana (git sí).
-- `FileTree` con filtro (`FilterResults`), `Timeline`, `BranchPicker` y `SearchView` cargan al
-  abrirse y no escuchan al watcher.
-- `agent.ts`: los límites de la cuenta (`limits`) no vencen; pasado el reinicio de las 5 horas se
-  sigue mostrando el porcentaje viejo hasta la próxima statusline.
-- `github.ts:68`: si `gh` falla, el PR viejo se sigue mostrando sin indicar el error; las pestañas
-  que comparten repo y rama no reciben el refresco del watcher (`:128`).
-- `harness/store.ts:52`: si `harness_watch` falla, el tablero dice "Nada corriendo".
+- `Timeline`, `BranchPicker` y `SearchView` cargan al abrirse y no escuchan al watcher.
+- `github.ts`: si `gh` falla, el PR viejo se sigue mostrando sin indicar el error (solo queda en
+  la consola). Mostrarlo necesita un lugar en la interfaz.
 - `harness.rs:455`: al abrir, las corridas que estaban en curso se marcan fallidas sin mirar si el
   proceso sigue vivo. `:726`: detener manda INT y TERM, nunca KILL.
 - `git.rs:328`: un repo cuyo `git status` falla desaparece de la lista sin aviso.
 - `DockerSection.tsx:93/98`: no se refresca solo y con error la sección desaparece.
 - `CiSection.tsx:47`: sin corridas en curso no sondea; un push desde la terminal no aparece solo.
-- `ProjectRow.tsx:191`: un bot sin Claude vivo dice "Arrancando…" aunque no esté arrancando nada.
 - `peers.ts`: la cola de pedidos entre agentes vive en memoria y el archivo se borra al leerlo
   (`claude_bridge.rs`, `read_peer`): una recarga del WebView los pierde. Un turno cortado con Esc
   se marca "hecho" (`:219`).
-- `boot.ts:79`: si el watcher no arranca solo queda en la consola; la interfaz no lo dice.
 - `CommitBox.tsx:59`: el commit rápido agrega la lista de archivos de la última foto, no `git add -A`.
+
+**Terminal (segunda pasada)**
+
+- **La búsqueda (⌘F) y el scrollback de xterm no sirven dentro de herdr.** herdr dibuja en pantalla
+  alternativa, así que xterm no guarda historial: ⌘F solo encuentra lo que está en pantalla, y el
+  historial es el de herdr (rueda o PgUp). Viene con usar herdr.
+- **Sin control de flujo.** `pump_output` (`pty.rs`) manda todo lo que lee y `term.write` lo
+  encola; xterm descarta lo que pase de 50 MB pendientes (`DISCARD_WATERMARK` en su `WriteBuffer.ts`). Con un `cat` de un archivo enorme podría
+  perderse salida. Arreglarlo necesita pausar la lectura en el backend.
+- **⌘V sin foco en nada no pega en la terminal** (las teclas con ⌘ no se redirigen, ver decisión 3).
+- **Eventos de foco (`CSI ?1004`)**: medido: aunque el programa de adentro los pida, herdr no los
+  pide a la terminal de afuera, así que xterm nunca los manda. Es de herdr y no rompe nada.
+- **Ancho de emoji**: Jig usa Unicode 11 en xterm; dentro de herdr el ancho lo calcula herdr. Si
+  no coinciden, una línea con emoji nuevos puede quedar corrida una celda. No lo pude medir.
+
+**Estados (segunda pasada)**
+
+- **No hechos de la lista que me pasaron**, y por qué: *CI* (`CiSection.tsx:47` no sondea sin
+  corridas en curso) y *Docker* (`DockerSection.tsx`, no se refresca y oculta el error) necesitan
+  decidir cada cuánto sondear y dónde mostrar el error (decisión 10). *Cola de pedidos entre agentes*
+  (`peers.ts`): persistirla cambia qué pasa con pedidos en curso tras una recarga (¿se reenvían?),
+  así que es trabajo en curso y no lo toqué.
+- `ciWatch.ts`: ante el primer error de `ciRuns`, o a los 45 minutos, deja de mirar sin decir nada:
+  la notificación prometida no llega.
+- `claude_bridge.rs` (`bridge_replay`) ignora el `ts` del evento; con el arreglo de la primera
+  pasada ya no avisa ni fecha, pero "hace cuánto terminó" no se muestra tras reabrir.
 
 No encontré datos de relleno mostrados como reales: `mockBackend` solo se carga fuera de Tauri y en
 modo desarrollo (`main.tsx:6-14`).
@@ -337,3 +484,14 @@ modo desarrollo (`main.tsx:6-14`).
 5. **Harness**: escalar a KILL y revisar si el proceso sigue vivo al abrir. Cambia comportamiento de
    corridas en curso; no lo hice sin preguntarte.
 6. **PR base.** La rama sale de `fix/clics-terminal`; `CONTRIBUTING.md` pide PRs contra `main`.
+7. **Mantener una tecla apretada.** En el WebView de macOS, mantener una letra con variantes
+   acentuadas (a, e, i, o, u, n, c, l, s…) abre el menú de acentos en vez de repetirla; Terminal,
+   iTerm y VS Code lo apagan. Se apaga para Jig con
+   `defaults write dev.jig.ide ApplePressAndHoldEnabled -bool false` y reiniciando la app. Afecta
+   a toda la app (editor e inputs incluidos), por eso no lo puse yo. Probalo a mano; si te sirve,
+   se puede dejar fijo desde el arranque.
+8. **⌘V sin foco → terminal.** Es ampliar la regla de la decisión 3 a una tecla con ⌘.
+9. **Control de flujo** entre la PTY y xterm (ver "no arreglado"): vale la pena solo si te pasa de
+   perder salida con volcados enormes.
+10. **Errores de `gh`, Docker y CI en la interfaz.** Hoy quedan en la consola o la sección
+    desaparece. Mostrarlos necesita decidir dónde y cómo.
