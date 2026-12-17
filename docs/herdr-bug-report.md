@@ -27,16 +27,15 @@ in curses programs.
 
 - herdr forwards `CSI ? 1 h` / `CSI ? 1 l` to the outer terminal, so the outer terminal sends
   `ESC O A`; or
-- herdr tracks the pane's DECCKM state and rewrites `ESC [ A` ⇄ `ESC O A` on the way in (what tmux
-  does).
+- herdr tracks the pane's DECCKM state and rewrites `ESC [ A` ⇄ `ESC O A` on the way in.
 
 **Actual.** The outer terminal never receives `CSI ? 1 h` (checked by logging everything `attach`
 writes). The inner program receives `ESC [ A` verbatim; curses does not recognise it as `KEY_UP`
 and reports `ESC`, `[`, `A` as three keys. Same result whether the program starts before or after
 the attach.
 
-**Notes.** Shells and readline accept both encodings, so the bug only shows in full-screen
-programs. Home/End (`ESC O H` / `ESC O F`) behave the same way.
+**Notes.** zsh, bash and the Python REPL accepted both encodings in our tests, so the bug only
+showed in full-screen programs. Home/End were not measured without the workaround.
 
 **Workaround we ship.** After attaching, Jig turns on application cursor keys in its own terminal
 (`CSI ? 1 h`) so xterm always sends `ESC O A`. That works in zsh, bash, the Python REPL, Claude
@@ -96,4 +95,5 @@ other way to give the key to the program. A config switch would be enough.
 
 Measured in the same setup: every other key is forwarded byte for byte, bracketed paste is handled
 correctly (a 120 KB paste arrives intact), UTF-8 is intact, resize propagates, and mouse wheel and
-clicks do not disturb the keyboard afterwards.
+clicks do not disturb the keyboard afterwards. An attach client that stops reading for 6 s while
+the pane floods output (`yes`) stays connected and responsive afterwards.

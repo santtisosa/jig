@@ -397,7 +397,7 @@ sección está qué quedó sin hacer y qué no pude probar.
 
 ### `639a9ee` fix(terminal): Esc sin dueño ya no se reenvía a la terminal (decisión 3)
 
-**Causa.** `keyRoute` (`src/terminal/keyFallback.ts`) reenviaba a la terminal cualquier tecla
+**Causa.** `keyRoute` (`src/terminal/keyFallback.ts:38`) reenviaba a la terminal cualquier tecla
 especial que llegara sin foco en nada, Esc incluido. Esc corta el turno de Claude: un Esc apretado
 para cerrar otra cosa podía interrumpirlo.
 
@@ -412,7 +412,7 @@ se corta. Hacé clic en la terminal y Esc vuelve a cortar.
 **Causa.** Las teclas con ⌘ no se redirigían, así que ⌘V con el foco en `<body>` no pegaba en
 ningún lado.
 
-**Cambio.** `keyRoute` devuelve `"focus"` para ⌘V exacto (sin Shift, Ctrl ni Option). No se lee
+**Cambio.** `keyRoute` (`keyFallback.ts:34`) devuelve `"focus"` para ⌘V exacto (sin Shift, Ctrl ni Option). No se lee
 el portapapeles ni se escribe en la PTY a mano: se enfoca la terminal en el `keydown` y el evento
 `paste` nativo, que llega después, cae en el textarea de xterm.
 
@@ -427,7 +427,8 @@ ejecutarse (Claude y zsh lo reciben como pegado).
 **Causa.** `refreshGitOnFocus` (`src/gitStore.ts`) lanzaba un `git status` por proyecto en cada
 foco de la ventana.
 
-**Cambio.** Pasa a llamarse `reconcileActiveGit`: relee el proyecto activo al volver a la ventana
+**Cambio.** Pasa a llamarse `reconcileActiveGit` (`gitStore.ts:64`, conectado en
+`hotkeys.ts:133`): relee el proyecto activo al volver a la ventana
 (con el mismo margen de 5 s) y cada vez que cambiás de proyecto. Los demás siguen al día por el
 watcher y se releen cuando los abrís.
 
@@ -437,8 +438,8 @@ se actualiza al instante y el otro al cambiar a su pestaña.
 ### `566e578` + `5291896` feat(ajustes): «Usar herdr» (decisión 2)
 
 **Cambio.** Preferencia nueva `useHerdr` (prendida por defecto, como hasta ahora) con su `Toggle`
-en Configuración → Claude Code, igual que «Puente con Claude». `TerminalPane` la pasa a
-`pty_spawn` (`herdr: Option<bool>`); apagada, `pty.rs` no busca el binario de herdr y abre la PTY
+en Configuración → Claude Code (`ClaudeSection.tsx:280`), igual que «Puente con Claude».
+`TerminalPane` la pasa a `pty_spawn` (`herdr: Option<bool>`); apagada, `pty.rs:379` no busca el binario de herdr y abre la PTY
 directa. El texto dice que apagado las terminales no sobreviven a cerrar o reiniciar Jig.
 
 **Líneas no obvias.** `herdr.unwrap_or(true)`: un frontend que no manda el campo se comporta como
@@ -476,8 +477,9 @@ límite; xterm descarta lo que pase de 50 MB pendientes.
 - `src/terminal/flow.ts` (nuevo): cuenta los bytes recibidos y los descuenta en el callback de
   `term.write`. Pasados 400 KB pendientes llama a `pty_flow(id, true)`; por debajo de 50 KB,
   `pty_flow(id, false)`. Solo avisa cuando el estado cambia.
-- `pty.rs`: `Flow` (un `Mutex<bool>` y un `Condvar`). El hilo que reenvía espera en
-  `wait_until_resumed` antes de cada lote. El canal entre el lector y el reenvío pasa a ser acotado
+- `pty.rs:41`: `Flow` (un `Mutex<bool>` y un `Condvar`). El hilo que reenvía espera en
+  `wait_until_resumed` (`:57`) antes de cada lote; `pty_flow` (`:472`) es el comando.
+  `TerminalPane.tsx:265` lo conecta. El canal entre el lector y el reenvío pasa a ser acotado
   (`sync_channel`, 64 lecturas de 8 KB): con el reenvío frenado el lector se bloquea, deja de leer
   la PTY y el kernel frena al programa.
 
@@ -485,6 +487,9 @@ límite; xterm descarta lo que pase de 50 MB pendientes.
 WebView), la salida sigue sola; ese caso deja el freno sin efecto hasta que xterm se ponga al día.
 `pty_kill` suelta el freno para no dejar un hilo esperando. En terminales de herdr lo que se frena
 es el `attach`, no el programa: el programa lo frena herdr o no, según su propio buffer.
+Medido con herdr real: con `yes` corriendo, un `attach` que deja de leer 6 s sigue conectado y
+responde después. Además herdr manda cuadros ya dibujados (unos KB por segundo), así que dentro
+de herdr el freno en la práctica no llega a activarse.
 
 **Cómo verlo.** `yes` y Ctrl+C: corta enseguida. `cat` de un archivo de cientos de MB: no se
 pierde salida y la app no se cuelga.
@@ -498,16 +503,20 @@ sin mirar si el proceso seguía vivo.
 
 **Cambio.**
 
-- `src-tauri/src/harness_proc.rs` (nuevo; `harness.rs` ya pasa de 1.000 líneas): `stop_group`
+- `src-tauri/src/harness_proc.rs:52` (nuevo; `harness.rs` ya tenía 1.011 líneas, por encima del
+  tope de 800, y con esto quedó en 1.064: lo nuevo que pude lo puse afuera): `stop_group`
   escala INT → TERM → KILL al grupo, con `KILL_GRACE` (2 s) entre TERM y KILL, y corta la espera
   apenas la corrida termina. `survives(status, pid, is_alive)` decide qué pasa al abrir.
 - `HarnessRun.pid` (nuevo, `#[serde(default)]`): se guarda al lanzar y se borra al terminar.
-- `Harness::load`: una corrida «corriendo» sigue así solo si su pid vive **y** sigue siendo una
+- `Harness::load` (`harness.rs:454`): una corrida «corriendo» sigue así solo si su pid vive **y** sigue siendo una
   corrida del harness (`ps -o command=` contiene `--output-format stream-json`). Si no, queda
   interrumpida como antes.
-- `watch_orphans` (desde `setup` en `lib.rs`): una corrida heredada no se puede volver a leer, así
+- `watch_orphans` (`harness.rs:602`, desde `setup` en `lib.rs`): una corrida heredada no se puede volver a leer, así
   que se mira cada 2 s hasta que el proceso termina y recién ahí se cierra y arranca la cola.
-- `harness_stop` usa el pid guardado si la corrida es heredada.
+- `harness_stop` (`harness.rs:759`) usa el pid guardado si la corrida es heredada.
+- `kill_all` (`harness.rs:481`, commit `fe3c45e`): al cerrar Jig también corta las heredadas.
+  Seguir y Descartar ya rechazaban una corrida «corriendo», así que una heredada no pierde su
+  worktree.
 
 **Líneas no obvias.** Mirar los argumentos y no solo el pid: después de un reinicio los pids se
 reusan y Detener le mandaría señales a otro programa. Al cerrar Jig normalmente las corridas se
@@ -519,41 +528,47 @@ corría y no vio cómo terminó».
 TERM y verifica que muere por SIGKILL; `a_saved_running_run_survives_only_with_a_live_process`
 cubre la decisión de arranque con la verificación de vida inyectada.
 
-### `90ac00d` fix(terminal): un split recién abierto se guarda al momento
+### `90ac00d` + `6e9a63d` fix(terminal): un split recién abierto se guarda al momento
 
 **Causa.** La sesión se guarda con 300 ms de pausa (`debouncedStorage`) y al cerrar la ventana por
 `pagehide`, que con ⌘Q no está garantizado en WKWebView. Un split sin guardar es una terminal que
 `startHerdrPrune` cierra al reabrir.
 
-**Cambio.** `flushSaves()` en `store.ts` y una suscripción: cuando cambia `splits`, se escribe ya.
-El `pagehide` que había se queda.
+**Cambio.** `flushSaves()` (`store.ts:217`) y una suscripción: cuando se abre o se cierra un
+split, se escribe ya. El `pagehide` que había se queda. No es «al salir», como pedía la tarea:
+no encontré un evento de salida confiable para ⌘Q, así que se guarda en el momento del cambio.
+
+**Corrección (`6e9a63d`).** La primera versión escribía ante cualquier cambio de `splits`, y
+arrastrar un divisor los cambia en cada cuadro. `splitPanes` (`store.ts:491`) compara solo qué
+terminales hay.
 
 **Líneas no obvias.** `queueMicrotask`: `persist` deja el valor pendiente después de avisar a los
 suscriptores; escribir en el mismo tick guardaría el estado anterior.
 
 ### `7c5502d` fix(github): si gh falla, el PR se muestra como dato viejo y dice por qué
 
-**Causa.** `loadPr` (`src/github.ts`) mandaba el error a la consola y dejaba el PR anterior como
+**Causa.** `loadPr` (`src/github.ts:92`) mandaba el error a la consola y dejaba el PR anterior como
 si fuera el estado actual.
 
 **Cambio.** La entrada del PR guarda `error` y `okAt` (última respuesta buena). El botón del PR en
-el encabezado se atenúa, suma un ícono de aviso y el tooltip dice el error y de cuándo es el dato.
+el encabezado (`ProjectHeader.tsx:135`) se atenúa, suma un ícono de aviso y el tooltip dice el error y de cuándo es el dato.
 Las pestañas hermanas reciben lo mismo. No hay toast.
 
-### `c6e10a8` feat(ci) y `0c84666` feat(docker): consultar solo mientras se ve (decisión 10)
+### `c6e10a8` feat(ci) y `0c84666` + `dfdeb9c` feat(docker): consultar solo mientras se ve (decisión 10)
 
 **Cambio.**
 
 - `src/lib/useVisiblePoll.ts` (nuevo): un intervalo que solo consulta si la ventana está visible y
   el elemento indicado ocupa lugar en pantalla (`getClientRects`). Cubre ventana minimizada, otra
   vista encima y panel cerrado.
-- **PR**: con checks corriendo se pide cada 30 s (`PR_PENDING_TTL_MS`); si no, cada 90 s como
-  antes. Solo con el encabezado a la vista.
-- **CI** (`CiSection.tsx`): con corridas en curso, cada 30 s (antes 20 s) y solo con el tablero a
+- **PR** (`ProjectHeader.tsx:128`): con checks corriendo se pide cada 30 s
+  (`PR_PENDING_TTL_MS`); si no, cada 90 s como antes. Solo con el encabezado a la vista.
+- **CI** (`CiSection.tsx:47`): con corridas en curso, cada 30 s (antes 20 s) y solo con el tablero a
   la vista.
-- **Docker** (`DockerSection.tsx`): cada 10 s con el tablero a la vista. Antes solo se leía al
-  abrir. Solo sondea si Docker respondió alguna vez, para no lanzar un proceso que falla cada 10 s.
-- **Errores**: `useKeyedLoad` devuelve `loadedAt`; `LoadError` muestra en la sección
+- **Docker** (`DockerSection.tsx:101`): cada 10 s con la sección a la vista. Antes solo se leía
+  al abrir. Solo sondea si el proyecto tiene contenedores (`dfdeb9c`): sin ellos la sección no
+  se dibuja, y un contenedor nuevo aparece al reabrir el tablero o con Actualizar.
+- **Errores**: `useKeyedLoad` devuelve `loadedAt`; `LoadError` (`shared.tsx:112`) muestra en la sección
   «No pude actualizar (datos de hace 2 min): …». Docker ya no desaparece si falla con contenedores
   a la vista. El botón Actualizar del CI dice de cuándo son los datos.
 
@@ -578,6 +593,7 @@ avisarte con la ventana en segundo plano, y atarlos a la visibilidad los romper�
 | Flecha sin foco sigue llegando | Chromium + backend de mentira | `ESC [ A`, una vez |
 | Marcas de agua del control de flujo | `flow.test.ts` | pasa |
 | Freno en el backend | `paused_flow_holds_output_until_resumed` | pasa |
+| `attach` de herdr sin leer 6 s con `yes` corriendo | herdr real, sesión aparte | sigue conectado y responde |
 | KILL a un proceso que ignora INT y TERM | proceso real en el test | muere por SIGKILL |
 | Decisión de arranque del harness | test con vida inyectada | pasa |
 | `registerDefaults` se lee como apagado | test en `macos.rs` | pasa |
@@ -600,8 +616,8 @@ avisarte con la ventana en segundo plano, y atarlos a la visibilidad los romper�
 | Qué | Resultado |
 |---|---|
 | `npx tsc --noEmit` | sin errores |
-| `npx vitest run` | 17 archivos, 88 tests, todos pasan (tercera pasada incluida) |
-| `npm run build` | compila |
+| `npx vitest run` | 17 archivos, 89 tests, todos pasan (tercera pasada incluida) |
+| `npm run build` | compila (en la tercera pasada lo corrí al final y tras los cambios de CI y Docker, no después de cada commit) |
 | `cargo test` (en `src-tauri`) | 90 pasan, 14 ignorados (los `real_*` y `herdr_roundtrip`, no los corrí) |
 | `cargo clippy --all-targets` | 1 aviso, anterior a esta rama (`git.rs:250`, `collapsible_if`) |
 | Teclado en Chromium + backend de mentira | 16 casos, todos como se esperaba |
