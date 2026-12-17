@@ -275,7 +275,7 @@ export function ClaudeSection() {
         </SettingRow>
         <SettingRow
           title="Terminales que sobreviven a cerrar Jig"
-          help="Con herdr instalado, cada terminal vive en herdr y Claude sigue trabajando aunque cierres Jig. Apagado, las terminales son directas: no sobreviven a cerrar o reiniciar Jig (lo que esté corriendo se corta), pero el teclado va sin intermediarios. Aplica a las terminales que se abran desde ahora; al reabrir Jig se cierran las que queden en herdr."
+          help="Con herdr instalado, cada terminal vive en herdr y Claude sigue trabajando aunque cierres Jig. Apagado, las terminales son directas: no sobreviven a cerrar o reiniciar Jig (lo que esté corriendo se corta), pero el teclado va sin intermediarios. Aplica a las terminales que se abran desde ahora. Lo que ya corre en herdr sigue ahí: volvé a prenderlo para verlo, o usá «Detener todos los agentes»."
         >
           <Toggle label="Usar herdr" isOn={prefs.useHerdr} onChange={(v) => setPrefs({ useHerdr: v })} />
         </SettingRow>

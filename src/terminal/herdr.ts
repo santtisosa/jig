@@ -12,10 +12,7 @@ export function startHerdrPrune(): () => void {
   const prune = (config: Config | null) => {
     if (isDone || !config) return;
     isDone = true;
-    // Con herdr apagado en Ajustes no se muestra ninguna de sus terminales: se cierran todas,
-    // así no queda un Claude trabajando donde no lo ves.
-    const { prefs, splits } = useJig.getState();
-    herdrPrune(prefs.useHerdr ? liveTerminalKeys(config, splits) : []).catch((e: unknown) =>
+    herdrPrune(liveTerminalKeys(config, useJig.getState().splits)).catch((e: unknown) =>
       console.warn("[herdr] limpieza:", errorText(e)),
     );
   };
