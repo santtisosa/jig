@@ -22,6 +22,7 @@ mod git_ops;
 mod harness;
 mod herdr;
 mod github;
+mod macos;
 mod menu;
 mod profile;
 mod pty;
@@ -49,6 +50,7 @@ pub fn run() {
         .manage::<harness::HarnessState>(std::sync::Arc::new(harness::Harness::load()))
         .manage::<tunnel::Tunnels>(std::sync::Arc::new(tunnel::TunnelState::default()))
         .setup(|app| {
+            macos::disable_press_and_hold();
             // Túneles que quedaron de una sesión que no cerró bien: se cortan.
             tunnel::reap_orphans();
             // Receptor de telemetría local: las sesiones de claude lanzadas desde Jig le mandan sus eventos.

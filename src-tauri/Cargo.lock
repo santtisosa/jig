@@ -1944,6 +1944,8 @@ dependencies = [
  "dirs",
  "ignore",
  "notify-debouncer-full",
+ "objc2",
+ "objc2-foundation",
  "portable-pty",
  "regex",
  "serde",
