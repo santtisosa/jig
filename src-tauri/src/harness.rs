@@ -20,6 +20,7 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::git::blocking;
+use crate::harness_proc::{KILL_GRACE, ORPHAN_POLL, group_alive, is_harness_run, stop_group, survives};
 use crate::git_ops::{git_cmd, is_valid_branch, run as git_run, worktree_dir};
 use crate::roots::Roots;
 use crate::tools::{tail_chars, tool};
@@ -123,6 +124,9 @@ pub struct HarnessRun {
     pub closing: Option<Closing>,
     #[serde(default)]
     pub attempts: Vec<Attempt>,
+    /// Pid de `claude` (líder de su grupo) mientras corre: para saber, al reabrir Jig, si sigue vivo.
+    #[serde(default)]
+    pub pid: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -445,14 +449,17 @@ impl Harness {
         }
     }
 
-    /// Carga lo guardado: lo que corría murió con el Jig anterior.
+    /// Carga lo guardado. Al cerrar, Jig mata sus corridas; si se cayó, alguna puede seguir
+    /// viva: esa queda «corriendo» (la sigue `watch_orphans`) y el resto, interrumpida.
     pub fn load() -> Harness {
         let mut runs: Vec<HarnessRun> = store_path()
             .and_then(|p| fs::read_to_string(p).ok())
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
         for run in &mut runs {
-            if run.status == "running" || run.status == "queued" {
+            let was_active = run.status == "running" || run.status == "queued";
+            if was_active && !survives(&run.status, run.pid, is_harness_run) {
+                run.pid = None;
                 run.status = "failed".into();
                 run.error = Some("Jig se cerró mientras corría. Podés pedirle que siga.".into());
                 run.activity = None;
@@ -518,7 +525,9 @@ fn spawn(state: &HarnessState, id: &str, prompt: &str, resume: bool) -> Result<(
     }
     let stdout = child.stdout.take().ok_or("sin stdout")?;
     let mut stderr = child.stderr.take().ok_or("sin stderr")?;
+    let pid = child.id();
     state.children.lock().map_err(|e| e.to_string())?.insert(id.to_string(), child);
+    state.update(id, |r| r.pid = Some(pid));
     let (worker, id) = (Arc::clone(state), id.to_string());
     std::thread::spawn(move || {
         let err_reader = std::thread::spawn(move || {
@@ -551,6 +560,7 @@ fn finish(state: &HarnessState, id: &str, stderr: &str) {
     state.update(id, |r| {
         r.finished_ms = Some(now_ms());
         r.activity = None;
+        r.pid = None;
         r.diff_stat = stat;
         let got_result = r.events.iter().any(|e| e.kind == "result");
         // Este intento cortó sin resultado (detenido o se cayó): igual queda en el historial.
@@ -574,6 +584,46 @@ fn finish(state: &HarnessState, id: &str, stderr: &str) {
         if !has_attempt {
             let line = if r.status == "stopped" { "Detenida".to_string() } else { r.error.clone().unwrap_or_default() };
             r.attempts.push(Attempt { started_ms: start, finished_ms: now_ms(), cost_usd: 0.0, ok: false, line: line.chars().take(160).collect() });
+        }
+    });
+    state.save();
+    start_queued(state);
+}
+
+/// Corridas que siguen vivas de un Jig anterior: no se puede volver a leer su salida, así que
+/// se espera a que el proceso termine y recién ahí se cierran (y arranca la cola).
+pub fn watch_orphans(state: &HarnessState) {
+    let orphans: Vec<(String, u32)> = state
+        .runs
+        .lock()
+        .map(|runs| runs.iter().filter(|r| r.status == "running").filter_map(|r| Some((r.id.clone(), r.pid?))).collect())
+        .unwrap_or_default();
+    for (id, pid) in orphans {
+        let state = Arc::clone(state);
+        std::thread::spawn(move || {
+            while is_harness_run(pid) {
+                std::thread::sleep(ORPHAN_POLL);
+            }
+            finish_orphan(&state, &id);
+        });
+    }
+}
+
+fn finish_orphan(state: &HarnessState, id: &str) {
+    let was_stopped = state.stopping.lock().is_ok_and(|mut s| {
+        let before = s.len();
+        s.retain(|x| x != id);
+        s.len() != before
+    });
+    state.update(id, |r| {
+        r.finished_ms = Some(now_ms());
+        r.activity = None;
+        r.pid = None;
+        if was_stopped {
+            r.status = "stopped".into();
+        } else {
+            r.status = "failed".into();
+            r.error = Some("Jig se cerró mientras corría y no vio cómo terminó. Podés pedirle que siga.".into());
         }
     });
     state.save();
@@ -686,6 +736,7 @@ fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, 
             diff_stat: None,
             closing: None,
             attempts: Vec::new(),
+            pid: None,
             events: vec![RunEvent { ts: now_ms(), kind: "user".into(), text: prompt }],
         };
         state.runs.lock().map_err(|e| e.to_string())?.insert(0, run.clone());
@@ -696,19 +747,22 @@ fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, 
     }
 }
 
-/// Ctrl+C (Claude cierra el turno ordenado) y, si no alcanza, SIGTERM al grupo.
+/// Ctrl+C (Claude cierra el turno ordenado) y, si no alcanza, SIGTERM y SIGKILL al grupo.
 #[tauri::command]
 pub async fn harness_stop(state: State<'_, HarnessState>, id: String) -> Result<(), String> {
     let state = Arc::clone(&state);
     blocking(move || {
-        let pid = {
+        // Heredada de un Jig anterior: no hay `Child`, solo el pid guardado.
+        let orphan_pid = find(&state, &id).ok().filter(|r| r.status == "running").and_then(|r| r.pid);
+        let (pid, is_child) = {
             let children = state.children.lock().map_err(|e| e.to_string())?;
-            let pid = children.get(&id).map(Child::id);
+            let child_pid = children.get(&id).map(Child::id);
+            let pid = child_pid.or(orphan_pid);
             // Con el lock tomado: si el proceso termina justo ahora, finish ve la marca.
             if pid.is_some() {
                 state.stopping.lock().map_err(|e| e.to_string())?.push(id.clone());
             }
-            pid
+            (pid, child_pid.is_some())
         };
         let Some(pid) = pid else {
             // En cola: se saca de la cola.
@@ -720,11 +774,9 @@ pub async fn harness_stop(state: State<'_, HarnessState>, id: String) -> Result<
             state.save();
             return Ok(());
         };
-        let _ = Command::new("/bin/kill").args(["-INT", &format!("-{pid}")]).status();
-        std::thread::sleep(STOP_GRACE);
-        if state.children.lock().map_err(|e| e.to_string())?.contains_key(&id) {
-            let _ = Command::new("/bin/kill").args(["-TERM", &format!("-{pid}")]).status();
-        }
+        stop_group(pid, STOP_GRACE, KILL_GRACE, || {
+            if is_child { state.children.lock().is_ok_and(|c| !c.contains_key(&id)) } else { !group_alive(pid) }
+        });
         Ok(())
     })
     .await
@@ -854,6 +906,7 @@ mod tests {
             diff_stat: None,
             closing: None,
             attempts: Vec::new(),
+            pid: None,
             events: Vec::new(),
         }
     }
