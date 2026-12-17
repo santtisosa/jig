@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { reportActivity, reportScreen, useAgent } from "./agent";
+import { bindAgentPty, handleBridgeMsg, reconcileAgent, reportActivity, reportScreen, useAgent, type BridgeMsg } from "./agent";
 
 describe("estado esperando tu respuesta", () => {
   it("un diálogo pone 'waiting' con su título y los redibujos no lo pisan", () => {
@@ -22,5 +22,63 @@ describe("estado esperando tu respuesta", () => {
     useAgent.getState().setStatus("p3", "attention");
     reportScreen("p3", null);
     expect(useAgent.getState().status.p3).toBe("attention");
+  });
+});
+
+const event = (pty: number, name: "start" | "prompt" | "stop" | "notification" | "end"): BridgeMsg => ({
+  kind: "event",
+  pty,
+  event: name,
+  ts: 0,
+  message: null,
+});
+const status = (pty: number): BridgeMsg => ({
+  kind: "status",
+  pty,
+  model: "opus",
+  contextPct: 40,
+  costUsd: 1,
+  linesAdded: 0,
+  linesRemoved: 0,
+  fiveHourPct: null,
+  fiveHourResets: null,
+  sevenDayPct: null,
+  sevenDayResets: null,
+});
+
+describe("estado real de Claude", () => {
+  it("un 'stop' repetido al reabrir Jig no avisa ni inventa la hora del fin", () => {
+    bindAgentPty(41, "r1");
+    handleBridgeMsg(event(41, "stop"), true);
+    expect(useAgent.getState().status.r1).toBe("idle");
+    expect(useAgent.getState().lastTurnEnd.r1).toBeUndefined();
+    expect(useAgent.getState().live.r1).toBe(true);
+  });
+
+  it("un permiso viejo repetido no levanta 'te espera'", () => {
+    bindAgentPty(42, "r2");
+    handleBridgeMsg(event(42, "notification"), true);
+    expect(useAgent.getState().status.r2 ?? "idle").toBe("idle");
+  });
+
+  it("si el proceso de la terminal ya no es Claude, la sesión se da por terminada", async () => {
+    bindAgentPty(43, "r3");
+    handleBridgeMsg(status(43));
+    handleBridgeMsg(event(43, "prompt"), true);
+    expect(useAgent.getState().status.r3).toBe("working");
+    await reconcileAgent("r3", () => Promise.resolve(null)); // no se sabe: no toca nada
+    expect(useAgent.getState().live.r3).toBe(true);
+    await reconcileAgent("r3", () => Promise.resolve(false));
+    expect(useAgent.getState().live.r3).toBe(false);
+    expect(useAgent.getState().status.r3).toBe("idle");
+    expect(useAgent.getState().meter.r3).toBeUndefined();
+  });
+
+  it("con Claude en primer plano no cambia nada", async () => {
+    bindAgentPty(44, "r4");
+    handleBridgeMsg(event(44, "prompt"), true);
+    await reconcileAgent("r4", () => Promise.resolve(true));
+    expect(useAgent.getState().status.r4).toBe("working");
+    handleBridgeMsg(event(44, "end"));
   });
 });

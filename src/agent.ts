@@ -10,6 +10,7 @@ import { checkpointCreate, errorText } from "./api";
 import { isGitPush, watchCiAfterPush } from "./ciWatch";
 import { useGit } from "./gitStore";
 import { useJig } from "./store";
+import { claudeForeground } from "./terminal/registry";
 
 /**
  * Estado del agente por proyecto, inferido de la salida de su terminal principal:
@@ -165,6 +166,8 @@ function watchSilence(project: string): void {
         workStarted.delete(project);
         clearTurn(project);
         useAgent.getState().setStatus(project, "idle");
+        // Silencio en pleno turno: fue un Esc… o Claude murió. Lo dice el proceso.
+        reconcileFromTerminal(project);
       }
     }, HOOKED_SILENCE_MS),
   );
@@ -192,6 +195,7 @@ export function reportScreen(project: string, title: string | null): void {
   }
   if (status !== "waiting") return;
   // Contestaste: si el turno sigue (ej. aprobaste un permiso), sigue trabajando.
+  pendingWhileWatching.delete(project);
   setReason(project, null);
   useAgent.getState().setStatus(project, workStarted.has(project) ? "working" : "idle");
 }
@@ -363,7 +367,12 @@ function needsYou(project: string, message: string | null): void {
   if (prefs.notifyWhenDone) void notify(project, message ?? "Claude te está esperando.");
 }
 
-function onEvent(project: string, event: string, message: string | null): void {
+/**
+ * `isReplay`: el evento es el último que quedó escrito mientras Jig estaba cerrado (herdr),
+ * no algo que pasa ahora. Sirve para saber en qué quedó Claude, pero no avisa ni inventa
+ * horarios: un `stop` de ayer no es "Claude terminó" recién.
+ */
+function onEvent(project: string, event: string, message: string | null, isReplay = false): void {
   clearTimeout(quietTimers.get(project));
   quietTimers.delete(project);
   clearTimeout(silenceTimers.get(project));
@@ -374,6 +383,8 @@ function onEvent(project: string, event: string, message: string | null): void {
     setHooked(project, false);
     workStarted.delete(project);
     setReason(project, null);
+    // El contexto y el costo eran de la conversación que se cerró.
+    useAgent.setState((s) => ({ meter: without(s.meter, project) }));
     useAgent.getState().setStatus(project, "idle");
     return;
   }
@@ -387,16 +398,24 @@ function onEvent(project: string, event: string, message: string | null): void {
     useAgent.setState((s) => ({ turnStart: { ...s.turnStart, [project]: Date.now() }, activity: without(s.activity, project) }));
     setReason(project, null);
     useAgent.getState().setStatus(project, "working");
+    // Si Claude ya no está (murió con Jig cerrado) no habrá salida que arme el reloj de
+    // silencio: se arma acá, o quedaría "Trabajando" para siempre.
+    if (isReplay) watchSilence(project);
     return;
   }
   if (event === "notification") {
-    needsYou(project, message);
+    // Un permiso viejo puede estar contestado: si sigue en pantalla lo ve reportScreen.
+    if (!isReplay) needsYou(project, message);
     return;
   }
   // stop: el turno terminó de verdad (no hace falta adivinar con silencios).
   workStarted.delete(project);
   clearTurn(project);
   setReason(project, null);
+  if (isReplay) {
+    useAgent.getState().setStatus(project, "idle");
+    return;
+  }
   useAgent.setState((s) => ({ lastTurnEnd: { ...s.lastTurnEnd, [project]: Date.now() } }));
   const { activeProject, prefs } = useJig.getState();
   if (activeProject === project && document.hasFocus()) {
@@ -407,10 +426,12 @@ function onEvent(project: string, event: string, message: string | null): void {
   if (prefs.notifyWhenDone) void notify(project);
 }
 
-export function handleBridgeMsg(msg: BridgeMsg): void {
+export function handleBridgeMsg(msg: BridgeMsg, isReplay = false): void {
   const project = ptyProject.get(msg.pty);
   if (msg.kind === "tool") {
     if (!project) return;
+    // Claude volvió a usar herramientas: el permiso que pedía ya se contestó.
+    pendingWhileWatching.delete(project);
     if (msg.tool === "Bash" && msg.target && isGitPush(msg.target)) watchCiAfterPush(project);
     useAgent.setState((s) => ({
       activity: msg.tool
@@ -453,7 +474,28 @@ export function handleBridgeMsg(msg: BridgeMsg): void {
   }
   // Los pedidos entre agentes los maneja peers.ts.
   if (msg.kind === "peer") return;
-  if (project) onEvent(project, msg.event, msg.message);
+  if (project) onEvent(project, msg.event, msg.message, isReplay);
+}
+
+/**
+ * Los hooks dicen que Claude está vivo en `project`, pero un Claude que muere de golpe
+ * (kill, crash) no dispara SessionEnd. La verdad es el proceso en primer plano de la
+ * terminal: si ya no es Claude, se da la sesión por terminada. `null` (no se sabe) no toca nada.
+ */
+export async function reconcileAgent(project: string, isClaudeAlive: () => Promise<boolean | null>): Promise<void> {
+  if (!hooked.has(project)) return;
+  if ((await isClaudeAlive()) === false && hooked.has(project)) onEvent(project, "end", null);
+}
+
+function reconcileFromTerminal(project: string): void {
+  const path = useJig.getState().config?.projects.find((p) => p.name === project)?.path;
+  if (!path) return;
+  reconcileAgent(project, () => claudeForeground(path)).catch((e: unknown) => console.warn("[agent] reconciliar", e));
+}
+
+/** Al volver a la ventana: cada proyecto "con Claude vivo" se contrasta con su terminal. */
+export function reconcileAgents(): void {
+  for (const project of hooked) reconcileFromTerminal(project);
 }
 
 /**

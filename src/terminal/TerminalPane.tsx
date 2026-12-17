@@ -13,6 +13,7 @@ import "@xterm/xterm/css/xterm.css";
 import {
   bindAgentPty,
   handleBridgeMsg,
+  reconcileAgent,
   reportActivity,
   reportInput,
   reportScreen,
@@ -23,7 +24,7 @@ import {
 import { bridgeReplay } from "../api";
 import { useJig, type Prefs } from "../store";
 import { fileLinkProvider } from "./fileLinks";
-import { mentionText, registerMainTerminal, sanitizeForPaste } from "./registry";
+import { claudeForeground, mentionText, registerMainTerminal, sanitizeForPaste } from "./registry";
 import { ACCENT_HUE } from "../appearance";
 import { TERMINAL_FONTS, terminalTheme } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
@@ -312,7 +313,11 @@ export function TerminalPane({
             // En herdr el agente pudo seguir solo con Jig cerrado: su último estado ya está escrito.
             if (agentId !== id) {
               bridgeReplay(agentId)
-                .then((msgs) => msgs.forEach(handleBridgeMsg))
+                .then((msgs) => msgs.forEach((msg) => handleBridgeMsg(msg, true)))
+                // Lo escrito puede ser de un Claude que ya no corre: manda el proceso real.
+                .then(() => {
+                  if (agentRef.current) return reconcileAgent(agentRef.current, () => claudeForeground(cwd));
+                })
                 .catch(console.error);
             }
             unregister();

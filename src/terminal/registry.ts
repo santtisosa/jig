@@ -66,6 +66,12 @@ export async function isClaudeReady(projectPath: string): Promise<boolean> {
   return foreground ? isClaudeProcess(await foreground()) : false;
 }
 
+/** Como `isClaudeReady`, pero distingue "no es Claude" (`false`) de "no se sabe" (`null`). */
+export async function claudeForeground(projectPath: string): Promise<boolean | null> {
+  const name = (await foregrounds.get(projectPath)?.()) ?? null;
+  return name === null ? null : isClaudeProcess(name);
+}
+
 /**
  * Manda un mensaje completo a Claude: bracketed paste (los saltos de línea quedan
  * dentro del mensaje en vez de enviarse como Enter) y después Enter.

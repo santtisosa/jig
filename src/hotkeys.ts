@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { acknowledge, handleBridgeMsg, syncDockBadge, watchFocusLoss } from "./agent";
+import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge, watchFocusLoss } from "./agent";
 import { claudeBridgeStart, errorText } from "./api";
 import { startBots } from "./bots/start";
 import { startHerdrPrune } from "./terminal/herdr";
@@ -9,7 +9,7 @@ import { sendKeyToTerminal, trackTerminalFocus } from "./terminal/keyFallback";
 import { handlePeerMsg, startPeers } from "./peers";
 import { startPortsWatcher, useTunnels } from "./ports";
 import { startHarnessWatch } from "./harness/store";
-import { useGit } from "./gitStore";
+import { refreshGitOnFocus, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { orderedProjects } from "./sidebar/Sidebar";
 import { tabsOf, useJig } from "./store";
@@ -125,6 +125,12 @@ export function useGlobalHotkeys(): void {
   useEffect(syncDockBadge, []);
   useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);
+  // Al volver a la ventana se reconcilia con la realidad: git y si Claude sigue vivo.
+  useEffect(() => refreshGitOnFocus(() => useJig.getState().config?.projects ?? []), []);
+  useEffect(() => {
+    window.addEventListener("focus", reconcileAgents);
+    return () => window.removeEventListener("focus", reconcileAgents);
+  }, []);
   // Si la ventana se recargó, los links públicos siguen vivos en Rust: se recuperan.
   useEffect(() => void useTunnels.getState().sync(), []);
   useEffect(startHarnessWatch, []);
