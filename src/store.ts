@@ -487,11 +487,19 @@ export const useJig = create<JigState>()(
   ),
 );
 
-// Los splits se guardan al momento: ⌘Q no siempre dispara `pagehide`, y un split sin guardar
-// es una terminal que herdr cierra al reabrir (startHerdrPrune) con lo que tuviera corriendo.
+/** Las terminales abiertas de todos los proyectos, como texto comparable. */
+export function splitPanes(splits: JigState["splits"]): string {
+  return Object.entries(splits)
+    .map(([project, tree]) => `${project}:${leafIds(tree).join(",")}`)
+    .join("|");
+}
+
+// Abrir o cerrar un split se guarda al momento: ⌘Q no siempre dispara `pagehide`, y un split
+// sin guardar es una terminal que herdr cierra al reabrir (startHerdrPrune) con lo que tuviera
+// corriendo. Arrastrar un divisor cambia `splits` en cada cuadro y sigue con la pausa normal.
 // En un microtask: `persist` deja el valor pendiente después de avisar a los suscriptores.
 useJig.subscribe((s, prev) => {
-  if (s.splits !== prev.splits) queueMicrotask(flushSaves);
+  if (s.splits !== prev.splits && splitPanes(s.splits) !== splitPanes(prev.splits)) queueMicrotask(flushSaves);
 });
 
 export function tabsOf(state: Pick<JigState, "tabs">, project: string): ProjectTabs {

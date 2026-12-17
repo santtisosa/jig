@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Config } from "./api";
 import { findRenames } from "./boot";
-import { debouncedStorage, flushSaves, migrateSession, useJig } from "./store";
+import { debouncedStorage, flushSaves, migrateSession, splitPanes, useJig } from "./store";
+import { insertBeside, leaf, setRatio } from "./terminal/splitLayout";
 
 describe("pestañas del editor", () => {
   beforeEach(() => useJig.setState({ tabs: {} }));
@@ -112,5 +113,16 @@ describe("lotes del watcher", () => {
     useJig.getState().pushFsChanges(["/p/b.ts"]);
     stop();
     expect(seen).toEqual([["/p/a.ts"], ["/p/b.ts"]]);
+  });
+});
+
+describe("guardado urgente de splits", () => {
+  it("abrir un split cuenta como cambio; arrastrar el divisor no", () => {
+    const one = { api: leaf("main") };
+    const two = { api: insertBeside(one.api, "main", "s1", "right") };
+    const dragged = { api: setRatio(two.api, "", 0.7) };
+    expect(splitPanes(two)).not.toBe(splitPanes(one));
+    expect(dragged.api).not.toBe(two.api);
+    expect(splitPanes(dragged)).toBe(splitPanes(two));
   });
 });
