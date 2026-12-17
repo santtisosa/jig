@@ -7,7 +7,7 @@ import { FileIcon, FolderIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
 import { buildStatusIndex, type StatusIndex } from "../lib/gitStatus";
 import { dirname, isInside } from "../lib/paths";
-import { tabsOf, useJig } from "../store";
+import { tabsOf, touches, useJig } from "../store";
 import { EmptyState, Highlight, IconButton, StatusLetter } from "../ui/primitives";
 import { useFsChange } from "./useFsChange";
 
@@ -112,11 +112,19 @@ function FilterResults({ project, query }: { project: Project; query: string }) 
   const [files, setFiles] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const openTab = useJig((s) => s.openTab);
-  useEffect(() => {
+  const load = useCallback(() => {
     listFiles(project.path)
-      .then(setFiles)
+      .then((list) => {
+        setFiles(list);
+        setError(null);
+      })
       .catch((e: unknown) => setError(errorText(e)));
   }, [project.path]);
+  useEffect(load, [load]);
+  // Con el filtro abierto, un archivo creado o borrado (por Claude, por git) entra o sale de la lista.
+  useFsChange((paths) => {
+    if (touches(paths, project.path)) load();
+  });
   const ranked = useMemo(() => (files ? fuzzyRank(files, query, (f) => f, 80) : []), [files, query]);
 
   if (error) return <p className="tree-note is-error">{error}</p>;
