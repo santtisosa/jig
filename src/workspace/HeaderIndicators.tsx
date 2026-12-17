@@ -5,7 +5,7 @@ import { openLink } from "../lib/openLink";
 import { errorText, killPort, portScreenshot, type ListeningPort, type Project } from "../api";
 import { askClaude } from "../lib/askClaude";
 import { freshLimits, useAgent } from "../agent";
-import { parseInstant, relativeTime } from "../lib/time";
+import { parseInstant, relativeTime, useNow } from "../lib/time";
 import { portsOf, usePorts, useTunnels } from "../ports";
 import { Spinner } from "../ui/primitives";
 import { Popover } from "../ui/Popover";
@@ -84,7 +84,8 @@ function resetHint(value: string | null | undefined): string | undefined {
 /** Contexto y costo de la conversación de Claude (statusLine vía el puente de Jig). */
 export function ClaudeMeter({ project }: { project: Project }) {
   const meter = useAgent((s) => s.meter[project.name]);
-  const limits = freshLimits(useAgent((s) => s.limits), Date.now());
+  // `useNow`: con Claude quieto nada más redibuja esto cuando pasa la hora de renovación.
+  const limits = freshLimits(useAgent((s) => s.limits), useNow());
   if (!meter) return null;
   const pct = meter.contextPct;
   return (

@@ -278,7 +278,7 @@ function BackgroundAgents() {
 const pctText = (pct: number | null | undefined) => (pct == null ? "—" : `${Math.round(pct)}%`);
 
 function LimitsStat() {
-  const limits = freshLimits(useAgent((s) => s.limits), Date.now());
+  const limits = freshLimits(useAgent((s) => s.limits), useNow());
   if (!limits)
     return (
       <Stat
