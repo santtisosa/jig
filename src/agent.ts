@@ -9,6 +9,7 @@ import {
 import { checkpointCreate, errorText } from "./api";
 import { isGitPush, watchCiAfterPush } from "./ciWatch";
 import { useGit } from "./gitStore";
+import { parseInstant } from "./lib/time";
 import { useJig } from "./store";
 import { claudeForeground } from "./terminal/registry";
 
@@ -40,6 +41,24 @@ export interface ClaudeLimits {
   sevenDayPct?: number | null;
   sevenDayResets?: string | null;
   at: number;
+}
+
+/**
+ * Los límites llegan con la statusline, que solo corre mientras Claude responde. Pasada la
+ * hora de renovación de una ventana, su porcentaje guardado ya no vale: se muestra "—" en
+ * vez de un número viejo hasta que llegue uno nuevo.
+ */
+export function freshLimits(limits: ClaudeLimits | null, now: number): ClaudeLimits | null {
+  if (!limits) return null;
+  const isOver = (resets: string | null | undefined) => {
+    const at = parseInstant(resets);
+    return at !== null && at <= now;
+  };
+  return {
+    ...limits,
+    ...(isOver(limits.fiveHourResets) ? { fiveHourPct: null, fiveHourResets: null } : {}),
+    ...(isOver(limits.sevenDayResets) ? { sevenDayPct: null, sevenDayResets: null } : {}),
+  };
 }
 
 /** Lo que Claude está haciendo ahora (hooks PreToolUse/PostToolUse). */

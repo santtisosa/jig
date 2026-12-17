@@ -14,7 +14,7 @@ import {
   type BackgroundAgent,
   type Project,
 } from "../api";
-import { isHooked, useAgent, type AgentStatus } from "../agent";
+import { freshLimits, isHooked, useAgent, type AgentStatus } from "../agent";
 import { useGit } from "../gitStore";
 import { describeActivity, elapsed, idleWorkLabel, shortReason, waitingLabel } from "../lib/activity";
 import { colorOf } from "../lib/colors";
@@ -274,8 +274,11 @@ function BackgroundAgents() {
   );
 }
 
+/** Sin dato (o ventana ya renovada) se dice "—": un 0 % inventado parecería una medición. */
+const pctText = (pct: number | null | undefined) => (pct == null ? "—" : `${Math.round(pct)}%`);
+
 function LimitsStat() {
-  const limits = useAgent((s) => s.limits);
+  const limits = freshLimits(useAgent((s) => s.limits), Date.now());
   if (!limits)
     return (
       <Stat
@@ -288,7 +291,7 @@ function LimitsStat() {
   return (
     <Stat
       label="Límites de tu cuenta"
-      value={`${Math.round(limits.fiveHourPct ?? 0)}% · ${Math.round(limits.sevenDayPct ?? 0)}%`}
+      value={`${pctText(limits.fiveHourPct)} · ${pctText(limits.sevenDayPct)}`}
       detail={`5 horas · semana${reset ? ` · se renueva ${relativeTime(reset)}` : ""}`}
     />
   );

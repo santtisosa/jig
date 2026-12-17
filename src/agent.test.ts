@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bindAgentPty, handleBridgeMsg, reconcileAgent, reportActivity, reportScreen, useAgent, type BridgeMsg } from "./agent";
+import { bindAgentPty, freshLimits, handleBridgeMsg, reconcileAgent, reportActivity, reportScreen, useAgent, type BridgeMsg } from "./agent";
 
 describe("estado esperando tu respuesta", () => {
   it("un diálogo pone 'waiting' con su título y los redibujos no lo pisan", () => {
@@ -80,5 +80,15 @@ describe("estado real de Claude", () => {
     await reconcileAgent("r4", () => Promise.resolve(true));
     expect(useAgent.getState().status.r4).toBe("working");
     handleBridgeMsg(event(44, "end"));
+  });
+});
+
+describe("límites de la cuenta", () => {
+  it("una ventana ya renovada no muestra su porcentaje viejo", () => {
+    const limits = { fiveHourPct: 80, fiveHourResets: "1000", sevenDayPct: 30, sevenDayResets: "9000", at: 0 };
+    const now = 2000 * 1000; // segundos → ms: pasó la de 5 horas, no la semanal
+    expect(freshLimits(limits, now)).toMatchObject({ fiveHourPct: null, sevenDayPct: 30, sevenDayResets: "9000" });
+    expect(freshLimits(limits, 500 * 1000)).toEqual(limits);
+    expect(freshLimits(null, now)).toBeNull();
   });
 });
