@@ -33,6 +33,12 @@ describe("keyRoute", () => {
     expect(keyRoute(key("Escape"), free)).toBe("none");
   });
 
+  it("⌘V sin foco enfoca la terminal para que el pegado caiga ahí", () => {
+    expect(keyRoute(key("v", { metaKey: true }), free)).toBe("focus");
+    expect(keyRoute(key("v", { metaKey: true, shiftKey: true }), free)).toBe("none");
+    expect(keyRoute(key("v", { metaKey: true }), { ...free, hasFocusOwner: true })).toBe("none");
+  });
+
   it("no toca ⌘algo ni los modificadores sueltos", () => {
     expect(keyRoute(key("c", { metaKey: true }), free)).toBe("none");
     expect(keyRoute(key("Shift", { shiftKey: true }), free)).toBe("none");

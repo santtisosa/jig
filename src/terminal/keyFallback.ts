@@ -29,6 +29,10 @@ export interface KeyContext {
 export function keyRoute(e: KeyLike, ctx: KeyContext): "none" | "focus" | "redispatch" {
   if (!ctx.isTerminalScreen || ctx.hasFocusOwner || ctx.hasOverlay) return "none";
   // ⌘C tiene que seguir copiando una selección del panel de código; ⌘K y demás son de Jig.
+  // ⌘V: con la terminal enfocada a tiempo, el pegado nativo cae en ella y pasa por el pegado
+  // de xterm (bracketed paste, rutas de archivos). El resto de ⌘algo no se toca.
+  const isPaste = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "v";
+  if (isPaste) return "focus";
   if (e.metaKey || MODIFIER_KEYS.has(e.key)) return "none";
   // Esc corta el turno de Claude: un Esc perdido molesta menos que un corte sin querer.
   if (e.key === "Escape") return "none";
