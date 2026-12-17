@@ -109,7 +109,12 @@ export function portsOf(all: ListeningPort[], projectPath: string): ListeningPor
 /** Arranca el sondeo; devuelve cómo pararlo. Se pausa con la ventana oculta. */
 export function startPortsWatcher(): () => void {
   const tick = () => {
-    if (document.visibilityState === "visible") void usePorts.getState().refresh();
+    if (document.visibilityState !== "visible") return;
+    void usePorts.getState().refresh();
+    // ngrok puede morir solo (red, sesión vencida): sin esto el link seguía figurando público.
+    // Con uno arrancando no se pisa la lista (todavía no figura en el backend).
+    const tunnels = useTunnels.getState();
+    if (Object.keys(tunnels.byPort).length > 0 && tunnels.pending.length === 0) void tunnels.sync();
   };
   tick();
   const timer = setInterval(tick, POLL_MS);
