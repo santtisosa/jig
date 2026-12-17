@@ -28,10 +28,25 @@ pub fn is_noise_dir(name: &str) -> bool {
     )
 }
 
-/// Dentro de `.git` solo importan HEAD e index: un commit o checkout cambia el
-/// status sin tocar el working tree. El resto de `.git` es ruido.
-fn is_relevant(path: &Path) -> bool {
-    let names: Vec<String> = path
+/// Dentro de `.git` importa lo que cambia el estado que muestra Jig sin tocar el working
+/// tree: HEAD e index (commit, checkout, stage) y las refs (push, fetch, reset: mueven
+/// adelantados/atrasados). El resto (objects, logs, locks) es ruido.
+fn is_git_state(inside_git: &[String]) -> bool {
+    match inside_git {
+        [f] => matches!(f.as_str(), "HEAD" | "index" | "packed-refs" | "FETCH_HEAD" | "ORIG_HEAD"),
+        // `refs/heads/main.lock` es el paso intermedio de git: avisa el archivo final.
+        [dir, .., last] if dir == "refs" => !last.ends_with(".lock"),
+        // HEAD/index de un worktree (`.git/worktrees/<nombre>/HEAD`).
+        [w, _, f] => w == "worktrees" && (f == "HEAD" || f == "index"),
+        _ => false,
+    }
+}
+
+/// `roots` = carpetas vigiladas: el ruido se busca en la ruta *dentro* del proyecto. Un
+/// proyecto en `~/build/app` no queda mudo por el `build` de más arriba.
+fn is_relevant(path: &Path, roots: &[PathBuf]) -> bool {
+    let inside = roots.iter().find_map(|root| path.strip_prefix(root).ok()).unwrap_or(path);
+    let names: Vec<String> = inside
         .components()
         .filter_map(|c| match c {
             Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
@@ -39,14 +54,35 @@ fn is_relevant(path: &Path) -> bool {
         })
         .collect();
     match names.iter().position(|n| n == ".git") {
-        // HEAD/index del repo, o de un worktree (`.git/worktrees/<nombre>/HEAD`).
-        Some(i) => match names.get(i + 1..).unwrap_or(&[]) {
-            [f] => f == "HEAD" || f == "index",
-            [w, _, f] => w == "worktrees" && (f == "HEAD" || f == "index"),
-            _ => false,
-        },
+        Some(i) => is_git_state(names.get(i + 1..).unwrap_or(&[])),
         None => !names.iter().any(|n| is_noise_dir(n)),
     }
+}
+
+/// El `.git` que manda sobre `root` cuando no está adentro: el de más arriba (proyecto =
+/// subcarpeta de un monorepo) o el del repo principal (proyecto = worktree enlazado, cuyo
+/// `.git` es un archivo `gitdir: <principal>/.git/worktrees/<nombre>`). None = `root/.git`
+/// es una carpeta (ya se vigila con la raíz) o no hay repo.
+fn outer_git_dir(root: &Path) -> Option<PathBuf> {
+    let (dir, dot_git) = root.ancestors().map(|dir| (dir, dir.join(".git"))).find(|(_, dot)| dot.exists())?;
+    if dot_git.is_dir() {
+        return (dir != root).then_some(dot_git);
+    }
+    let text = std::fs::read_to_string(&dot_git).ok()?;
+    let git_dir = dir.join(text.strip_prefix("gitdir:")?.trim());
+    // `join` con una ruta absoluta devuelve esa ruta; con una relativa, la resuelve desde `dir`.
+    let git_dir = git_dir.canonicalize().unwrap_or(git_dir);
+    git_dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == ".git")).map(Path::to_path_buf)
+}
+
+/// Un cambio en un `.git` de afuera se avisa como `<proyecto>/.git/HEAD`: es la ruta que el
+/// frontend ya entiende como "cambió el estado de git de este proyecto".
+fn outer_git_aliases(path: &Path, outer: &[(PathBuf, PathBuf)]) -> Vec<PathBuf> {
+    outer
+        .iter()
+        .filter(|(git_dir, _)| path.starts_with(git_dir))
+        .map(|(_, root)| root.join(".git").join("HEAD"))
+        .collect()
 }
 
 /// Saca las raíces que ya están dentro de otra (9 pestañas comparten monorepo).
@@ -71,8 +107,12 @@ pub async fn watch_start(
     on_change: Channel<Vec<String>>,
 ) -> Result<(), String> {
     let space = roots.snapshot()?;
+    // Antes de deduplicar: un worktree dentro de otro proyecto también tiene su `.git` afuera.
+    let outer: Vec<(PathBuf, PathBuf)> =
+        space.roots.iter().filter_map(|root| Some((outer_git_dir(root)?, root.clone()))).collect();
     let roots = dedupe(space.roots);
     let aliases = space.aliases;
+    let (watched, outer_for_events) = (roots.clone(), outer.clone());
     let handler = move |result: DebounceEventResult| {
         let events = match result {
             Ok(events) => events,
@@ -81,9 +121,10 @@ pub async fn watch_start(
         let mut paths: Vec<String> = events
             .iter()
             .flat_map(|e| e.paths.iter())
-            .filter(|p| is_relevant(p))
+            .filter(|p| is_relevant(p, &watched))
+            .flat_map(|p| std::iter::once(p.clone()).chain(outer_git_aliases(p, &outer_for_events)))
             // FSEvents da la ruta real; la UI conoce también la ruta vía symlink.
-            .flat_map(|p| with_aliases(p, &aliases))
+            .flat_map(|p| with_aliases(&p, &aliases))
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
         paths.sort();
@@ -105,6 +146,13 @@ pub async fn watch_start(
             eprintln!("[watch] no pude vigilar {}: {e}", root.display());
         }
     }
+    // Los `.git` de afuera que ninguna raíz cubre (los de adentro ya llegan con su raíz).
+    let outer_dirs = dedupe(outer.into_iter().map(|(git_dir, _)| git_dir).collect());
+    for git_dir in outer_dirs.iter().filter(|g| !roots.iter().any(|root| g.starts_with(root))) {
+        if let Err(e) = debouncer.watch(git_dir, RecursiveMode::Recursive) {
+            eprintln!("[watch] no pude vigilar {}: {e}", git_dir.display());
+        }
+    }
     // Reemplazar el anterior lo dropea y deja de vigilar (recarga / StrictMode).
     *state.0.lock().map_err(|_| "estado del watcher corrupto")? = Some(debouncer);
     Ok(())
@@ -115,13 +163,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn filters_noise_but_keeps_git_head_and_index() {
-        assert!(is_relevant(Path::new("/p/src/app.ts")));
-        assert!(is_relevant(Path::new("/p/.git/index")));
-        assert!(is_relevant(Path::new("/p/.git/HEAD")));
-        assert!(!is_relevant(Path::new("/p/.git/objects/ab/cd")));
-        assert!(is_relevant(Path::new("/p/.git/worktrees/ohig/HEAD")));
-        assert!(!is_relevant(Path::new("/p/node_modules/x/index.js")));
+    fn filters_noise_but_keeps_git_state() {
+        let roots = [PathBuf::from("/p")];
+        let ok = |p: &str| is_relevant(Path::new(p), &roots);
+        assert!(ok("/p/src/app.ts"));
+        assert!(ok("/p/.git/index"));
+        assert!(ok("/p/.git/HEAD"));
+        assert!(!ok("/p/.git/index.lock"));
+        assert!(!ok("/p/.git/objects/ab/cd"));
+        assert!(ok("/p/.git/worktrees/ohig/HEAD"));
+        assert!(!ok("/p/node_modules/x/index.js"));
+        // push, fetch y reset no tocan HEAD ni index: mueven refs.
+        assert!(ok("/p/.git/refs/remotes/origin/main"));
+        assert!(ok("/p/.git/refs/heads/feat/x"));
+        assert!(!ok("/p/.git/refs/heads/main.lock"));
+        assert!(ok("/p/.git/packed-refs"));
+        assert!(ok("/p/.git/FETCH_HEAD"));
+        // Un .git de afuera (no cuelga de ninguna raíz) se filtra igual.
+        assert!(ok("/mono/.git/HEAD"));
+        assert!(!ok("/mono/.git/logs/HEAD"));
+    }
+
+    #[test]
+    fn noise_is_judged_inside_the_project_not_above_it() {
+        let roots = [PathBuf::from("/Users/x/build/app")];
+        assert!(is_relevant(Path::new("/Users/x/build/app/src/a.ts"), &roots));
+        assert!(!is_relevant(Path::new("/Users/x/build/app/dist/a.js"), &roots));
+    }
+
+    #[test]
+    fn finds_the_git_dir_that_lives_outside_the_project() {
+        let tmp = std::env::temp_dir().join(format!("jig-watch-{}", std::process::id()));
+        let tmp = { std::fs::create_dir_all(&tmp).unwrap(); tmp.canonicalize().unwrap() };
+        let mk = |p: &str| std::fs::create_dir_all(tmp.join(p)).unwrap();
+        // Repo normal: su .git está adentro, no hay nada extra que vigilar.
+        mk("repo/.git/worktrees/wt");
+        assert_eq!(outer_git_dir(&tmp.join("repo")), None);
+        // Subcarpeta de un monorepo: manda el .git de arriba.
+        mk("repo/apps/web");
+        assert_eq!(outer_git_dir(&tmp.join("repo/apps/web")), Some(tmp.join("repo/.git")));
+        // Worktree enlazado: manda el .git del repo principal.
+        mk("wt");
+        std::fs::write(tmp.join("wt/.git"), format!("gitdir: {}\n", tmp.join("repo/.git/worktrees/wt").display())).unwrap();
+        assert_eq!(outer_git_dir(&tmp.join("wt")), Some(tmp.join("repo/.git")));
+        // Y un cambio ahí se avisa como cambio de git del worktree.
+        let outer = [(tmp.join("repo/.git"), tmp.join("wt"))];
+        assert_eq!(
+            outer_git_aliases(&tmp.join("repo/.git/worktrees/wt/index"), &outer),
+            vec![tmp.join("wt/.git/HEAD")]
+        );
+        assert!(outer_git_aliases(&tmp.join("repo/src/a.ts"), &outer).is_empty());
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[test]
