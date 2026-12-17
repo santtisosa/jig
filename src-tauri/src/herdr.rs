@@ -40,6 +40,27 @@ pub fn binary() -> Option<PathBuf> {
     candidates(&home).into_iter().find(|p| p.is_file())
 }
 
+/// Byte de control del prefijo de herdr (`ctrl+b` si no lo cambiaste en su config.toml).
+/// `agent attach` retiene ese byte hasta la tecla siguiente (modo prefijo, como tmux): Ctrl+B
+/// —«pasar a segundo plano» en Claude Code— no hacía nada hasta tocar otra tecla. Mandado
+/// dos veces, herdr le pasa uno al programa al instante. None = prefijo que no es ctrl+letra.
+pub fn prefix_byte() -> Option<u8> {
+    let config = dirs::home_dir()
+        .and_then(|home| std::fs::read_to_string(home.join(".config/herdr/config.toml")).ok())
+        .unwrap_or_default();
+    prefix_byte_of(&config)
+}
+
+fn prefix_byte_of(config: &str) -> Option<u8> {
+    let table = config.parse::<toml::Table>().unwrap_or_default();
+    let prefix = table.get("keys").and_then(|k| k.get("prefix")).and_then(|p| p.as_str()).unwrap_or("ctrl+b");
+    match prefix.to_ascii_lowercase().strip_prefix("ctrl+")?.as_bytes() {
+        // Ctrl+letra = la letra con los bits altos apagados (ctrl+b → 0x02).
+        [letter] if letter.is_ascii_lowercase() => Some(letter & 0x1f),
+        _ => None,
+    }
+}
+
 /// `JIG_PTY` estable para un `key`: un Claude que sobrevive a Jig sigue escribiendo
 /// sus hooks con el mismo id, y Jig lo reconoce al volver a abrir. FNV-1a (estable
 /// entre versiones, a diferencia del hasher de std).
@@ -265,6 +286,14 @@ mod tests {
         assert_eq!(stable_id("Atlas/main"), stable_id("Atlas/main"));
         assert_ne!(stable_id("Atlas/main"), stable_id("Atlas/split-1"));
         assert!(stable_id("x") >= STABLE_ID_BASE);
+    }
+
+    #[test]
+    fn prefix_is_read_from_the_config_with_ctrl_b_as_default() {
+        assert_eq!(prefix_byte_of(""), Some(0x02));
+        assert_eq!(prefix_byte_of("[keys]\nprefix = \"ctrl+a\""), Some(0x01));
+        assert_eq!(prefix_byte_of("[keys]\nprefix = \"alt+space\""), None);
+        assert_eq!(prefix_byte_of("no es toml ["), Some(0x02));
     }
 
     #[test]

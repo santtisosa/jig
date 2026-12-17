@@ -37,6 +37,8 @@ struct HerdrPane {
     pane: String,
     /// `JIG_PTY` estable del panel.
     agent_id: u32,
+    /// Prefijo de herdr (ver `herdr::prefix_byte`): esa tecla sola se manda dos veces.
+    prefix: Option<u8>,
 }
 
 /// `id` = la PTY de esta ejecución (escribir, redimensionar, matar). `agent_id` = el
@@ -229,7 +231,7 @@ fn herdr_pane_for(bin: &Path, key: &str, cwd: &Path, startup: Option<&str>, brid
     if let Err(e) = claude_bridge::map_herdr_pane(&pane, agent_id) {
         eprintln!("[pty] no pude anotar el panel {pane} de herdr: {e}");
     }
-    Ok(HerdrPane { bin: bin.to_path_buf(), pane, agent_id })
+    Ok(HerdrPane { bin: bin.to_path_buf(), pane, agent_id, prefix: herdr::prefix_byte() })
 }
 
 fn attach_command(herdr: &HerdrPane, cwd: &Path) -> CommandBuilder {
@@ -381,12 +383,22 @@ pub async fn pty_spawn(
     Ok(SpawnedPty { id, agent_id })
 }
 
+/// La tecla del prefijo de herdr, sola, va dos veces: así le llega al programa del panel
+/// en vez de quedar retenida. Dentro de un texto más largo (un pegado) no se toca.
+fn escape_prefix(data: Vec<u8>, prefix: Option<u8>) -> Vec<u8> {
+    match prefix {
+        Some(p) if data == [p] => vec![p, p],
+        _ => data,
+    }
+}
+
 /// No bloquea: encola para el hilo escritor de la sesión.
 #[tauri::command]
 pub fn pty_write(state: State<'_, PtyState>, id: u32, data: String) -> Result<(), String> {
     let sessions = state.sessions.lock().map_err(to_err)?;
     let session = sessions.get(&id).ok_or(format!("sesión {id} inexistente"))?;
-    session.input.send(data.into_bytes()).map_err(|_| format!("la sesión {id} ya terminó"))
+    let prefix = session.herdr_pane.as_ref().and_then(|h| h.prefix);
+    session.input.send(escape_prefix(data.into_bytes(), prefix)).map_err(|_| format!("la sesión {id} ya terminó"))
 }
 
 /// Nombre del proceso en primer plano de la terminal (ej. `claude`, `zsh`). Sirve
@@ -499,6 +511,13 @@ mod tests {
         let comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let _ = child.kill();
         assert!(comm.ends_with("sleep"), "primer plano: {comm}");
+    }
+
+    #[test]
+    fn herdr_prefix_key_is_doubled_only_when_typed_alone() {
+        assert_eq!(escape_prefix(vec![0x02], Some(0x02)), vec![0x02, 0x02]);
+        assert_eq!(escape_prefix(b"a\x02b".to_vec(), Some(0x02)), b"a\x02b".to_vec());
+        assert_eq!(escape_prefix(vec![0x02], None), vec![0x02]);
     }
 
     #[test]
