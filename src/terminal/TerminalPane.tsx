@@ -325,7 +325,12 @@ export function TerminalPane({
             );
           }
         })
-        .catch((e) => term.writeln(`\r\n\x1b[31mNo se pudo abrir la terminal: ${e}\x1b[0m`));
+        .catch((e) => {
+          // Sin esto la terminal quedaba muerta: con `hasExited`, Enter vuelve a intentar.
+          hasExited = true;
+          term.writeln(`\r\n\x1b[31mNo se pudo abrir la terminal: ${e}\x1b[0m`);
+          term.write(EXIT_MESSAGE);
+        });
     };
 
     void loadFont(prefsRef.current).finally(() => {
