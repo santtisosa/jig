@@ -20,7 +20,8 @@ interface GithubState {
   prs: Record<string, { pr: PullRequest | null; at: number; branch: string }>;
   loadSummary: (force?: boolean) => void;
   /** `branch`: si cambió desde el último pedido, se descarta el PR viejo y se pide ya. */
-  loadPr: (key: string, path: string, branch: string) => void;
+  /** `siblings`: otras pestañas con el mismo repo y rama; reciben la misma respuesta. */
+  loadPr: (key: string, path: string, branch: string, siblings?: readonly string[]) => void;
 }
 
 /** Lunes de esta semana en tu zona horaria, `YYYY-MM-DD`. */
@@ -51,7 +52,7 @@ export const useGithub = create<GithubState>()((set, get) => ({
       .finally(() => set({ isLoading: false }));
   },
 
-  loadPr: (key, path, branch) => {
+  loadPr: (key, path, branch, siblings = []) => {
     const cached = get().prs[key];
     const force = cached?.branch !== branch;
     // Margen: `at` se marca al responder, y el intervalo de 90 s caería justo antes.
@@ -63,7 +64,9 @@ export const useGithub = create<GithubState>()((set, get) => ({
     set((s) => ({ prs: { ...s.prs, [key]: { pr: force ? null : (cached?.pr ?? null), at: Date.now(), branch } } }));
     githubPr(path)
       .then((pr) => {
-        if (prRequestSeq.get(key) === seq) set((s) => ({ prs: { ...s.prs, [key]: { pr, at: Date.now(), branch } } }));
+        if (prRequestSeq.get(key) !== seq) return;
+        const entry = { pr, at: Date.now(), branch };
+        set((s) => ({ prs: { ...s.prs, ...Object.fromEntries([key, ...siblings].map((k) => [k, entry])) } }));
       })
       .catch((e: unknown) => console.warn("[github] PR", errorText(e)));
   },
@@ -115,20 +118,33 @@ export async function notify(title: string, body: string): Promise<void> {
   }
 }
 
+/** Una consulta por repo+rama: la primera pestaña pregunta, el resto (`siblings`) recibe. */
+export function prGroups(
+  projects: Array<{ name: string; repos: Repo[] | undefined }>,
+): Array<{ name: string; path: string; branch: string; siblings: string[] }> {
+  const groups = new Map<string, { name: string; path: string; branch: string; siblings: string[] }>();
+  for (const { name, repos } of projects) {
+    const repo = repos?.length === 1 ? repos[0] : null;
+    const branch = repo?.branch.head;
+    if (!repo || !branch) continue;
+    const id = `${repo.root}@${branch}`;
+    const group = groups.get(id);
+    groups.set(id, group ? { ...group, siblings: [...group.siblings, name] } : { name, path: repo.root, branch, siblings: [] });
+  }
+  return [...groups.values()];
+}
+
 /**
  * Vigía: refresca el PR de la rama de cada proyecto cada 5 min y avisa (macOS)
  * cuando el CI falla o pasa, lo aprueban o lo mergean. Devuelve cómo apagarlo.
  */
 export function startPrWatcher(projects: () => Array<{ name: string; repos: Repo[] | undefined }>): () => void {
   const tick = () => {
-    // Las pestañas que comparten repo y rama (monorepo) se consultan una sola vez.
-    const seen = new Set<string>();
-    for (const { name, repos } of projects()) {
-      const repo = repos?.length === 1 ? repos[0] : null;
-      const id = repo?.branch.head ? `${repo.root}@${repo.branch.head}` : null;
-      if (!repo?.branch.head || !id || seen.has(id)) continue;
-      seen.add(id);
-      useGithub.getState().loadPr(name, repo.root, repo.branch.head);
+    // Las pestañas que comparten repo y rama (monorepo) se consultan una sola vez, y la
+    // respuesta va a todas: antes solo la primera se enteraba (las otras seguían "abierto"
+    // después del merge).
+    for (const { name, path, branch, siblings } of prGroups(projects())) {
+      useGithub.getState().loadPr(name, path, branch, siblings);
     }
   };
   // El mismo cambio de un PR llega por cada pestaña que lo muestra: se avisa una vez.
