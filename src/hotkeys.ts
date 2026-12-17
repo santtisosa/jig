@@ -9,7 +9,7 @@ import { sendKeyToTerminal, trackTerminalFocus } from "./terminal/keyFallback";
 import { handlePeerMsg, startPeers } from "./peers";
 import { startPortsWatcher, useTunnels } from "./ports";
 import { startHarnessWatch } from "./harness/store";
-import { refreshGitOnFocus, useGit } from "./gitStore";
+import { reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { orderedProjects } from "./sidebar/Sidebar";
 import { tabsOf, useJig } from "./store";
@@ -128,7 +128,17 @@ export function useGlobalHotkeys(): void {
   useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);
   // Al volver a la ventana se reconcilia con la realidad: git y si Claude sigue vivo.
-  useEffect(() => refreshGitOnFocus(() => useJig.getState().config?.projects ?? []), []);
+  useEffect(
+    () =>
+      reconcileActiveGit(
+        () => {
+          const { config, activeProject } = useJig.getState();
+          return config?.projects.find((p) => p.name === activeProject);
+        },
+        (listener) => useJig.subscribe((s, prev) => s.activeProject !== prev.activeProject && listener()),
+      ),
+    [],
+  );
   useEffect(() => {
     window.addEventListener("focus", reconcileAgents);
     return () => window.removeEventListener("focus", reconcileAgents);
