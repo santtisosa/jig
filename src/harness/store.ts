@@ -12,6 +12,8 @@ export const REVIEW_STATUSES: HarnessRun["status"][] = ["review", "failed", "sto
 interface HarnessStore {
   runs: HarnessRun[];
   isReady: boolean;
+  /** No se pudo conectar con el backend: el tablero vacío no significa "nada corriendo". */
+  error: string | null;
   upsert: (run: HarnessRun) => void;
   remove: (id: string) => void;
 }
@@ -19,6 +21,7 @@ interface HarnessStore {
 export const useHarness = create<HarnessStore>()((set) => ({
   runs: [],
   isReady: false,
+  error: null,
   upsert: (run) =>
     set((s) => {
       const prev = s.runs.find((r) => r.id === run.id);
@@ -44,12 +47,22 @@ function announce(run: HarnessRun): void {
   })();
 }
 
+/**
+ * La foto inicial se saca antes que los avisos que ya llegaron por el canal mientras viajaba:
+ * para una misma tarea gana el aviso (más nuevo), no la foto.
+ */
+export function mergeSnapshot(snapshot: HarnessRun[], live: HarnessRun[]): HarnessRun[] {
+  const liveById = new Map(live.map((r) => [r.id, r]));
+  const known = new Set(snapshot.map((r) => r.id));
+  return [...live.filter((r) => !known.has(r.id)), ...snapshot.map((r) => liveById.get(r.id) ?? r)];
+}
+
 /** Se conecta una vez al arrancar: el tablero y la barra lateral se actualizan solos. */
 export function startHarnessWatch(): void {
   harnessWatch((run) => useHarness.getState().upsert(run))
-    .then((runs) => useHarness.setState({ runs, isReady: true }))
+    .then((snapshot) => useHarness.setState((s) => ({ runs: mergeSnapshot(snapshot, s.runs), isReady: true, error: null })))
     .catch((e: unknown) => {
-      useHarness.setState({ isReady: true });
+      useHarness.setState({ isReady: true, error: errorText(e) });
       console.warn("[harness]", errorText(e));
     });
 }

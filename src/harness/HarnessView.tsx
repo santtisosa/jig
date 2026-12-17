@@ -44,6 +44,7 @@ const COLUMNS: Column[] = [
 export function HarnessView() {
   const runs = useHarness((s) => s.runs);
   const isReady = useHarness((s) => s.isReady);
+  const watchError = useHarness((s) => s.error);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const now = useNow();
   const selected = runs.find((r) => r.id === selectedId) ?? null;
@@ -97,7 +98,7 @@ export function HarnessView() {
                   </h2>
                   {items.length === 0 && (
                     <p className="harness-empty">
-                      ┊ {isReady ? col.empty : "Cargando…"}
+                      ┊ {watchError ? `No pude leer las tareas: ${watchError}` : isReady ? col.empty : "Cargando…"}
                     </p>
                   )}
                   <AnimatePresence initial={false}>
