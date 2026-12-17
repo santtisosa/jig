@@ -23,13 +23,15 @@ export interface KeyContext {
  * - `none`: no es para la terminal (hay dueño, es ⌘algo, es solo un modificador).
  * - `focus`: alcanza con enfocar la terminal; el carácter lo escribe el navegador ahí
  *   (letras, acentos y Option+2 = @ llegan por `keypress`/`input`, no por `keydown`).
- * - `redispatch`: flechas, Esc, Tab, Enter, Ctrl+letra… xterm los resuelve en `keydown`,
+ * - `redispatch`: flechas, Tab, Enter, Ctrl+letra… xterm los resuelve en `keydown`,
  *   que ya salió hacia `<body>`: hay que repetírselo a la terminal.
  */
 export function keyRoute(e: KeyLike, ctx: KeyContext): "none" | "focus" | "redispatch" {
   if (!ctx.isTerminalScreen || ctx.hasFocusOwner || ctx.hasOverlay) return "none";
   // ⌘C tiene que seguir copiando una selección del panel de código; ⌘K y demás son de Jig.
   if (e.metaKey || MODIFIER_KEYS.has(e.key)) return "none";
+  // Esc corta el turno de Claude: un Esc perdido molesta menos que un corte sin querer.
+  if (e.key === "Escape") return "none";
   const isText = (e.key.length === 1 && !e.ctrlKey) || e.key === "Dead" || e.key === "Process";
   return isText ? "focus" : "redispatch";
 }

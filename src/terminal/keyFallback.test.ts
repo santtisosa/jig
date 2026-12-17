@@ -13,8 +13,8 @@ const key = (k: string, mods: Partial<{ metaKey: boolean; altKey: boolean; ctrlK
 const free: KeyContext = { isTerminalScreen: true, hasFocusOwner: false, hasOverlay: false };
 
 describe("keyRoute", () => {
-  it("sin foco en nada: flechas, Esc, Tab, Enter y Ctrl+letra se repiten en la terminal", () => {
-    for (const k of ["ArrowUp", "ArrowDown", "Escape", "Tab", "Enter", "Backspace", "Home", "PageDown"]) {
+  it("sin foco en nada: flechas, Tab, Enter y Ctrl+letra se repiten en la terminal", () => {
+    for (const k of ["ArrowUp", "ArrowDown", "Tab", "Enter", "Backspace", "Home", "PageDown"]) {
       expect(keyRoute(key(k), free)).toBe("redispatch");
     }
     expect(keyRoute(key("Tab", { shiftKey: true }), free)).toBe("redispatch");
@@ -27,6 +27,10 @@ describe("keyRoute", () => {
     expect(keyRoute(key("A", { shiftKey: true }), free)).toBe("focus");
     expect(keyRoute(key("@", { altKey: true }), free)).toBe("focus");
     expect(keyRoute(key("Dead"), free)).toBe("focus");
+  });
+
+  it("Esc nunca se reenvía: cortaría el turno de Claude sin querer", () => {
+    expect(keyRoute(key("Escape"), free)).toBe("none");
   });
 
   it("no toca ⌘algo ni los modificadores sueltos", () => {
