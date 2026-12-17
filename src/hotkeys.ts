@@ -5,6 +5,7 @@ import { acknowledge, handleBridgeMsg, syncDockBadge, watchFocusLoss } from "./a
 import { claudeBridgeStart, errorText } from "./api";
 import { startBots } from "./bots/start";
 import { startHerdrPrune } from "./terminal/herdr";
+import { sendKeyToTerminal, trackTerminalFocus } from "./terminal/keyFallback";
 import { handlePeerMsg, startPeers } from "./peers";
 import { startPortsWatcher, useTunnels } from "./ports";
 import { startHarnessWatch } from "./harness/store";
@@ -48,6 +49,8 @@ export function useGlobalHotkeys(): void {
         go(current + (e.shiftKey ? -1 : 1));
         return handled();
       }
+      // Nadie tiene el foco (clic en un botón, paleta cerrada, vuelta de otra vista): a la terminal.
+      if (sendKeyToTerminal(e, s.route === "workspace" && !s.isPaletteOpen)) return;
       if (!e.metaKey || e.altKey || e.ctrlKey) return;
 
       const key = e.key.toLowerCase();
@@ -118,6 +121,7 @@ export function useGlobalHotkeys(): void {
     return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   }, []);
 
+  useEffect(trackTerminalFocus, []);
   useEffect(syncDockBadge, []);
   useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);
