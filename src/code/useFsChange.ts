@@ -2,15 +2,20 @@ import { useEffect, useRef } from "react";
 
 import { useJig } from "../store";
 
-/** Llama `onChange` con cada lote nuevo del watcher (no con el que ya había al montar). */
+/**
+ * Llama `onChange` con cada lote nuevo del watcher (no con el que ya había al montar).
+ * Suscripción directa al store y no un efecto sobre `fsSeq`: el store solo guarda el último
+ * lote, y si llegaban dos antes de que React corriera el efecto, el primero se perdía (el
+ * archivo que cambió en ese lote quedaba viejo en el árbol o en el editor).
+ */
 export function useFsChange(onChange: (paths: string[]) => void): void {
-  const seq = useJig((s) => s.fsSeq);
   const callback = useRef(onChange);
-  const seenSeq = useRef(seq);
   callback.current = onChange;
-  useEffect(() => {
-    if (seq === seenSeq.current) return;
-    seenSeq.current = seq;
-    callback.current(useJig.getState().fsChanged);
-  }, [seq]);
+  useEffect(
+    () =>
+      useJig.subscribe((s, prev) => {
+        if (s.fsSeq !== prev.fsSeq) callback.current(s.fsChanged);
+      }),
+    [],
+  );
 }

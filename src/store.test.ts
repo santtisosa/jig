@@ -97,3 +97,16 @@ describe("sesión guardada con pausa", () => {
     vi.useRealTimers();
   });
 });
+
+describe("lotes del watcher", () => {
+  it("dos lotes seguidos se entregan los dos a quien escucha", () => {
+    const seen: string[][] = [];
+    const stop = useJig.subscribe((s, prev) => {
+      if (s.fsSeq !== prev.fsSeq) seen.push(s.fsChanged);
+    });
+    useJig.getState().pushFsChanges(["/p/a.ts"]);
+    useJig.getState().pushFsChanges(["/p/b.ts"]);
+    stop();
+    expect(seen).toEqual([["/p/a.ts"], ["/p/b.ts"]]);
+  });
+});
