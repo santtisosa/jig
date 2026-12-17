@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Config } from "./api";
 import { findRenames } from "./boot";
-import { debouncedStorage, migrateSession, useJig } from "./store";
+import { debouncedStorage, flushSaves, migrateSession, useJig } from "./store";
 
 describe("pestañas del editor", () => {
   beforeEach(() => useJig.setState({ tabs: {} }));
@@ -92,6 +92,10 @@ describe("sesión guardada con pausa", () => {
     void storage.setItem("s", { state: { n: 3 }, version: 2 });
     win.dispatchEvent(new Event("pagehide")); // cerrar la ventana no espera la pausa
     expect(JSON.parse(saved.get("s") ?? "")).toEqual({ state: { n: 3 }, version: 2 });
+
+    void storage.setItem("s", { state: { n: 4 }, version: 2 });
+    flushSaves(); // lo urgente (splits) no espera ni la pausa ni el cierre
+    expect(JSON.parse(saved.get("s") ?? "")).toEqual({ state: { n: 4 }, version: 2 });
 
     vi.unstubAllGlobals();
     vi.useRealTimers();

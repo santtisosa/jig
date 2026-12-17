@@ -211,6 +211,13 @@ const SAVE_DEBOUNCE_MS = 300;
  * una escritura síncrona. Se guarda el último valor y se serializa una vez; al cerrar
  * la ventana se escribe lo pendiente.
  */
+const pendingFlushes = new Set<() => void>();
+
+/** Escribe ya lo que esté esperando la pausa (lo que no puede perderse si Jig se cierra). */
+export function flushSaves(): void {
+  pendingFlushes.forEach((flush) => flush());
+}
+
 export function debouncedStorage<S>(): PersistStorage<S> {
   const pending = new Map<string, StorageValue<S>>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -225,6 +232,7 @@ export function debouncedStorage<S>(): PersistStorage<S> {
     }
     pending.clear();
   };
+  pendingFlushes.add(flush);
   if (typeof window !== "undefined") window.addEventListener("pagehide", flush);
   return {
     getItem: (name) => {
@@ -478,6 +486,13 @@ export const useJig = create<JigState>()(
     },
   ),
 );
+
+// Los splits se guardan al momento: ⌘Q no siempre dispara `pagehide`, y un split sin guardar
+// es una terminal que herdr cierra al reabrir (startHerdrPrune) con lo que tuviera corriendo.
+// En un microtask: `persist` deja el valor pendiente después de avisar a los suscriptores.
+useJig.subscribe((s, prev) => {
+  if (s.splits !== prev.splits) queueMicrotask(flushSaves);
+});
 
 export function tabsOf(state: Pick<JigState, "tabs">, project: string): ProjectTabs {
   return state.tabs[project] ?? EMPTY_TABS;
