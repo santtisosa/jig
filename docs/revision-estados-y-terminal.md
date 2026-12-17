@@ -1,0 +1,339 @@
+# Revisión: estados reales y teclado de la terminal
+
+Rama `fix/estados-reales-y-teclado`, creada desde `fix/clics-terminal` (`b1a6d06`). Doce commits de
+código más este documento. Nada se pusheó ni se mergeó.
+
+Cómo se probó cada cosa está al final de cada commit. Resumen de lo que **no** pude probar: la app
+real (Tauri + WKWebView). Las pruebas de teclado corrieron en Chromium con el backend de mentira
+(`npm run dev`) y contra un herdr real en una sesión aparte (`jigkeytest`, ya detenida; la sesión
+`jig` no se tocó).
+
+## Por qué a veces no te podías mover en los menús
+
+No era la codificación de las teclas: xterm.js traduce flechas, Home/End, Tab, Esc y Ctrl+letra
+como cualquier terminal, y `hotkeys.ts` solo intercepta ⌘algo, Ctrl+Tab y (fuera del workspace) Esc.
+Eran cuatro cosas distintas:
+
+1. **El foco quedaba en un divisor.** Después de arrastrar cualquier divisor, las flechas lo movían
+   a él. Los divisores horizontales (entre splits, o el panel de terminales extra) se comían ↑/↓:
+   justo las del menú de Claude.
+2. **El foco quedaba en nada.** En el WebView de macOS (WebKit) un clic en un botón no enfoca el
+   botón: deja el foco en `<body>`. Lo mismo al cerrar la paleta (⌘K, Esc) o al volver de
+   Agentes/Harness/Ajustes al mismo proyecto. Las teclas no iban a ningún lado hasta hacer clic en
+   la terminal.
+3. **herdr no traduce las flechas** para programas que piden "teclas de cursor de aplicación"
+   (htop, nano, cualquier menú de ncurses). Como tenés herdr instalado, todas tus terminales con
+   identidad pasan por `herdr agent attach`.
+4. **herdr retiene Ctrl+B** (su prefijo) hasta la tecla siguiente.
+
+El menú de Claude Code que probé (el de "¿confiás en esta carpeta?") acepta las flechas en los dos
+formatos; los demás (permisos, `/model`) usan el mismo lector de teclas, pero no los probé uno por
+uno. En ellos los culpables son 1 y 2.
+
+---
+
+## Commits
+
+### `1d14180` fix(ui): arrastrar un divisor no se lleva el foco de la terminal
+
+**Qué pasaba.** `Splitter` (`src/ui/primitives.tsx:98`) tiene `tabIndex={0}` para poder moverse con
+el teclado, y su `onKeyDown` (`:83-90`) hace `preventDefault` sobre las flechas de su eje. Un
+elemento con `tabIndex` toma el foco al hacerle clic, así que después de arrastrarlo las flechas
+redimensionaban el panel (16 px por tecla) en vez de llegar a la terminal.
+
+**Qué cambió.** Una línea: `onMouseDown={(e) => e.preventDefault()}` (`primitives.tsx:102`).
+
+**Lo no obvio.** Cancelar `mousedown` es lo que evita el cambio de foco; no afecta a los eventos
+`pointer*` con los que se arrastra. Con Tab el divisor se sigue pudiendo enfocar y mover con flechas.
+
+**Cómo verificar.** Con Claude mostrando un menú, arrastrá el divisor del panel de código (o el de
+un split) y apretá ↑/↓: se mueve el menú, no el panel.
+
+### `0a4c6a3` fix(terminal): las teclas sin dueño van a la terminal
+
+**Qué pasaba.** El foco solo volvía a la terminal cuando cambiaba `isVisible`
+(`TerminalPane.tsx`, efecto de WebGL/foco): es decir, al cambiar de proyecto. No volvía al cerrar
+la paleta (`CommandPalette.tsx`: el `<input autoFocus>` se desmonta y el foco cae en `<body>`), al
+volver de otra vista al mismo proyecto (`App.tsx`: `.main-area` solo se oculta), ni tras un clic en
+cualquier botón de Jig.
+
+**Qué cambió.** Archivo nuevo `src/terminal/keyFallback.ts` y una llamada en `hotkeys.ts:55`. En el
+listener global de teclado (que ya existía, en captura), si la tecla no tiene dueño se le da a la
+última terminal enfocada.
+
+**Lo no obvio.**
+- `keyRoute` es la decisión pura (con test en `keyFallback.test.ts`). No actúa si: no estás en el
+  workspace, la paleta está abierta, algo tiene el foco (un input, Monaco, la terminal misma), hay
+  un diálogo o menú abierto (`.sheet-backdrop`, `[role="dialog"]`, `[role="menu"]`), la tecla
+  lleva ⌘ (⌘C tiene que seguir copiando una selección del panel de código) o es un modificador suelto.
+- Dos caminos. **`focus`** para texto: alcanza con enfocar la terminal, porque el carácter llega
+  después por `keypress`/`input` al elemento enfocado en ese momento. **`redispatch`** para
+  flechas, Esc, Tab, Enter y Ctrl+letra: xterm los resuelve en `keydown`, y ese evento ya salió
+  hacia `<body>`; se cancela el original y se le manda una copia al textarea de xterm.
+- Por qué no redespachar todo: xterm deja a propósito las mayúsculas, los acentos y Option+2 (= @
+  en teclado español) para `keypress`; con una copia sintética no habría `keypress` y se perderían.
+- `trackTerminalFocus` recuerda la última terminal enfocada (sirve también para splits y terminales
+  extra). `getClientRects().length > 0` descarta una que quedó oculta; en ese caso va a la de Claude
+  del proyecto activo.
+- Efecto buscado: con el foco en nada, Tab ya no recorre la interfaz, va a la terminal (Shift+Tab
+  cambia el modo de Claude). Dentro de un panel, Tab sigue funcionando normal.
+
+**Cómo verificar.** (a) ⌘K, Esc, y sin hacer clic ↑/↓: llegan a Claude. (b) ⌘⇧A, ⌘⇧A, ↑/↓: llegan.
+(c) Clic en cualquier botón del encabezado y escribir: escribe en la terminal. (d) Con un popover
+abierto (ramas), Esc lo cierra y **no** le llega a Claude. (e) Seleccionar texto en un diff y ⌘C:
+copia ese texto.
+
+Probado en Chromium con el backend de mentira: desde `<body>`, ↑ ↓ Esc Shift+Tab Ctrl+C Enter,
+"hola" y "A" llegan una sola vez cada una; con la paleta abierta o en Agentes no llega nada.
+**Falta probar en la app real** (WKWebView), los dos caminos: `focus` depende de que WebKit entregue
+el `keypress` al elemento recién enfocado, y `redispatch` de que un `KeyboardEvent` creado a mano
+lleve `keyCode` (xterm lo lee). Si alguno fallara, se perdería solo la primera tecla: el foco igual
+vuelve a la terminal y la segunda ya llega.
+
+El commit `709b2ce` agrega una condición (`hotkeys.ts:54-55`):
+con la pestaña Actividad o Configuración de un bot abierta, la terminal está tapada pero no oculta,
+y un Enter sin dueño habría confirmado un diálogo de Claude que no estás viendo.
+
+### `8962df6` fix(terminal): las flechas andan en htop, nano y menús de ncurses dentro de herdr
+
+**Qué pasaba.** Un programa de ncurses pide `ESC[?1h` (DECCKM) y espera las flechas como `ESC O A`.
+`herdr agent attach` no reenvía ese pedido a la terminal de afuera (xterm) ni traduce las teclas:
+xterm manda `ESC [ A`, herdr lo pasa tal cual, y el programa ve tres teclas sueltas. Medido con un
+script de curses dentro de un panel de herdr 0.9.1: `ESC[A` → `^[`, `[`, `A`; `ESC O A` → `KEY_UP`.
+Lo medí de las dos formas: con el programa abierto antes de adjuntarse y abriéndolo ya adjunto. En
+ninguna herdr manda `?1h` hacia afuera.
+
+**Qué cambió.** `TerminalPane.tsx:89` (`APP_CURSOR_KEYS`) y `:308`: si la terminal vive en herdr,
+xterm queda con ese modo prendido y manda siempre `ESC O A`. En `:261` cada lanzamiento arranca con
+`ESC[?1l` para que un relanzamiento fuera de herdr no herede el modo.
+
+**Lo no obvio.**
+- `agentId !== id` es la forma que ya usaba el archivo para saber "esto es herdr".
+- Es un rodeo a un bug de herdr, marcado con `ponytail:`. Lo comprobé contra lo que usás: zsh, bash
+  y el REPL de Python recuperan el historial con `ESC O A`, y el menú de confianza de Claude Code
+  se mueve con `ESC O A` y con `ESC [ A`. Un programa que solo entienda `ESC [ A` dejaría de recibir
+  flechas; no encontré ninguno.
+- Inicio/Fin también cambian de formato (`ESC O H`/`ESC O F`). ncurses los entiende; bash también.
+  En tu zsh la tecla Inicio no funciona con ninguno de los dos formatos (ni antes ni ahora): le
+  falta el `bindkey` en tu `.zshrc`, no es de Jig.
+
+**Cómo verificar.** En una terminal de Jig: `htop` o `nano` y mover con flechas. Después, flecha
+arriba en zsh trae el historial y los menús de Claude se mueven.
+
+### `3f97d21` fix(terminal): si la terminal no pudo abrir, Enter vuelve a intentar
+
+**Qué pasaba.** El `.catch` de `pty_spawn` solo escribía el error en rojo. `hasExited` quedaba en
+`false`, así que el Enter que relanza (`term.onData`) nunca aplicaba: terminal muerta hasta reiniciar.
+
+**Qué cambió.** `TerminalPane.tsx:333-338`: `hasExited = true` y el mismo mensaje de "Apretá Enter".
+
+**Cómo verificar.** Difícil de provocar a mano (carpeta del proyecto borrada con Jig abierto y
+reiniciar Claude): aparece el error y Enter reintenta. Solo verificado por lectura y `tsc`.
+
+### `0bb476d` fix(terminal): Ctrl+B llega al instante en terminales de herdr
+
+**Qué pasaba.** Ctrl+B es el prefijo de herdr. En `agent attach` lo retiene hasta la tecla
+siguiente y recién ahí pasa las dos. En Claude Code, Ctrl+B ("pasar a segundo plano") no hacía nada
+hasta tocar otra cosa. Medido: `^B` + 3 s de espera + `↑` llegaban juntos.
+
+**Qué cambió.** `herdr.rs:47` `prefix_byte()` lee `[keys] prefix` de `~/.config/herdr/config.toml`
+(por defecto `ctrl+b`). `pty.rs:388` `escape_prefix`: si lo que se escribe es exactamente ese byte,
+se manda dos veces; herdr deja pasar uno al instante (como `C-b C-b` en tmux; medido).
+
+**Lo no obvio.**
+- `letter & 0x1f`: Ctrl+letra es la letra con los bits altos apagados (`b` = 0x62 → 0x02).
+- Solo el byte suelto: un `^B` dentro de un pegado no se toca.
+- Si tu prefijo no es `ctrl+letra`, devuelve `None` y no se hace nada.
+- Se lee al abrir cada terminal; si cambiás el prefijo de herdr, reiniciá la terminal.
+
+**Cómo verificar.** En Claude, con un comando largo corriendo, Ctrl+B lo manda a segundo plano sin
+tocar otra tecla. Tests: `cargo test prefix`.
+
+### `116e1f1` fix(git): el watcher ve push, fetch y commits hechos fuera del working tree
+
+Tres causas en `src-tauri/src/watch.rs`:
+
+1. **Refs.** `is_relevant` solo dejaba pasar `.git/HEAD` e `index`. Un `git push` o `fetch` desde
+   la terminal mueve `refs/remotes/...` y nada más: "N para subir" quedaba viejo. Ahora
+   `is_git_state` (`:34`) acepta también `refs/**`, `packed-refs`, `FETCH_HEAD` y `ORIG_HEAD`.
+2. **`.git` fuera de la carpeta.** Si el proyecto es una subcarpeta de un monorepo, o un worktree
+   enlazado (los de `.claude/worktrees` y los del Harness), su HEAD e index viven fuera de la
+   carpeta vigilada. `outer_git_dir` (`:66`) encuentra ese `.git`; se vigila (`:150`) y cada cambio
+   relevante ahí se avisa además como `<proyecto>/.git/HEAD` (`outer_git_aliases`, `:80`).
+3. **Ruido medido en la ruta absoluta.** Un proyecto en `~/build/app` tenía todos sus eventos
+   descartados por el `build` de más arriba. `is_relevant` (`:47`) mira ahora la ruta dentro de la raíz.
+
+**Lo no obvio.**
+- Por qué una ruta inventada (`<proyecto>/.git/HEAD`): es lo que el frontend ya entiende.
+  `refreshTouched` (`gitStore.ts`) refresca por prefijo de carpeta, y `FileEditor`/`DiffView`
+  releen HEAD si alguna ruta contiene `/.git/`. Así no hubo que tocar el frontend.
+- `[dir, .., last] if dir == "refs"` descarta los `*.lock`: git escribe el lock y después renombra.
+- `outer` se calcula antes de `dedupe`: un worktree anidado en otro proyecto desaparece de las
+  raíces deduplicadas, pero igual necesita su alias.
+- En un worktree enlazado, `.git` es un archivo `gitdir: …/.git/worktrees/<n>`; se sube hasta el
+  ancestro llamado `.git` (el común) porque las refs viven ahí.
+- Un `.git` de afuera que ya cae dentro de otra raíz vigilada no se vigila dos veces.
+
+**Cómo verificar.** (a) Con commits sin subir, `git push` en la terminal: el contador baja solo.
+(b) En un proyecto-worktree, `git commit`: Cambios se vacía solo. (c) `cargo test watch`.
+Los tests cubren el filtro y la búsqueda del `.git`; el watcher real (FSEvents) **no** se probó.
+
+### `c659054` fix(código): el diff se recarga cuando cambia HEAD
+
+**Qué pasaba.** `DiffView.tsx:51` recargaba solo si cambiaba su propio archivo. Tras un commit o un
+checkout seguía comparando contra el HEAD viejo. `FileEditor.tsx:142` ya lo hacía bien.
+
+**Qué cambió.** `DiffView.tsx:53`: también recarga si alguna ruta del lote contiene `/.git/`.
+
+**Cómo verificar.** Abrí el diff de un archivo modificado y commitealo desde la terminal: el diff
+queda sin diferencias.
+
+### `ca0832c` fix(puertos): un link público que murió deja de figurar
+
+**Qué pasaba.** `useTunnels.sync()` corría una vez al abrir (`hotkeys.ts`). Si ngrok moría, el
+puerto seguía marcado como público; el backend ya limpiaba la lista, nadie se la volvía a pedir.
+
+**Qué cambió.** `ports.ts:112-117`: el sondeo de puertos (cada 5 s, solo con la ventana visible)
+también sincroniza los túneles, si hay alguno.
+
+**Lo no obvio.** `pending.length === 0`: mientras uno está arrancando todavía no figura en el
+backend, y sincronizar ahí lo borraría de la vista unos segundos.
+
+**Cómo verificar.** Compartí un puerto, `pkill ngrok`: en unos segundos deja de figurar público.
+
+### `863f44d` fix(git): al volver a la ventana se vuelve a leer el estado de git
+
+**Qué pasaba.** No había ninguna reconciliación: si FSEvents perdía un aviso (suspensión, disco
+externo), el estado quedaba viejo hasta el próximo cambio en ese proyecto.
+
+**Qué cambió.** `gitStore.ts`: `refreshGitOnFocus`, un `git status` por proyecto al enfocar la
+ventana, como mucho cada 5 s. `refresh` ya evitaba consultas duplicadas en vuelo. La conexión está
+en `hotkeys.ts:131` (quedó en el commit siguiente, por error mío al separar).
+
+**Cómo verificar.** Cambiá de rama desde otra terminal y volvé a Jig.
+
+### `ff66511` fix(agentes): el estado de Claude sale de lo que pasa de verdad
+
+Cuatro causas en `src/agent.ts`:
+
+1. **Lo repetido se tomaba como nuevo.** Con herdr, al reabrir Jig `bridge_replay` devuelve el
+   último evento escrito y se procesaba como recién ocurrido: un `stop` de ayer ponía "Te espera" y
+   mandaba la notificación "Claude terminó" en cada arranque; un `prompt` de un Claude ya muerto
+   quedaba en "Trabajando" para siempre (el reloj de silencio solo se arma con salida, en `reportActivity`).
+   Ahora `onEvent(..., isReplay)` (`:375`): `stop` repetido = reposo, sin aviso ni hora; `prompt`
+   repetido arma `watchSilence` (`:403`); `notification` repetida se ignora (`:408`), porque si el
+   diálogo sigue en pantalla lo detecta `reportScreen`.
+2. **Claude muerto figuraba vivo.** `live` solo se apagaba con el hook `SessionEnd` o al cerrarse
+   la PTY. Un `kill` o un crash dejan el shell vivo y no disparan nada. `reconcileAgent` (`:485`)
+   pregunta el proceso en primer plano de la terminal (`pty_foreground`, que ya existía) y, si no
+   es Claude, emite el `end`. Se llama tras el replay (`TerminalPane.tsx:317`), cuando vence el
+   silencio en pleno turno (`:170`) y al volver a la ventana (`hotkeys.ts:133`).
+3. **Contexto y costo de una conversación cerrada.** En `end` ahora se borra `meter` (`:387`).
+4. **"Te espera" falso.** Un permiso pedido mientras mirabas quedaba en `pendingWhileWatching`
+   aunque lo aprobaras; al cambiar de ventana se levantaba el aviso. Ahora se limpia cuando Claude
+   vuelve a usar herramientas (`:434`) o el diálogo desaparece de la pantalla (`:198`).
+
+**Lo no obvio.**
+- `claudeForeground` (`registry.ts`) devuelve `null` si no se sabe (terminal todavía no registrada):
+  `null` no toca nada, solo un `false` explícito termina la sesión.
+- El doble `hooked.has` en `reconcileAgent`: la consulta es asíncrona y la sesión pudo terminar sola.
+- Si la detección se equivocara, se cura sola: el próximo hook o statusline vuelve a marcarlo vivo.
+- Comprobado contra herdr real: con Claude corriendo, `process-info` da `claude.exe` (entra en la
+  regex `/claude|node/`); sin él, `zsh`.
+- Depende del commit siguiente: sin él, un Claude con un proceso hijo podía leerse como "no es Claude".
+
+### `929d70a` fix(herdr): el proceso en primer plano es el líder del grupo, no un hijo`
+
+**Qué pasaba.** `herdr::foreground` (`herdr.rs`) tomaba `foreground_processes[0]`. herdr lista el
+grupo entero, hijos incluidos, sin orden fijo: medido con un Python que lanza un `sleep`, la lista
+fue `[sleep, Python]`. Con Claude corriendo un hijo en su grupo, Jig podía leer que no había Claude:
+"Mencionar en Claude" y los pedidos entre agentes fallaban, y la reconciliación nueva lo habría
+dado por terminado.
+
+**Qué cambió.** `group_leader_name`: se elige el proceso cuyo `pid` es
+`foreground_process_group_id`. Es lo mismo que ya hacía la PTY directa (`process_group_leader`).
+
+**Cómo verificar.** `cargo test foreground`.
+
+**Cómo verificar.** (a) Con herdr: cerrá Jig con Claude en reposo y reabrilo: ni notificación ni
+"Te espera". (b) `pkill -9 -f claude` con Claude trabajando: a los ~12 s pasa a reposo y el bot deja
+de figurar "Libre". (c) `/exit`: el medidor de contexto desaparece. (d) `npx vitest run src/agent`.
+
+---
+
+## Verificación corrida
+
+| Qué | Resultado |
+|---|---|
+| `npx tsc --noEmit` | sin errores |
+| `npx vitest run` | 15 archivos, 77 tests, todos pasan |
+| `npm run build` | compila |
+| `cargo test` (en `src-tauri`) | 84 pasan, 14 ignorados (los `real_*` y `herdr_roundtrip`, no los corrí) |
+| `cargo clippy --all-targets` | 1 aviso, anterior a esta rama (`git.rs:250`, `collapsible_if`) |
+| Teclado en Chromium + backend de mentira | 16 casos, todos como se esperaba |
+| herdr real (sesión aparte) | flechas, DECCKM, Ctrl+B, PgUp, rueda, nombre del proceso |
+
+**Sin probar: todo lo que necesita la app real.** Sobre todo el punto 2 en WKWebView y el watcher
+con FSEvents de verdad.
+
+Context7: consultado para `attachCustomKeyEventHandler` de xterm.js y `Debouncer::watch` de
+notify-debouncer-full. No había documentación de xterm 6.0.0 para esa consulta (respondió la del
+sitio); el detalle de `_keyDown`/`keypress` lo leí del código en `node_modules/@xterm/xterm/src`.
+
+## Encontrado pero no arreglado
+
+**Terminal**
+
+- **PgUp/PgDn en la pantalla normal los toma herdr** para su propio scrollback: no le llegan al
+  programa (sí le llegan en pantalla alternativa o con DECCKM). Es de herdr.
+- **Shift+Enter, ⌥←/⌥→ y ⌘←/⌘→ se traducen siempre** (`macKeys.ts`), también dentro de vim o htop,
+  donde `ESC b` no significa "palabra anterior". Es el mismo criterio que "natural text editing"
+  de iTerm; lo dejé.
+- **Ctrl+Tab** nunca llega a la terminal (cambia de proyecto). Es a propósito.
+- Al cambiar de proyecto el foco va siempre a la terminal de Claude, no al último split enfocado.
+- La selección con el mouse sigue las reglas de `mouseOverride.ts` (commit `4843269`): a la app solo
+  le llegan clics simples y rueda, no arrastres. No lo toqué.
+
+**Estados** (de la auditoría; cada uno con su lugar)
+
+- `store.ts:446` + `useFsChange.ts`: `fsChanged` se reemplaza, no se acumula. Dos lotes del watcher
+  antes de un render pierden el primero. Raro con el debounce de 300 ms. Arreglo: cola por `seq`.
+- El árbol de archivos y los archivos abiertos no se reconcilian al volver a la ventana (git sí).
+- `FileTree` con filtro (`FilterResults`), `Timeline`, `BranchPicker` y `SearchView` cargan al
+  abrirse y no escuchan al watcher.
+- `agent.ts`: los límites de la cuenta (`limits`) no vencen; pasado el reinicio de las 5 horas se
+  sigue mostrando el porcentaje viejo hasta la próxima statusline.
+- `github.ts:68`: si `gh` falla, el PR viejo se sigue mostrando sin indicar el error; las pestañas
+  que comparten repo y rama no reciben el refresco del watcher (`:128`).
+- `harness/store.ts:52`: si `harness_watch` falla, el tablero dice "Nada corriendo".
+- `harness.rs:455`: al abrir, las corridas que estaban en curso se marcan fallidas sin mirar si el
+  proceso sigue vivo. `:726`: detener manda INT y TERM, nunca KILL.
+- `git.rs:328`: un repo cuyo `git status` falla desaparece de la lista sin aviso.
+- `DockerSection.tsx:93/98`: no se refresca solo y con error la sección desaparece.
+- `CiSection.tsx:47`: sin corridas en curso no sondea; un push desde la terminal no aparece solo.
+- `ProjectRow.tsx:191`: un bot sin Claude vivo dice "Arrancando…" aunque no esté arrancando nada.
+- `peers.ts`: la cola de pedidos entre agentes vive en memoria y el archivo se borra al leerlo
+  (`claude_bridge.rs`, `read_peer`): una recarga del WebView los pierde. Un turno cortado con Esc
+  se marca "hecho" (`:219`).
+- `boot.ts:79`: si el watcher no arranca solo queda en la consola; la interfaz no lo dice.
+- `CommitBox.tsx:59`: el commit rápido agrega la lista de archivos de la última foto, no `git add -A`.
+
+No encontré datos de relleno mostrados como reales: `mockBackend` solo se carga fuera de Tauri y en
+modo desarrollo (`main.tsx:6-14`).
+
+## Decisiones abiertas
+
+1. **¿Queda el rodeo de DECCKM (`8962df6`)?** Arregla htop/nano/ncurses hoy. La alternativa es
+   reportarlo a herdr y esperar. Recomiendo dejarlo y reportarlo igual.
+2. **¿Querés un ajuste "no usar herdr"?** Hoy, si herdr está instalado, se usa siempre. Los tres
+   problemas de teclado de herdr (flechas, Ctrl+B, PgUp) desaparecen con la PTY directa, a cambio de
+   que las terminales no sobrevivan a cerrar Jig.
+3. **Tab, Enter y Esc sin foco van a la terminal** (`0a4c6a3`). Enter confirma lo que Claude tenga
+   seleccionado y Esc corta su turno, igual que si la terminal tuviera el foco. Si preferís que Tab
+   recorra la interfaz, o que Esc no se reenvíe, es una condición más en `keyRoute`.
+4. **Reconciliar al volver a la ventana lanza un `git status` por proyecto** y, con herdr, un
+   `herdr pane process-info` por proyecto con Claude vivo. Con muchos proyectos convendría limitarlo
+   al activo.
+5. **Harness**: escalar a KILL y revisar si el proceso sigue vivo al abrir. Cambia comportamiento de
+   corridas en curso; no lo hice sin preguntarte.
+6. **PR base.** La rama sale de `fix/clics-terminal`; `CONTRIBUTING.md` pide PRs contra `main`.
