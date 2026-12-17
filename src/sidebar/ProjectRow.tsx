@@ -187,9 +187,9 @@ export function RowDetail({ project }: { project: Project }) {
         :{firstPort}
       </span>,
     );
-  // Un bot sin pedido: disponible solo con Claude corriendo. Sin Claude no se sabe si está
-  // arrancando o se cerró: se dice lo que es cierto, no "Arrancando…".
-  if (project.bot) parts.unshift(<span key="free">{isLive ? "Libre" : "Claude no corre"}</span>);
+  // Un bot sin pedido: disponible solo con señal de Claude (hooks o statusline). Sin señal no
+  // se sabe si arranca, se cerró o corre con el puente apagado: se dice eso, no "Arrancando…".
+  if (project.bot) parts.unshift(<span key="free">{isLive ? "Libre" : "Sin señal de Claude"}</span>);
   if (lastTurn) parts.push(<span key="t">{relativeTime(lastTurn)}</span>);
   if (parts.length === 0)
     return (
