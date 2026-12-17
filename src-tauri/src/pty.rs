@@ -6,7 +6,7 @@ use crate::herdr;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -30,6 +30,37 @@ struct PtySession {
     child: Box<dyn Child + Send + Sync>,
     /// Panel de herdr que muestra esta PTY (el proceso vive allá; acá corre el `attach`).
     herdr_pane: Option<HerdrPane>,
+    /// Freno de la salida: el frontend lo pone cuando xterm no da abasto (ver `Flow`).
+    flow: Arc<Flow>,
+}
+
+/// Control de flujo. Con el freno puesto, el hilo que reenvía la salida espera; el lector deja
+/// de sacar bytes de la PTY (su canal es acotado) y el kernel frena al programa, como en
+/// cualquier terminal. Sin esto un `cat` enorme se acumulaba en xterm, que descarta pasados 50 MB.
+#[derive(Default)]
+struct Flow {
+    is_paused: Mutex<bool>,
+    resumed: Condvar,
+}
+
+/// Tope de una pausa: si el frontend no la levanta (recarga, error), la salida sigue sola.
+const MAX_PAUSE: Duration = Duration::from_secs(5);
+/// Lecturas en cola entre el lector y el reenvío (× 8 KB): lo que se junta antes de frenar la PTY.
+const READER_QUEUE: usize = 64;
+
+impl Flow {
+    fn set_paused(&self, is_paused: bool) {
+        *self.is_paused.lock().unwrap_or_else(|e| e.into_inner()) = is_paused;
+        self.resumed.notify_all();
+    }
+
+    fn wait_until_resumed(&self) {
+        let guard = self.is_paused.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut guard, _) =
+            self.resumed.wait_timeout_while(guard, MAX_PAUSE, |paused| *paused).unwrap_or_else(|e| e.into_inner());
+        // Venció el tope: se suelta el freno para no quedar frenado en cada lote.
+        *guard = false;
+    }
 }
 
 struct HerdrPane {
@@ -251,13 +282,16 @@ const FLOOD_GAP: Duration = Duration::from_millis(10);
 const BATCH_WAIT: Duration = Duration::from_millis(4);
 
 /// Lee la PTY en un hilo propio (el reader es bloqueante) y reenvía la salida al frontend.
-fn pump_output(reader: Box<dyn Read + Send>, on_data: Channel<InvokeResponseBody>, id: u32) {
+fn pump_output(reader: Box<dyn Read + Send>, on_data: Channel<InvokeResponseBody>, id: u32, flow: Arc<Flow>) {
     let rx = spawn_reader(reader, id);
-    forward_batches(&rx, |batch| match on_data.send(InvokeResponseBody::Raw(batch)) {
-        Ok(()) => true,
-        Err(e) => {
-            eprintln!("[pty {id}] el frontend dejó de escuchar: {e}");
-            false
+    forward_batches(&rx, |batch| {
+        flow.wait_until_resumed();
+        match on_data.send(InvokeResponseBody::Raw(batch)) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("[pty {id}] el frontend dejó de escuchar: {e}");
+                false
+            }
         }
     });
     claude_bridge::forget(id);
@@ -269,7 +303,8 @@ fn pump_output(reader: Box<dyn Read + Send>, on_data: Channel<InvokeResponseBody
 
 /// Hilo lector: cada `read` de la PTY entra al canal; se cierra cuando el proceso termina.
 fn spawn_reader(mut reader: Box<dyn Read + Send>, id: u32) -> mpsc::Receiver<Vec<u8>> {
-    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    // Acotado: con el reenvío frenado, `send` bloquea y la PTY deja de leerse.
+    let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(READER_QUEUE);
     thread::spawn(move || {
         let mut buf = [0u8; READ_BUFFER_BYTES];
         loop {
@@ -373,7 +408,9 @@ pub async fn pty_spawn(
     let reader = pair.master.try_clone_reader().map_err(to_err)?;
     let writer = pair.master.take_writer().map_err(to_err)?;
 
-    thread::spawn(move || pump_output(reader, on_data, id));
+    let flow = Arc::new(Flow::default());
+    let pump_flow = flow.clone();
+    thread::spawn(move || pump_output(reader, on_data, id, pump_flow));
 
     let agent_id = herdr_pane.as_ref().map_or(id, |h| h.agent_id);
     let session = PtySession {
@@ -381,6 +418,7 @@ pub async fn pty_spawn(
         input: spawn_writer(writer, id),
         child,
         herdr_pane,
+        flow,
     };
     state.sessions.lock().map_err(to_err)?.insert(id, session);
     Ok(SpawnedPty { id, agent_id })
@@ -428,6 +466,16 @@ pub async fn pty_foreground(state: State<'_, PtyState>, id: u32) -> Result<Optio
     Ok((!comm.is_empty()).then(|| comm.rsplit('/').next().unwrap_or(&comm).to_string()))
 }
 
+/// El frontend frena (`true`) o suelta (`false`) la salida de la terminal. Una sesión que ya
+/// terminó no es error: el aviso puede llegar tarde.
+#[tauri::command]
+pub fn pty_flow(state: State<'_, PtyState>, id: u32, is_paused: bool) -> Result<(), String> {
+    if let Some(session) = state.sessions.lock().map_err(to_err)?.get(&id) {
+        session.flow.set_paused(is_paused);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn pty_resize(state: State<'_, PtyState>, id: u32, cols: u16, rows: u16) -> Result<(), String> {
     let sessions = state.sessions.lock().map_err(to_err)?;
@@ -446,6 +494,8 @@ pub async fn pty_kill(state: State<'_, PtyState>, id: u32, keep_pane: Option<boo
     // verdad: también el panel de herdr. Cerrar Jig no pasa por acá (kill_all solo suelta).
     // `keep_pane`: solo se suelta el attach (otra terminal ya se adjuntó al mismo panel).
     if let Some(mut session) = removed {
+        // Un freno puesto no deja colgado al hilo que reenvía.
+        session.flow.set_paused(false);
         // Antes de volver: el front espera este kill para pedir otro panel con el mismo key.
         if let Some(h) = session.herdr_pane.take().filter(|_| keep_pane != Some(true)) {
             let pane = h.pane.clone();
@@ -514,6 +564,23 @@ mod tests {
         let comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let _ = child.kill();
         assert!(comm.ends_with("sleep"), "primer plano: {comm}");
+    }
+
+    #[test]
+    fn paused_flow_holds_output_until_resumed() {
+        let flow = Arc::new(Flow::default());
+        flow.set_paused(true);
+        let (tx, rx) = mpsc::channel();
+        let waiter = flow.clone();
+        thread::spawn(move || {
+            waiter.wait_until_resumed();
+            tx.send(()).unwrap();
+        });
+        assert!(rx.recv_timeout(Duration::from_millis(150)).is_err(), "frenado: no pasa nada");
+        flow.set_paused(false);
+        assert!(rx.recv_timeout(Duration::from_secs(1)).is_ok(), "al soltar, sigue");
+        // Sin freno no espera.
+        flow.wait_until_resumed();
     }
 
     #[test]

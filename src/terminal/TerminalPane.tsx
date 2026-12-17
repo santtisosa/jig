@@ -24,6 +24,7 @@ import {
 import { bridgeReplay } from "../api";
 import { useJig, type Prefs } from "../store";
 import { fileLinkProvider } from "./fileLinks";
+import { createFlow } from "./flow";
 import { claudeForeground, mentionText, registerMainTerminal, sanitizeForPaste } from "./registry";
 import { ACCENT_HUE } from "../appearance";
 import { TERMINAL_FONTS, terminalTheme } from "./theme";
@@ -260,9 +261,18 @@ export function TerminalPane({
       // `?1l`: un relanzamiento fuera de herdr no hereda el modo de cursor (ver APP_CURSOR_KEYS).
       term.write("\x1b[?1l" + "\r\n".repeat(Math.max(0, term.rows - 1)));
       const onData = new Channel<ArrayBuffer>();
+      // Si xterm se atrasa con una salida enorme, se frena la PTY (ver flow.ts).
+      const flow = createFlow((isPaused) => {
+        if (ptyId !== null) invoke("pty_flow", { id: ptyId, isPaused }).catch(console.error);
+      });
       onData.onmessage = (chunk) => {
         if (chunk.byteLength > 0) {
-          term.write(new Uint8Array(chunk), scheduleScreenCheck);
+          const bytes = chunk.byteLength;
+          flow.received(bytes);
+          term.write(new Uint8Array(chunk), () => {
+            flow.written(bytes);
+            scheduleScreenCheck();
+          });
           if (agentRef.current) reportActivity(agentRef.current);
           return;
         }

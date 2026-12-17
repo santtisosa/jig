@@ -99,6 +99,7 @@ pub fn run() {
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
+            pty::pty_flow,
             pty::pty_kill,
             herdr::herdr_stop_all,
             claude_bridge::bridge_replay,
