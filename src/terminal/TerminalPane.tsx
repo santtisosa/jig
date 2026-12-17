@@ -78,6 +78,14 @@ const WEBGL_RETRY_MS = 500;
 const MAX_WEBGL_RETRIES = 3;
 /** Un contexto que duró esto ya no cuenta como pérdida seguida: el tope vuelve a cero. */
 const WEBGL_STABLE_MS = 10_000;
+/**
+ * DECCKM (teclas de cursor de aplicación). herdr no le avisa a la terminal de afuera cuando
+ * el programa del panel lo pide, y reenvía las flechas tal cual: htop, nano y cualquier menú
+ * de ncurses recibían `ESC [ A` esperando `ESC O A` y las flechas no hacían nada. Con el modo
+ * siempre prendido xterm manda `ESC O A`, que también entienden zsh, bash y Claude Code.
+ * ponytail: prendido fijo en herdr; sacarlo cuando `herdr agent attach` traduzca las flechas.
+ */
+const APP_CURSOR_KEYS = "\x1b[?1h";
 const EXIT_MESSAGE =
   "\r\n\x1b[38;2;180;161;252m●\x1b[0m \x1b[2mEl proceso terminó. Apretá Enter para relanzarlo.\x1b[0m\r\n";
 
@@ -248,7 +256,8 @@ export function TerminalPane({
       hasExited = false;
       // Como en Warp: el cursor arranca en la última línea, así el input de Claude
       // (y el prompt del shell) queda abajo y la conversación crece hacia arriba.
-      term.write("\r\n".repeat(Math.max(0, term.rows - 1)));
+      // `?1l`: un relanzamiento fuera de herdr no hereda el modo de cursor (ver APP_CURSOR_KEYS).
+      term.write("\x1b[?1l" + "\r\n".repeat(Math.max(0, term.rows - 1)));
       const onData = new Channel<ArrayBuffer>();
       onData.onmessage = (chunk) => {
         if (chunk.byteLength > 0) {
@@ -294,6 +303,8 @@ export function TerminalPane({
           }
           ptyId = id;
           agentPtyId = agentId;
+          // `agentId !== id` = la terminal vive en herdr (ver SpawnedPty).
+          if (agentId !== id) term.write(APP_CURSOR_KEYS);
           // Un fit que pasó mientras esperábamos el id se perdió (ptyId era null).
           invoke("pty_resize", { id, cols: term.cols, rows: term.rows }).catch(console.error);
           if (agentRef.current) {
