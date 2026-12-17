@@ -479,7 +479,14 @@ impl Harness {
     }
 
     pub fn kill_all(&self) {
+        // Las heredadas de un Jig anterior no tienen `Child`: por el pid guardado, si sigue siendo la corrida.
+        let orphans: Vec<u32> =
+            self.runs.lock().map(|runs| runs.iter().filter(|r| r.status == "running").filter_map(|r| r.pid).collect()).unwrap_or_default();
         if let Ok(mut children) = self.children.lock() {
+            let adopted = orphans.into_iter().filter(|pid| !children.values().any(|c| c.id() == *pid));
+            for pid in adopted.filter(|pid| is_harness_run(*pid)) {
+                let _ = Command::new("/bin/kill").args(["-KILL", &format!("-{pid}")]).status();
+            }
             for (_, mut child) in children.drain() {
                 // El grupo entero: tests, builds y servers que lanzó el agente.
                 let _ = Command::new("/bin/kill").args(["-KILL", &format!("-{}", child.id())]).status();
