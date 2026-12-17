@@ -6,7 +6,11 @@ import { askClaude } from "../../lib/askClaude";
 import { LogViewer } from "../../ui/LogViewer";
 import { Spinner } from "../../ui/primitives";
 import { toast } from "../../ui/toast";
-import { clip, Section, useKeyedLoad } from "./shared";
+import { useVisiblePoll } from "../../lib/useVisiblePoll";
+import { clip, LoadError, PROJECT_VIEW, Section, useKeyedLoad } from "./shared";
+
+/** Un contenedor se cae o arranca desde afuera de Jig: con el tablero a la vista se vuelve a mirar. */
+const DOCKER_POLL_MS = 10_000;
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 const ACTION_LABEL = { start: "Arrancado", stop: "Frenado", restart: "Reiniciado" } as const;
@@ -90,12 +94,15 @@ function ContainerRow({ container, project, onChanged }: { container: Container;
 
 /** Contenedores del proyecto (compose o por nombre): estado, puertos, logs y acciones. */
 export function DockerSection({ project }: { project: Project }) {
-  const { data: all, error, reload } = useKeyedLoad(project.path, dockerContainers);
+  const { data: all, error, loadedAt, reload } = useKeyedLoad(project.path, dockerContainers);
+  // Solo si Docker respondió alguna vez: sin Docker no se lanza un proceso cada 10 s.
+  useVisiblePoll(all !== null, DOCKER_POLL_MS, PROJECT_VIEW, reload);
   const mine = all?.filter((c) => belongsTo(c, project)) ?? [];
   const running = mine.filter((c) => c.state === "running").length;
-  // Sin contenedores del proyecto, sin Docker instalado o con Docker apagado: no ocupa lugar
-  // (si no, todos los proyectos mostrarían el mismo aviso en rojo).
-  if (!all || mine.length === 0 || error) return null;
+  // Sin contenedores del proyecto, sin Docker instalado o con Docker apagado desde el arranque:
+  // no ocupa lugar (si no, todos los proyectos mostrarían el mismo aviso en rojo). Si Docker
+  // dejó de responder con contenedores a la vista, quedan, marcados como dato viejo.
+  if (!all || mine.length === 0) return null;
   return (
     <Section
       title="Docker"
@@ -106,6 +113,7 @@ export function DockerSection({ project }: { project: Project }) {
         </button>
       }
     >
+      <LoadError error={error} loadedAt={loadedAt} />
       {mine.map((c) => (
         <ContainerRow key={c.id} container={c} project={project} onChanged={reload} />
       ))}
