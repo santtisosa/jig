@@ -49,7 +49,8 @@ export function DiffView({ path, rev }: { path: string; rev?: string }) {
 
   useEffect(load, [load]);
   useFsChange((paths) => {
-    if (paths.includes(path)) load();
+    // `/.git/`: commit, checkout o restore cambian el lado HEAD sin tocar el archivo.
+    if (paths.includes(path) || paths.some((p) => p.includes("/.git/"))) load();
   });
 
   if (error) {
