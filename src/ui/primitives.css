@@ -75,6 +75,29 @@
   }
 }
 
+.loading-bar {
+  position: relative;
+  flex: none;
+  height: 2px;
+  overflow: hidden;
+}
+.loading-bar.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--accent-text), transparent);
+  animation: loading-sweep 1.1s ease-in-out infinite;
+}
+@keyframes loading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 .empty-state {
   display: grid;
   justify-items: center;

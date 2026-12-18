@@ -41,7 +41,7 @@ import { fuzzyRank } from "../lib/fuzzy";
 import { loadFrecency, recordUse, searchBonus, topIds } from "./frecency";
 import { orderedProjects } from "../sidebar/Sidebar";
 import { useJig } from "../store";
-import { Highlight, Kbd } from "../ui/primitives";
+import { Highlight, Kbd, LoadingBar } from "../ui/primitives";
 import "./palette.css";
 
 interface Item {
@@ -85,8 +85,10 @@ function useProjectFiles(project: Project | undefined): FilesState {
   useEffect(() => {
     if (!project) return setState({ files: [], error: null, isLoading: false });
     const cached = fileCache.get(project.path);
-    if (cached) setState({ files: cached.files, error: null, isLoading: false });
-    if (cached && Date.now() - cached.at < FILE_CACHE_MS) return;
+    const isFresh = !!cached && Date.now() - cached.at < FILE_CACHE_MS;
+    // Con caché vieja se muestra igual (Raycast: datos al toque) y la barra avisa que se refresca.
+    if (cached) setState({ files: cached.files, error: null, isLoading: !isFresh });
+    if (isFresh) return;
     listFiles(project.path)
       .then((files) => {
         fileCache.set(project.path, { at: Date.now(), files });
@@ -98,13 +100,17 @@ function useProjectFiles(project: Project | undefined): FilesState {
 }
 
 /** Comandos/skills por proyecto: se leen del disco una vez por apertura de la paleta. */
-function useClaudeCommands(project: Project | undefined, isEnabled: boolean): ClaudeCommand[] {
-  const [commands, setCommands] = useState<ClaudeCommand[]>([]);
+/** `null` mientras se leen (para mostrar la barra de carga y no un «sin comandos» falso). */
+function useClaudeCommands(project: Project | undefined, isEnabled: boolean): ClaudeCommand[] | null {
+  const [commands, setCommands] = useState<ClaudeCommand[] | null>(null);
   useEffect(() => {
     if (!project || !isEnabled) return;
     claudeCommands(project.path)
       .then(setCommands)
-      .catch((e: unknown) => console.warn("[palette] comandos", errorText(e)));
+      .catch((e: unknown) => {
+        console.warn("[palette] comandos", errorText(e));
+        setCommands([]);
+      });
   }, [project, isEnabled]);
   return commands;
 }
@@ -328,7 +334,7 @@ function PaletteDialog() {
 
   const commandItems = useMemo<Item[]>(
     () =>
-      active
+      active && commands
         ? commands.map((c) => ({
             id: `c:${c.name}`,
             section: "Comandos de Claude" as const,
@@ -428,6 +434,16 @@ function PaletteDialog() {
     }
   };
 
+  // Barra de carga mientras llega lo que este modo muestra (aunque ya haya resultados en caché).
+  const isBusy =
+    (mode === "files" || (mode === "all" && !isCommandMode)) && !!active && isLoading
+      ? true
+      : isCommandMode
+        ? !!active && commands === null
+        : mode === "tasks"
+          ? tasks === null
+          : mode === "memory" && !!active && memory === null;
+
   let lastSection = "";
   return (
     <div className="palette-backdrop" onMouseDown={close}>
@@ -473,6 +489,7 @@ function PaletteDialog() {
           />
           <Kbd>esc</Kbd>
         </div>
+        <LoadingBar isLoading={isBusy} label="Buscando" />
         <div className="palette-results" id="palette-results" role="listbox" ref={listRef}>
           {results.length === 0 && (
             <p className="palette-empty">
@@ -489,7 +506,9 @@ function PaletteDialog() {
                   : !active
                     ? "Elegí un proyecto primero."
                     : isCommandMode
-                      ? "Sin comandos que coincidan."
+                      ? commands === null
+                        ? "Leyendo comandos…"
+                        : "Sin comandos que coincidan."
                       : query.trim()
                       ? "Nada coincide con tu búsqueda."
                       : "Este proyecto no tiene archivos para mostrar."}

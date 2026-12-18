@@ -50,6 +50,11 @@
   color: var(--text-4);
 }
 
+/* La barra de carga se monta sobre el borde inferior de la búsqueda. */
+.palette .loading-bar {
+  margin-top: -2px;
+}
+
 .palette-results {
   flex: 1;
   min-height: 0;

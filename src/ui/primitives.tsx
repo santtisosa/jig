@@ -42,6 +42,21 @@ export function StatusLetter({ kind }: { kind: StatusKind }) {
   );
 }
 
+/**
+ * Barra fina de carga (Raycast la pone bajo la búsqueda): avisa que llegan datos sin
+ * tapar lo que ya se ve. Ocupa siempre su alto, así aparecer o irse no mueve nada.
+ */
+export function LoadingBar({ isLoading, label = "Cargando" }: { isLoading: boolean; label?: string }) {
+  return (
+    <div
+      className={isLoading ? "loading-bar is-loading" : "loading-bar"}
+      role={isLoading ? "progressbar" : undefined}
+      aria-label={isLoading ? label : undefined}
+      aria-hidden={!isLoading}
+    />
+  );
+}
+
 export function Spinner({ size = 12 }: { size?: number }) {
   return <span className="spinner" style={{ width: size, height: size }} role="status" aria-label="Trabajando" />;
 }
