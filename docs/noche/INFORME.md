@@ -86,7 +86,7 @@ Quedó anotado, sin cambiar:
 
 ## Instalar la app de esta noche
 
-Build en `~/Jig-noche.app` (versión 0.2.0, firma ad hoc). `/Applications/Jig.app` no se tocó.
+Build en `~/Jig-noche.app` (versión 0.2.0, firma ad hoc), compilado desde `a389641`: incluye el pase de diseño. `/Applications/Jig.app` no se tocó.
 Con Jig cerrado:
 
 ```sh
