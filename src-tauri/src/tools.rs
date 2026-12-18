@@ -42,8 +42,10 @@ pub fn find_tool(name: &str) -> Option<PathBuf> {
         // Último recurso: el shell interactivo (mise/asdf/nvm agregan al PATH en .zshrc).
         // Solo la última línea: un .zprofile que imprime texto no la contamina.
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        let out = Command::new(shell).args(["-l", "-i", "-c", &format!("command -v {name}")]).output().ok()?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
+        let mut cmd = Command::new(shell);
+        cmd.args(["-l", "-i", "-c", &format!("command -v {name}")]);
+        // Con tope, como `login_path`: un .zshrc que pregunta algo no deja el comando colgado.
+        let stdout = run(cmd, None, Duration::from_secs(5)).ok()?;
         let path = PathBuf::from(stdout.lines().rev().find(|l| !l.trim().is_empty())?.trim());
         path.is_file().then_some(path)
     })?;

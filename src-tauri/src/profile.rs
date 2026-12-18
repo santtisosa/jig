@@ -26,16 +26,11 @@ fn git_config(key: &str) -> Option<String> {
 
 /// `claude` vive en el PATH del login shell, no en el de la app.
 fn claude_version(shell: &str) -> Option<String> {
-    let out = Command::new(shell)
-        .args(["-l", "-c", "claude --version"])
-        .output()
-        .ok()?;
-    let line = String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .next()?
-        .trim()
-        .to_string();
-    (out.status.success() && !line.is_empty()).then_some(line)
+    let mut cmd = Command::new(shell);
+    cmd.args(["-l", "-c", "claude --version"]);
+    let stdout = crate::tools::run(cmd, None, std::time::Duration::from_secs(10)).ok()?;
+    let line = stdout.lines().next()?.trim().to_string();
+    (!line.is_empty()).then_some(line)
 }
 
 #[tauri::command]

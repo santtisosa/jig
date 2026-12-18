@@ -91,9 +91,7 @@ fn save(home: &Path, store: &Store) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| format!("no pude crear {}: {e}", dir.display()))?;
     }
     let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, text).map_err(|e| format!("no pude guardar cuentas.json: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("no pude guardar cuentas.json: {e}"))
+    crate::fs::write_atomic(&path, &text)
 }
 
 /// "Mi Trabajo!" → "mi-trabajo". Solo `[a-z0-9-]`: el slug termina en una ruta.

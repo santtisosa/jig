@@ -172,9 +172,7 @@ pub async fn save_config(roots: State<'_, Roots>, config: Config) -> Result<Conf
         fs::copy(&path, path.with_extension("toml.bak"))
             .map_err(|e| format!("no pude hacer la copia de seguridad: {e}"))?;
     }
-    let tmp = path.with_extension("toml.tmp");
-    fs::write(&tmp, text).map_err(|e| format!("no pude escribir la config: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("no pude reemplazar la config: {e}"))?;
+    crate::fs::write_atomic(&path, &text)?;
     activate(config, &home, &roots)
 }
 
