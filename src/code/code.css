@@ -155,11 +155,10 @@
   transition: background var(--t-fast) var(--ease-out);
 }
 .row:hover {
-  background: var(--wash-2);
+  background: var(--hovered);
 }
 .row.is-selected {
-  background: var(--accent-softer);
-  box-shadow: inset 0 0 0 1px var(--accent-soft);
+  background: var(--selected);
 }
 
 .change-row {

@@ -80,7 +80,7 @@
   color: var(--text-2);
 }
 .palette-item.is-selected {
-  background: var(--accent-soft);
+  background: var(--selected);
   color: var(--text-1);
 }
 .palette-leading {

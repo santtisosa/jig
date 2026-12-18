@@ -69,7 +69,7 @@
   color: var(--text-3);
 }
 .branch-item.is-selected {
-  background: var(--accent-soft);
+  background: var(--selected);
   color: var(--text-1);
 }
 .branch-name {

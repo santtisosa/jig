@@ -301,7 +301,7 @@
   font-size: var(--text-sm);
 }
 .composer-option.is-selected {
-  background: var(--accent-soft);
+  background: var(--selected);
   color: var(--text-1);
 }
 .composer-bar {

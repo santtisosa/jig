@@ -52,7 +52,7 @@
   color: var(--text-1);
 }
 .settings-nav-item.is-active {
-  background: var(--surface-3);
+  background: var(--selected);
   color: var(--text-1);
   font-weight: 500;
 }

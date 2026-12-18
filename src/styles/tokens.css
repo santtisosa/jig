@@ -48,6 +48,9 @@
   --wash-4: oklch(1 0 0 / 0.1);
   --wash-5: oklch(1 0 0 / 0.14);
   --wash-6: oklch(1 0 0 / 0.18);
+  /* Selección y hover de listas (Raycast): píldora gris sin borde; hover más tenue. */
+  --selected: oklch(1 0 0 / 0.09);
+  --hovered: oklch(1 0 0 / 0.045);
   --success: oklch(0.76 0.15 152);
   --warning: oklch(0.82 0.13 82);
 

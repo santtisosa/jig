@@ -126,16 +126,13 @@
     color var(--t-fast) var(--ease-out);
 }
 .project-row:hover {
-  background: var(--wash-3);
+  background: var(--hovered);
   color: var(--text-1);
 }
-/* Fila activa: píldora de vidrio con un tinte del acento. */
+/* Fila activa: píldora gris, sin borde (el color queda en el punto del proyecto). */
 .project-row.is-active {
-  background: color-mix(in oklch, var(--accent) 16%, var(--wash-3));
+  background: var(--selected);
   color: var(--text-1);
-  box-shadow:
-    inset 0 1px 0 var(--wash-4),
-    inset 0 0 0 1px var(--wash-3);
 }
 .row-dot {
   width: 8px;
@@ -406,13 +403,12 @@
   color: var(--text-3);
 }
 .view-nav-item:hover {
-  background: var(--wash-3);
+  background: var(--hovered);
   color: var(--text-1);
 }
 .view-nav-item.is-active {
-  background: var(--wash-4);
+  background: var(--selected);
   color: var(--text-1);
-  box-shadow: inset 0 0 0 1px var(--wash-4);
 }
 .view-nav-item.is-active > svg {
   color: var(--accent-text);
