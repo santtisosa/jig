@@ -16,6 +16,22 @@ interface DraftsState {
   setDraft: (path: string, draft: Draft | null) => void;
 }
 
+/**
+ * Los borradores que entran en `max` caracteres, del último editado al primero. Uno
+ * gigante se saltea: no deja sin respaldo a los demás.
+ */
+export function draftsWithin(drafts: Record<string, Draft>, max: number): Record<string, Draft> {
+  let budget = max;
+  const kept: Array<[string, Draft]> = [];
+  for (const [path, draft] of Object.entries(drafts).reverse()) {
+    const size = JSON.stringify(draft).length;
+    if (size > budget) continue;
+    budget -= size;
+    kept.push([path, draft]);
+  }
+  return Object.fromEntries(kept.reverse());
+}
+
 /** Escribir a localStorage en cada tecla serializaría megas: se agrupa cada 400 ms. */
 const WRITE_DELAY_MS = 400;
 const pendingWrites = new Map<string, string>();
@@ -64,7 +80,9 @@ export const useDrafts = create<DraftsState>()(
             const { [path]: _removed, ...rest } = s.drafts;
             return { drafts: rest };
           }
-          return { drafts: { ...s.drafts, [path]: draft } };
+          // Se saca y se vuelve a poner: el orden de las claves es el de la última edición.
+          const { [path]: _previous, ...rest } = s.drafts;
+          return { drafts: { ...rest, [path]: draft } };
         }),
     }),
     {
@@ -72,16 +90,7 @@ export const useDrafts = create<DraftsState>()(
       name: "jig-drafts",
       version: 1,
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => {
-        let budget = MAX_PERSISTED_CHARS;
-        const kept: Record<string, Draft> = {};
-        for (const [path, draft] of Object.entries(s.drafts)) {
-          budget -= JSON.stringify(draft).length;
-          if (budget < 0) break;
-          kept[path] = draft;
-        }
-        return { drafts: kept };
-      },
+      partialize: (s) => ({ drafts: draftsWithin(s.drafts, MAX_PERSISTED_CHARS) }),
     },
   ),
 );

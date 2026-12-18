@@ -95,13 +95,21 @@ function useProjectFiles(project: Project | undefined): FilesState {
     const isFresh = !!cached && Date.now() - cached.at < FILE_CACHE_MS;
     // Con caché vieja se muestra igual (Raycast: datos al toque) y la barra avisa que se refresca.
     if (cached) setState({ files: cached.files, error: null, isLoading: !isFresh });
+    else setState({ files: [], error: null, isLoading: true });
     if (isFresh) return;
+    // ⌘1…⌘9 cambia de proyecto con la paleta abierta: lo que llegue tarde del anterior se descarta.
+    let isCurrent = true;
     listFiles(project.path)
       .then((files) => {
         fileCache.set(project.path, { at: Date.now(), files });
-        setState({ files, error: null, isLoading: false });
+        if (isCurrent) setState({ files, error: null, isLoading: false });
       })
-      .catch((e: unknown) => setState({ files: [], error: errorText(e), isLoading: false }));
+      .catch((e: unknown) => {
+        if (isCurrent) setState({ files: [], error: errorText(e), isLoading: false });
+      });
+    return () => {
+      isCurrent = false;
+    };
   }, [project]);
   return state;
 }
@@ -112,12 +120,17 @@ function useClaudeCommands(project: Project | undefined, isEnabled: boolean): Cl
   const [commands, setCommands] = useState<ClaudeCommand[] | null>(null);
   useEffect(() => {
     if (!project || !isEnabled) return;
+    let isCurrent = true;
+    setCommands(null);
     claudeCommands(project.path)
-      .then(setCommands)
+      .then((found) => isCurrent && setCommands(found))
       .catch((e: unknown) => {
         console.warn("[palette] comandos", errorText(e));
-        setCommands([]);
+        if (isCurrent) setCommands([]);
       });
+    return () => {
+      isCurrent = false;
+    };
   }, [project, isEnabled]);
   return commands;
 }
@@ -126,12 +139,17 @@ function useMemoryFiles(project: Project | undefined, isEnabled: boolean): Memor
   const [files, setFiles] = useState<MemoryFile[] | null>(null);
   useEffect(() => {
     if (!project || !isEnabled) return;
+    let isCurrent = true;
+    setFiles(null);
     claudeMemory(project.path)
-      .then(setFiles)
+      .then((found) => isCurrent && setFiles(found))
       .catch((e: unknown) => {
         console.warn("[palette] memoria", errorText(e));
-        setFiles([]);
+        if (isCurrent) setFiles([]);
       });
+    return () => {
+      isCurrent = false;
+    };
   }, [project, isEnabled]);
   return files;
 }
@@ -148,12 +166,17 @@ function useTasks(project: Project | undefined, isEnabled: boolean): DetectedTas
   useEffect(() => {
     if (!isEnabled) return;
     if (!project) return setTasks([]);
+    let isCurrent = true;
+    setTasks(null);
     detectTasks(project.path)
-      .then(setTasks)
+      .then((found) => isCurrent && setTasks(found))
       .catch((e: unknown) => {
         console.warn("[palette] tareas", errorText(e));
-        setTasks([]);
+        if (isCurrent) setTasks([]);
       });
+    return () => {
+      isCurrent = false;
+    };
   }, [project, isEnabled]);
   return tasks;
 }
