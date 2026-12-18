@@ -7,6 +7,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import type { KeyboardEvent } from "react";
 
 import type { Config, Project } from "../api";
 import { useJig, type Route } from "../store";
@@ -139,6 +140,19 @@ function GroupSection({
   );
 }
 
+/** Filas que se recorren con ↑↓ (vistas, bots y proyectos), en el orden en que se ven. */
+const ROW_SELECTOR = ".view-nav-item, .project-row";
+
+/** Con el foco en una fila: ↑↓ pasa a la anterior/siguiente (↵ ya la abre, es un botón). */
+function moveRowFocus(e: KeyboardEvent<HTMLElement>): void {
+  if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.metaKey || e.altKey || e.ctrlKey) return;
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(ROW_SELECTOR)];
+  const at = rows.indexOf(e.target as HTMLElement);
+  if (at === -1) return;
+  e.preventDefault();
+  rows[Math.min(rows.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+}
+
 export function Sidebar({ config }: { config: Config }) {
   const openPalette = useJig((s) => s.openPalette);
   const setLayout = useJig((s) => s.setLayout);
@@ -149,7 +163,7 @@ export function Sidebar({ config }: { config: Config }) {
   const bots = config.projects.filter((p) => p.bot);
 
   return (
-    <aside className="sidebar" style={{ width }}>
+    <aside className="sidebar" style={{ width }} onKeyDown={moveRowFocus}>
       <div className="sidebar-top" data-tauri-drag-region>
         <IconButton
           icon={PanelLeftClose}
