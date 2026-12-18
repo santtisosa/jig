@@ -62,6 +62,24 @@ Cada feature es un commit propio: para deshacer una, `git revert <hash>`.
   el navegador con mock).
 - Nada de esto se vio en la app nativa: todo lo visual es del navegador con backend simulado.
 
+## Seguridad
+
+Dos revisiones con el agente security-reviewer (de `bb683f3` y de `6ba66e3`…`c78d668`). Sin
+hallazgos críticos. Arreglado (`6ba66e3`, `36be3d2`):
+- El commit de la tarea se llevaba el symlink de `node_modules` (y podía llevarse un `.env`).
+- Rutas con `..`, ramas que serían refspec (`jig/x:main`), carpeta de la tarea fuera del worktree.
+- Carrera entre «Seguir» y commit/merge/PR: ahora comparten un lock por tarea.
+- `reset` con pathspecs literales; `.worktreeinclude` se lee de tu repo.
+
+Quedó anotado, sin cambiar:
+- El tope de US$ 2 de las automatizaciones es del frontend (el backend acepta hasta 50). Solo
+  algo que ya corre como vos puede escribir ese localStorage.
+- El revisor corre con `--setting-sources project,local`: si el agente editor escribió
+  `.claude/settings*.json` en el worktree, sus hooks corren en la revisión. No verifiqué si
+  Claude Code bloquea esas escrituras con acceptEdits.
+- El filtro de `.env` evita accidentes, no a un agente malicioso (puede copiar el contenido a otro
+  archivo): lo que protege es que revises el diff antes de mergear o abrir el PR.
+
 ## Pendiente conocido
 
 - `cargo clippy` avisa un `if` colapsable en `src-tauri/src/git.rs:250` (código de antes).
