@@ -1,7 +1,4 @@
-import {
-  CircleDashed,
-  CircleX,
-} from "lucide-react";
+import { CircleDashed, CircleX, FileDiff, GitPullRequest } from "lucide-react";
 import { type MouseEvent, type ReactNode } from "react";
 
 import type { Project } from "../api";
@@ -166,15 +163,17 @@ export function RowDetail({ project }: { project: Project }) {
     );
   if (t && t.files > 0) {
     parts.push(
-      <span key="c" className="tabular">
-        {t.files} {t.files === 1 ? "cambio" : "cambios"}
+      <span key="c" className="tabular row-acc" title={`${t.files} ${t.files === 1 ? "cambio" : "cambios"} sin commitear`}>
+        <FileDiff size={11} strokeWidth={1.75} aria-hidden />
+        {t.files}
       </span>,
     );
   }
   if (pr?.state === "OPEN")
     parts.push(
-      <span key="pr" className="tabular">
-        #{pr.number}
+      <span key="pr" className="tabular row-acc" title={`PR #${pr.number} abierto`}>
+        <GitPullRequest size={11} strokeWidth={1.75} aria-hidden />
+        {pr.number}
       </span>,
     );
   if (firstPort)
@@ -197,11 +196,6 @@ export function RowDetail({ project }: { project: Project }) {
     <span className="row-detail">
       {parts.map((part, i) => (
         <span key={i} className="row-detail-part">
-          {i > 0 && (
-            <span className="row-sep" aria-hidden>
-              ·
-            </span>
-          )}
           {part}
         </span>
       ))}

@@ -109,6 +109,8 @@
   margin: 2px 0 0;
   padding: 0;
   display: grid;
+  /* Sin esto la columna crece con el contenido y la fila se sale de la barra. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 
@@ -117,7 +119,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 42px;
+  height: 30px;
   padding: 0 var(--s-2) 0 10px;
   border-radius: var(--r-md);
   color: var(--text-2);
@@ -145,8 +147,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: var(--r-sm);
   background: var(--wash-3);
 }
@@ -157,20 +159,27 @@
 .row-icon.is-bot {
   color: var(--text-2);
 }
+/* Una línea (Raycast): nombre a la izquierda, detalle chico y gris a la derecha. */
 .row-text {
   flex: 1;
   min-width: 0;
-  display: grid;
-  gap: 1px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
   line-height: 1.25;
 }
 .row-name {
+  flex: 0 1 auto;
+  min-width: 48px;
   font-size: var(--text-md);
 }
 .row-detail {
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
   overflow: hidden;
   white-space: nowrap;
   color: var(--text-4);
@@ -192,13 +201,14 @@
 .row-detail-part:not(:first-child) {
   flex: none;
 }
-.row-detail-part .truncate {
-  max-width: 110px;
+.row-acc {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
-.row-sep {
-  margin: 0 5px;
-  color: var(--text-4);
-  opacity: 0.6;
+.row-detail-part .truncate {
+  min-width: 0;
+  max-width: 110px;
 }
 .project-row.is-active .row-detail {
   color: var(--text-3);
