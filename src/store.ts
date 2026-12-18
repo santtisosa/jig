@@ -23,7 +23,7 @@ export type OpenMode = "diff" | "edit";
 export type Route = "workspace" | "settings" | "claude" | "agents" | "harness" | "bots";
 /** Pestaña de la vista de un bot. */
 export type BotTab = "work" | "activity" | "config";
-export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree";
+export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree" | "drafts";
 export type SettingsSection = "profile" | "projects" | "claude" | "appearance" | "shortcuts" | "about";
 
 export interface OpenTab {

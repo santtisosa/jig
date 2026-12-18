@@ -3,6 +3,7 @@ import {
   Activity,
   Columns2,
   CornerDownLeft,
+  FilePen,
   FileSearch,
   FolderGit2,
   Keyboard,
@@ -12,6 +13,7 @@ import {
   PanelLeft,
   PanelRight,
   RotateCw,
+  Save,
   Search,
   Settings,
   Sparkles,
@@ -32,12 +34,15 @@ import {
   type MemoryFile,
   type Project,
 } from "../api";
+import { useDrafts } from "../code/drafts";
+import { saveAllDrafts } from "../code/saveAll";
 import { BotIcon, botIconKey } from "../bots/icons";
 import { sendToClaude } from "../terminal/registry";
 import { createWorktreeAgent, isJigWorktree, removeWorktreeAgent } from "../workspace/worktrees";
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
+import { basename, dirname, isInside, relative } from "../lib/paths";
 import { ActionPanel } from "./ActionPanel";
 import { setPaletteActionsHandler } from "./actionsBridge";
 import { loadFrecency, recordUse, searchBonus, topIds } from "./frecency";
@@ -56,6 +61,7 @@ interface Item {
     | "Acciones"
     | "Comandos de Claude"
     | "Tareas"
+    | "Sin guardar"
     | "Memoria y reglas"
     | "Worktree";
   label: string;
@@ -221,6 +227,18 @@ function buildActions(active: Project | undefined): Item[] {
       run: () => s.setPrefs({ diffSideBySide: !s.prefs.diffSideBySide }),
     },
   ];
+  const unsaved = Object.keys(useDrafts.getState().drafts).length;
+  if (unsaved > 0) {
+    actions.push(
+      { id: "a:save-all", label: "Guardar todo", hint: `${unsaved} sin guardar`, icon: Save, run: () => void saveAllDrafts() },
+      {
+        id: "a:drafts",
+        label: "Ver archivos sin guardar…",
+        icon: FilePen,
+        run: () => setTimeout(() => useJig.getState().openPalette("drafts"), 0),
+      },
+    );
+  }
   if (active) {
     actions.push({
       id: "a:worktree",
@@ -250,6 +268,50 @@ function buildActions(active: Project | undefined): Item[] {
     leading: iconNode(icon),
     primaryLabel: "Ejecutar",
   }));
+}
+
+/** Cambios sin guardar de todos los proyectos, lo último editado arriba. */
+function buildDrafts(projects: Project[], active: Project | undefined): Item[] {
+  const paths = Object.keys(useDrafts.getState().drafts).reverse();
+  if (paths.length === 0) return [];
+  const files = paths.map((path): Item => {
+    // El proyecto más específico: uno puede estar dentro de otro.
+    const owner = projects
+      .filter((p) => isInside(path, p.path))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    const where = owner ? [owner.name, dirname(relative(path, owner.path))].filter(Boolean).join(" · ") : dirname(path);
+    return {
+      id: `d:${path}`,
+      section: "Sin guardar",
+      label: basename(path),
+      haystack: path,
+      hint: where,
+      leading: <FileIcon name={path} />,
+      run: () => {
+        // Fuera de los proyectos (memoria de Claude): se abre en el que estás.
+        const project = owner ?? active;
+        if (!project) return;
+        const s = useJig.getState();
+        s.activate(project.name);
+        s.openTab(project.name, { path, mode: "edit" });
+        s.setLayout({ isCodeOpen: true });
+      },
+      primaryLabel: "Abrir archivo",
+      actions: fileActions(path),
+    };
+  });
+  return [
+    ...files,
+    {
+      id: "a:save-all",
+      section: "Acciones",
+      label: "Guardar todo",
+      haystack: "Guardar todo",
+      leading: iconNode(Save),
+      run: () => void saveAllDrafts(),
+      primaryLabel: "Guardar",
+    },
+  ];
 }
 
 export function CommandPalette() {
@@ -370,6 +432,7 @@ function PaletteDialog() {
         },
       }));
     }
+    if (mode === "drafts") return buildDrafts(config.projects, active);
     if (mode === "files") return fileItems;
     return [...projectItems, ...buildActions(active), ...fileItems];
   }, [config, mode, active, files, tasks, memory]);
@@ -537,6 +600,8 @@ function PaletteDialog() {
             <Play size={16} strokeWidth={1.75} aria-hidden />
           ) : mode === "worktree" ? (
             <GitFork size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "drafts" ? (
+            <FilePen size={16} strokeWidth={1.75} aria-hidden />
           ) : mode === "memory" ? (
             <BookOpenText size={16} strokeWidth={1.75} aria-hidden />
           ) : (
@@ -554,6 +619,8 @@ function PaletteDialog() {
                 ? `Correr una tarea de ${active?.name ?? "el proyecto"}`
                 : mode === "memory"
                 ? "CLAUDE.md, reglas y memoria que Claude lee en este proyecto"
+                : mode === "drafts"
+                ? "Archivos con cambios sin guardar"
                 : mode === "worktree"
                 ? "Nombre de la rama nueva (ej. fix/login)"
                 : "Buscar proyectos, archivos o acciones — / para comandos de Claude"
@@ -573,6 +640,10 @@ function PaletteDialog() {
                 ? `No pude listar los archivos: ${error}`
                 : mode === "worktree"
                   ? "Escribí el nombre de la rama: se crea un worktree aparte con su propio Claude."
+                : mode === "drafts"
+                  ? query.trim()
+                    ? "Nada coincide con tu búsqueda."
+                    : "No hay cambios sin guardar."
                 : mode === "tasks"
                   ? tasks === null
                     ? "Buscando tareas…"

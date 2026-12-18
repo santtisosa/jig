@@ -271,6 +271,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ["⌘D", "Abrir un shell al lado de la terminal"],
   ["⌘+  /  ⌘-  /  ⌘0", "Agrandar, achicar o restablecer la letra (terminal o editor)"],
   ["⌘⇧K", "Limpiar la terminal (con el shell libre)"],
+  ["F2  /  ⌘⌫", "Renombrar o mandar a la Papelera (en el árbol de archivos)"],
   ["⌘I", "Mencionar el archivo o las líneas seleccionadas en Claude"],
   ["⌘L", "Escribirle a Claude en el compositor (@archivos, varias líneas)"],
   ["⌘F", "Buscar en la terminal"],

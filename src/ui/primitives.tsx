@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 import type { StatusKind } from "../lib/gitStatus";
@@ -8,7 +8,7 @@ import "./primitives.css";
 interface IconButtonProps {
   icon: LucideIcon;
   label: string;
-  onClick: () => void;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
   shortcut?: string;
   isActive?: boolean;
   size?: number;

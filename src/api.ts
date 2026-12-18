@@ -270,6 +270,9 @@ export const listDir = (path: string) => invoke<DirEntry[]>("list_dir", { path }
 export const listFiles = (path: string) => invoke<string[]>("list_files", { path });
 export const readFile = (path: string) => invoke<string>("read_file", { path });
 export const writeFile = (path: string, text: string) => invoke<void>("write_file", { path, text });
+export const createPath = (path: string, isDir: boolean) => invoke<void>("create_path", { path, isDir });
+export const renamePath = (from: string, to: string) => invoke<void>("rename_path", { from, to });
+export const trashPath = (path: string) => invoke<void>("trash_path", { path });
 
 export function watchStart(onChange: (paths: string[]) => void): Promise<void> {
   const channel = new Channel<string[]>();

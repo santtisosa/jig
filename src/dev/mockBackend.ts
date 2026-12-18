@@ -368,6 +368,25 @@ export function installMockBackend(): void {
       case "write_file":
         FILES[path] = args.text as string;
         return null;
+      case "create_path":
+      case "rename_path":
+      case "trash_path": {
+        const from = (args.from ?? path) as string;
+        const [dir, name] = [from.slice(0, from.lastIndexOf("/")), from.slice(from.lastIndexOf("/") + 1)];
+        const siblings = TREE[dir] ?? [];
+        if (cmd === "create_path") {
+          if (siblings.some(([n]) => n === name)) throw new Error("ya existe algo con ese nombre");
+          TREE[dir] = [...siblings, [name, args.isDir as boolean]];
+        } else if (cmd === "trash_path") {
+          TREE[dir] = siblings.filter(([n]) => n !== name);
+        } else {
+          const to = (args.to as string).slice(dir.length + 1);
+          if (siblings.some(([n]) => n === to)) throw new Error("ya existe algo con ese nombre");
+          TREE[dir] = siblings.map(([n, isDir]) => [n === name ? to : n, isDir]);
+          if (from in FILES) FILES[args.to as string] = FILES[from];
+        }
+        return null;
+      }
       case "pty_spawn": {
         const channel = args.onData as Channel<ArrayBuffer>;
         // Sin startup (splits) = shell solo.
