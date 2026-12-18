@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.3.0](https://github.com/santtisosa/jig/compare/jig-v0.2.0...jig-v0.3.0) (2026-12-18)
+
+
+### Features
+
+* **ajustes:** «Usar herdr» para elegir terminales directas ([566e578](https://github.com/santtisosa/jig/commit/566e57853aaa8b0198f7815dc0a024833b8e87e6))
+* **avisos:** avisos de progreso, con acciones y notificación si Jig no está al frente ([2734e53](https://github.com/santtisosa/jig/commit/2734e5358ee22de97015aa4c917e7935bc32e690))
+* **barra:** ↑↓ recorre las filas de la barra lateral con el foco en ella ([a389641](https://github.com/santtisosa/jig/commit/a3896412fddffee5b2467a09f32785395719921c))
+* **bots:** íconos en vez de imágenes (martillo, pincel, telescopio…) ([d6d9579](https://github.com/santtisosa/jig/commit/d6d9579a44190279f9674824b8108bc6b6b259c4))
+* **ci:** el CI se consulta solo mientras se ve, y un error dice de cuándo son los datos ([c6e10a8](https://github.com/santtisosa/jig/commit/c6e10a85afe9d3d97dba1cab855b15edba94c8a4))
+* **docker:** los contenedores se refrescan solos mientras se ven ([0c84666](https://github.com/santtisosa/jig/commit/0c84666b5cdb49661e6f2bd189a65776b9c337fd))
+* **harness:** automatizaciones programadas ([5c3194d](https://github.com/santtisosa/jig/commit/5c3194dc1d94cc3682939c10fa47c144520127b9))
+* **harness:** cerrar una tarea desde «Para revisar»: mergear, abrir PR o commitear ([bb683f3](https://github.com/santtisosa/jig/commit/bb683f3764d5c2d7ee9f3cbc90031b16d248fae6))
+* **harness:** chips de contexto en la tarea: rama, worktree, modelo, modo y gasto ([479c965](https://github.com/santtisosa/jig/commit/479c96522b944c64d152081c103ee2cca0708a2a))
+* **harness:** estado del PR y una sola acción de cierre por tarea ([c78d668](https://github.com/santtisosa/jig/commit/c78d66878f2a7360adb21bf47f09b020964d71db))
+* **harness:** revisor con agente y «Arreglar seleccionados» (Auto-Fix) ([6ba66e3](https://github.com/santtisosa/jig/commit/6ba66e36f7b65ceb46927de44fdbaddde7ccd099))
+* **harness:** teclado y barra de teclas al pie, como Raycast ([f197802](https://github.com/santtisosa/jig/commit/f1978025d83e70fc22e32dc86503d0832bf8661b))
+* **macos:** mantener una tecla apretada la repite, sin menú de acentos ([08f8324](https://github.com/santtisosa/jig/commit/08f8324749d88b02ecf8f9411ccc038dcbbaa3d0))
+* **paleta:** barra fina de carga bajo la búsqueda, sin vacíos falsos ([472c039](https://github.com/santtisosa/jig/commit/472c0395f800b6dfe5a69a7399908999bd4bb6de))
+* **paleta:** lo que usás seguido y hace poco aparece primero (frecency) ([a3e0b96](https://github.com/santtisosa/jig/commit/a3e0b96d5813ee0a6fd6ee4300b15f198ab5ed1e))
+* **paleta:** panel de acciones con ⌘K sobre el ítem elegido, como Raycast ([6368889](https://github.com/santtisosa/jig/commit/63688899818999fd4ab3df17a94f0fcec2cf4d11))
+* **sidebar:** «Agentes» desplegable con el estado real de cada agente ([6425566](https://github.com/santtisosa/jig/commit/6425566f6bf5c688681c159ed985c298e5a25196))
+* **sidebar:** «Agentes» se despliega con los agentes activos y qué hace cada uno ([06d6c5f](https://github.com/santtisosa/jig/commit/06d6c5f45abf841229629932b42400564c680f68))
+* **terminal:** ⌘V sin nada enfocado pega en la última terminal ([e6ac9de](https://github.com/santtisosa/jig/commit/e6ac9de93ffde6d698d632bc9a3d5c1523b0e548))
+* **terminal:** control de flujo entre la PTY y xterm ([c913136](https://github.com/santtisosa/jig/commit/c913136d587690eefd3b989e73c03bfe17f91d3a))
+
+
+### Bug Fixes
+
+* **agentes:** el estado de Claude sale de lo que pasa de verdad ([ff66511](https://github.com/santtisosa/jig/commit/ff665112fbee4695f243175245594ce57c8f073a))
+* **agentes:** el límite vencido se borra solo, sin esperar a otro redibujo ([1646260](https://github.com/santtisosa/jig/commit/1646260a35554eadd86b968de8686ceba6ad2a1e))
+* **agentes:** los límites de la cuenta no muestran un porcentaje ya vencido ([71fadd3](https://github.com/santtisosa/jig/commit/71fadd39ccbebbf613578fdbf2b8a62d4f21bb79))
+* **ajustes:** apagar «Usar herdr» no cierra lo que ya corre en herdr ([5291896](https://github.com/santtisosa/jig/commit/5291896d80edd87857999f3f767d4a535d3ecc66))
+* **código:** el árbol filtrado se actualiza cuando cambian los archivos ([350485e](https://github.com/santtisosa/jig/commit/350485e9d029c6a4d6bdd515b4c11d08158c91f6))
+* **código:** el diff se recarga cuando cambia HEAD ([c659054](https://github.com/santtisosa/jig/commit/c659054e236e8941a11825b6ceac5b6cc940d40a))
+* **código:** no se pierde un lote del watcher si llegan dos seguidos ([fb3246b](https://github.com/santtisosa/jig/commit/fb3246b103edb9745677b1392326ba4c150e13e7))
+* **docker:** sin contenedores del proyecto a la vista no se sondea ([dfdeb9c](https://github.com/santtisosa/jig/commit/dfdeb9c0a7109751762d0a5fa5536f80894f2653))
+* **git:** al volver a la ventana se vuelve a leer el estado de git ([863f44d](https://github.com/santtisosa/jig/commit/863f44dcc86f4b6dc847424db5bcd43d17072dbf))
+* **git:** el watcher ve push, fetch y commits hechos fuera del working tree ([116e1f1](https://github.com/santtisosa/jig/commit/116e1f174e698d2775ccac9215095cec6c3e9746))
+* **github:** el PR se actualiza en todas las pestañas que comparten repo y rama ([d33272c](https://github.com/santtisosa/jig/commit/d33272cfbcf512f70549dfa088271edf35883233))
+* **github:** las pestañas hermanas reciben el PR aunque la primera ya esté al día ([30b191d](https://github.com/santtisosa/jig/commit/30b191d471e69084dadc6efffe4e004e944ee100))
+* **github:** si gh falla, el PR se muestra como dato viejo y dice por qué ([7c5502d](https://github.com/santtisosa/jig/commit/7c5502d7a9a9037cc081664c8a86b8a6d06b96e0))
+* **harness:** al cerrar Jig también se cortan las corridas heredadas ([fe3c45e](https://github.com/santtisosa/jig/commit/fe3c45eb2fb8f70cf514700b62fb32814c21ce6c))
+* **harness:** arreglos de la revisión de seguridad de las acciones de cierre ([36be3d2](https://github.com/santtisosa/jig/commit/36be3d29f6c2185054794aab48f0376d76ee2d24))
+* **harness:** Detener corta de verdad y una corrida viva no se da por caída ([fb7ec40](https://github.com/santtisosa/jig/commit/fb7ec408de1f2b4b1ecbcd285939aeab101aaccd))
+* **harness:** el tablero dice cuándo no pudo leer las tareas y no pisa avisos con la foto inicial ([2f03636](https://github.com/santtisosa/jig/commit/2f03636200f38e4f9c1a17825f7ecb7666f86a68))
+* **harness:** hallazgos preseleccionados al terminar la revisión y arranque seguro de automatizaciones ([81220be](https://github.com/santtisosa/jig/commit/81220be4d39f5f01bdbaca060d71bf27af85d4f4))
+* **herdr:** el proceso en primer plano es el líder del grupo, no un hijo ([929d70a](https://github.com/santtisosa/jig/commit/929d70a9eac691cf8fd74163a7167be9cc9c39d9))
+* **puertos:** un link público que murió deja de figurar ([ca0832c](https://github.com/santtisosa/jig/commit/ca0832c6277ce0323629f6e4cedc1b7e6d5f2068))
+* si el watcher no arranca, Jig lo avisa ([17618dd](https://github.com/santtisosa/jig/commit/17618dd8c09117583806811f8caf7aeb05580239))
+* **sidebar:** la lista de Agentes scrollea en vez de empujar el sidebar ([cc44b3b](https://github.com/santtisosa/jig/commit/cc44b3b56fd0af2700c8b1c7adaebcf1d885c936))
+* **sidebar:** un bot sin Claude dice 'Claude no corre', no 'Arrancando…' ([500afcc](https://github.com/santtisosa/jig/commit/500afcc228e323713a647bf6b7d4c41bb55af113))
+* **sidebar:** un bot sin señal de Claude dice eso, no 'Claude no corre' ([3318a92](https://github.com/santtisosa/jig/commit/3318a9241a8dad607f672014b1581556a816b497))
+* **terminal:** con un panel de bot encima, las teclas sin dueño no van a la terminal tapada ([709b2ce](https://github.com/santtisosa/jig/commit/709b2ce702bfb0c3bb6351a8e42b72532b0471dd))
+* **terminal:** Ctrl+B llega al instante en terminales de herdr ([0bb476d](https://github.com/santtisosa/jig/commit/0bb476d2e5c8639997c9444eaf5f312fc0a598b1))
+* **terminal:** Esc sin dueño ya no se reenvía a la terminal ([639a9ee](https://github.com/santtisosa/jig/commit/639a9eeedfa0ef11e003061c14cc13a7ff44c223))
+* **terminal:** las flechas andan en htop, nano y menús de ncurses dentro de herdr ([8962df6](https://github.com/santtisosa/jig/commit/8962df61d407cf18f42303ced4156f04c114cd7b))
+* **terminal:** las teclas sin dueño van a la terminal ([0a4c6a3](https://github.com/santtisosa/jig/commit/0a4c6a3443364771e2f828444ac142760198697f))
+* **terminal:** los clics simples llegan a la app (botones de Claude Code y herdr) ([4843269](https://github.com/santtisosa/jig/commit/48432697fbc618ba92d3ed6cfd0847b9019ca2c5))
+* **terminal:** si la terminal no pudo abrir, Enter vuelve a intentar ([3f97d21](https://github.com/santtisosa/jig/commit/3f97d21d7ae95c14b209db7249c431400a56adef))
+* **terminal:** solo abrir o cerrar un split se guarda al momento ([6e9a63d](https://github.com/santtisosa/jig/commit/6e9a63d9c45389e20a20327bd6ec5fe0fde23342))
+* **terminal:** un split recién abierto se guarda al momento ([90ac00d](https://github.com/santtisosa/jig/commit/90ac00dea5517efc08f9a806bf8252ef583561d7))
+* **ui:** arrastrar un divisor no se lleva el foco de la terminal ([1d14180](https://github.com/santtisosa/jig/commit/1d14180f289ba79157f84bcc1459d31952351e64))
+
+
+### Performance Improvements
+
+* **git:** al volver a la ventana se relee solo el proyecto activo ([aed7e52](https://github.com/santtisosa/jig/commit/aed7e52643bbf714a70124ca8547a4f240d7d8d7))
+
 ## [0.2.0](https://github.com/santtisosa/jig/compare/jig-v0.1.0...jig-v0.2.0) (2026-12-14)
 
 
