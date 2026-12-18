@@ -26,8 +26,10 @@ import {
   harnessFollowup,
   harnessMerge,
   harnessOpenPr,
+  harnessPrState,
   harnessStop,
   type HarnessRun,
+  type PullRequest,
 } from "../api";
 import { openLink } from "../lib/openLink";
 import { DecryptText } from "../ui/DecryptText";
@@ -72,6 +74,24 @@ function Timeline({ run }: { run: HarnessRun }) {
   );
 }
 
+const PR_STATE_LABEL: Record<PullRequest["state"], string> = { OPEN: "PR abierto", MERGED: "PR mergeado", CLOSED: "PR cerrado" };
+
+/** Estado del PR en GitHub, una vez por PR (al abrir el detalle). */
+function usePrState(run: HarnessRun): PullRequest["state"] | null {
+  const [prState, setPrState] = useState<PullRequest["state"] | null>(null);
+  useEffect(() => {
+    if (!run.pr_url) return;
+    let isAlive = true;
+    harnessPrState(run.id)
+      .then((s) => isAlive && setPrState(s))
+      .catch((e: unknown) => console.warn("[harness] estado del PR", errorText(e)));
+    return () => {
+      isAlive = false;
+    };
+  }, [run.id, run.pr_url]);
+  return prState;
+}
+
 /**
  * Cierre de una tarea con rama propia (Raycast Agents): mergear en tu rama, abrir un PR o
  * solo commitear. Mergear toca tu rama: pide un segundo clic, como descartar.
@@ -79,6 +99,7 @@ function Timeline({ run }: { run: HarnessRun }) {
 function ShipActions({ run, onSelect }: { run: HarnessRun; onSelect: (id: string) => void }) {
   const [isConfirmingMerge, setIsConfirmingMerge] = useState(false);
   const [busy, setBusy] = useState<"merge" | "pr" | "commit" | null>(null);
+  const prState = usePrState(run);
   if (!run.worktree || !run.branch || (run.status !== "review" && run.status !== "done")) return null;
 
   const work = async (kind: "merge" | "pr" | "commit") => {
@@ -126,7 +147,7 @@ function ShipActions({ run, onSelect }: { run: HarnessRun; onSelect: (id: string
       {run.pr_url ? (
         <button type="button" className="btn btn-ghost" onClick={() => openLink(run.pr_url ?? "")} title={run.pr_url}>
           <ExternalLink size={13} strokeWidth={1.75} aria-hidden />
-          Ver PR
+          {prState ? PR_STATE_LABEL[prState] : "Ver PR"}
         </button>
       ) : (
         <button type="button" className="btn btn-ghost" onClick={() => void work("pr")} disabled={busy !== null}>

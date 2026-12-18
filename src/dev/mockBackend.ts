@@ -273,7 +273,7 @@ const HARNESS_RUNS: Array<Record<string, unknown>> = [
     cwd: "", worktree: "x", branch: "jig/limpiar-lint-c3", model: "haiku", mode: "edit", budget_usd: 0.5, max_turns: 40,
     use_user_settings: false, status: "done", created_ms: Date.now() - 90_000_000, started_ms: Date.now() - 90_000_000,
     finished_ms: Date.now() - 89_000_000, session_id: "s-c3", cost_usd: 0.08, turns: 5, activity: null, summary: "Sin errores de lint.",
-    error: null, diff_stat: "+3 −5 · 2 archivos", events: [],
+    error: null, diff_stat: "+3 −5 · 2 archivos", events: [], pr_url: "https://github.com/demo/marketing/pull/12",
   },
 ];
 
@@ -524,6 +524,8 @@ export function installMockBackend(): void {
         }, 1500);
         return run;
       }
+      case "harness_pr_state":
+        return "OPEN";
       case "harness_commit":
         return true;
       case "harness_merge":

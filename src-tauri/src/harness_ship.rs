@@ -142,6 +142,53 @@ fn open_pr(worktree: &Path, branch: &str, title: &str, body: &str) -> Result<Str
         .ok_or_else(|| "gh no devolvió la URL del PR".into())
 }
 
+/// Tareas con un commit/merge/PR en curso: uno por tarea, y «Seguir» espera (el agente
+/// escribiría en el worktree mientras se commitea).
+static SHIPPING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn is_shipping(id: &str) -> bool {
+    SHIPPING.lock().is_ok_and(|s| s.iter().any(|x| x == id))
+}
+
+/// Marca la tarea mientras vive; al soltarse (también por error) la libera.
+struct ShipLock(String);
+
+impl ShipLock {
+    fn take(id: &str) -> Result<Self, String> {
+        let mut shipping = SHIPPING.lock().map_err(|e| e.to_string())?;
+        if shipping.iter().any(|x| x == id) {
+            return Err("ya hay un commit, merge o PR en curso para esta tarea".into());
+        }
+        shipping.push(id.to_string());
+        Ok(Self(id.to_string()))
+    }
+}
+
+impl Drop for ShipLock {
+    fn drop(&mut self) {
+        if let Ok(mut shipping) = SHIPPING.lock() {
+            shipping.retain(|x| x != &self.0);
+        }
+    }
+}
+
+/// Estado del PR de la tarea según GitHub: OPEN, MERGED o CLOSED; `None` si no hay PR o `gh`.
+#[tauri::command]
+pub async fn harness_pr_state(state: State<'_, HarnessState>, id: String) -> Result<Option<String>, String> {
+    let state = Arc::clone(&state);
+    blocking(move || {
+        let run = find(&state, &id)?;
+        let Some(url) = run.pr_url.filter(|u| u.starts_with("https://")) else { return Ok(None) };
+        let Some(gh) = crate::github::find_gh() else { return Ok(None) };
+        let mut cmd = Command::new(gh);
+        cmd.current_dir(&run.repo_root).args(["pr", "view", &url, "--json", "state", "-q", ".state"]);
+        let out = crate::tools::run_full(cmd, None, NETWORK_TIMEOUT)?;
+        let pr_state = out.stdout.trim().to_string();
+        Ok((out.ok && matches!(pr_state.as_str(), "OPEN" | "MERGED" | "CLOSED")).then_some(pr_state))
+    })
+    .await
+}
+
 pub fn pr_create_args(branch: &str, title: &str, body: &str) -> Vec<String> {
     let body = if body.is_empty() { "Abierto desde el harness de Jig.".to_string() } else { body.to_string() };
     ["pr", "create", "--head", branch, "--title", title, "--body", &body].iter().map(|s| s.to_string()).collect()
@@ -196,6 +243,7 @@ pub async fn harness_review(state: State<'_, HarnessState>, id: String) -> Resul
 pub async fn harness_commit(state: State<'_, HarnessState>, id: String) -> Result<bool, String> {
     let state = Arc::clone(&state);
     blocking(move || {
+        let _lock = ShipLock::take(&id)?;
         let run = find(&state, &id)?;
         let (worktree, _) = jig_branch(&run, &home()?)?;
         let (title, body) = commit_message(&run);
@@ -215,7 +263,8 @@ pub async fn harness_merge(state: State<'_, HarnessState>, roots: State<'_, Root
     // Mergear escribe en TU repo: tiene que seguir siendo uno de tus proyectos (harness.json podría estar tocado).
     let repo = roots.check(&run.repo_root)?;
     blocking(move || {
-        let (worktree, branch) = jig_branch(&run, &home()?)?;
+        let _lock = ShipLock::take(&id)?;
+        let (worktree, branch) = jig_branch(&find(&state, &id)?, &home()?)?;
         let (title, body) = commit_message(&run);
         commit_all(&worktree, &title, &body)?;
         let base = merge_into_current(&repo, &branch)?;
@@ -231,6 +280,7 @@ pub async fn harness_merge(state: State<'_, HarnessState>, roots: State<'_, Root
 pub async fn harness_open_pr(state: State<'_, HarnessState>, id: String) -> Result<String, String> {
     let state = Arc::clone(&state);
     blocking(move || {
+        let _lock = ShipLock::take(&id)?;
         let run = find(&state, &id)?;
         let (worktree, branch) = jig_branch(&run, &home()?)?;
         let (title, body) = commit_message(&run);
@@ -281,6 +331,16 @@ mod tests {
         assert!(log.starts_with("Agregar b"));
         assert!(log.contains("Resumen del agente"));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn ship_lock_is_one_per_task_and_released_on_drop() {
+        let lock = ShipLock::take("t-lock").unwrap();
+        assert!(is_shipping("t-lock"));
+        assert!(ShipLock::take("t-lock").is_err());
+        drop(lock);
+        assert!(!is_shipping("t-lock"));
+        assert!(ShipLock::take("t-lock").is_ok());
     }
 
     #[test]

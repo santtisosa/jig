@@ -535,6 +535,8 @@ export const harnessMerge = (id: string) => invoke<string>("harness_merge", { id
 export const harnessOpenPr = (id: string) => invoke<string>("harness_open_pr", { id });
 /** Lanza un revisor de solo lectura sobre la rama de la tarea; devuelve la tarea nueva. */
 export const harnessReview = (id: string) => invoke<HarnessRun>("harness_review", { id });
+/** Estado del PR de la tarea en GitHub; null si no hay PR o falta gh. */
+export const harnessPrState = (id: string) => invoke<PullRequest["state"] | null>("harness_pr_state", { id });
 
 // ── Último turno (checkpoints.rs) ───────────────────────────────────────────
 export interface TurnFile {
