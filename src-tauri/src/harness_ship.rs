@@ -33,7 +33,10 @@ fn jig_branch(run: &HarnessRun, home: &Path) -> Result<(PathBuf, String), String
     };
     // starts_with compara componentes y no resuelve `..`: una ruta con `..` se rechaza entera.
     let has_parent_dir = Path::new(worktree).components().any(|c| matches!(c, std::path::Component::ParentDir));
-    if has_parent_dir || !Path::new(worktree).starts_with(home.join(".jig-worktrees")) || !branch.starts_with("jig/") {
+    let is_jig_branch = branch.starts_with("jig/") && crate::git_ops::is_valid_branch(branch);
+    // El revisor corre en `cwd`: tiene que estar dentro del mismo worktree.
+    let is_cwd_inside = Path::new(&run.cwd).starts_with(worktree);
+    if has_parent_dir || !Path::new(worktree).starts_with(home.join(".jig-worktrees")) || !is_jig_branch || !is_cwd_inside {
         return Err("esa tarea no tiene un worktree de Jig: no lo toco".into());
     }
     Ok((PathBuf::from(worktree), branch.clone()))
@@ -57,17 +60,19 @@ pub fn commit_message(run: &HarnessRun) -> (String, String) {
 /// `node_modules` (un symlink a tu carpeta) y lo listado en `.worktreeinclude`. También
 /// cualquier symlink: apunta a tu disco y rompe la rama para los demás.
 fn is_local_only(worktree: &Path, rel: &str, include: &[String]) -> bool {
-    let name = rel.rsplit('/').next().unwrap_or(rel);
-    let is_env = name == ".env" || (name.starts_with(".env.") && !name.ends_with(".example"));
+    // APFS no distingue mayúsculas: `.ENV` es el mismo archivo para las herramientas.
+    let name = rel.rsplit('/').next().unwrap_or(rel).to_ascii_lowercase();
+    let is_env = name == ".env" || name == ".envrc" || (name.starts_with(".env.") && !name.ends_with(".example"));
     let is_symlink = std::fs::symlink_metadata(worktree.join(rel)).is_ok_and(|m| m.file_type().is_symlink());
     is_env || name == "node_modules" || is_symlink || include.iter().any(|i| i == rel)
 }
 
 /// `git add -A` + commit en el worktree, sin lo que es solo local (ver `is_local_only`).
+/// `.worktreeinclude` se lee de tu repo (`repo`), no del worktree que el agente puede editar.
 /// `false` si no había nada que commitear.
-pub fn commit_all(worktree: &Path, title: &str, body: &str) -> Result<bool, String> {
+pub fn commit_all(worktree: &Path, repo: &Path, title: &str, body: &str) -> Result<bool, String> {
     git_run(git_cmd(worktree, &["add", "-A"]), None, LOCAL_TIMEOUT)?;
-    let include: Vec<String> = std::fs::read_to_string(worktree.join(".worktreeinclude"))
+    let include: Vec<String> = std::fs::read_to_string(repo.join(".worktreeinclude"))
         .unwrap_or_default()
         .lines()
         .map(str::trim)
@@ -77,7 +82,8 @@ pub fn commit_all(worktree: &Path, title: &str, body: &str) -> Result<bool, Stri
     let staged = git_run(git_cmd(worktree, &["diff", "--cached", "--name-only", "-z"]), None, LOCAL_TIMEOUT)?;
     let local_only: Vec<&str> = staged.split('\0').filter(|f| !f.is_empty() && is_local_only(worktree, f, &include)).collect();
     if !local_only.is_empty() {
-        let mut args = vec!["reset", "-q", "--"];
+        // Literales: un nombre como `src*` o `:x` no es un patrón.
+        let mut args = vec!["--literal-pathspecs", "reset", "-q", "--"];
         args.extend(local_only.iter().copied());
         git_run(git_cmd(worktree, &args), None, LOCAL_TIMEOUT)?;
     }
@@ -142,22 +148,18 @@ fn open_pr(worktree: &Path, branch: &str, title: &str, body: &str) -> Result<Str
         .ok_or_else(|| "gh no devolvió la URL del PR".into())
 }
 
-/// Tareas con un commit/merge/PR en curso: uno por tarea, y «Seguir» espera (el agente
+/// Tareas con un commit/merge/PR o un «Seguir» arrancando: una acción por tarea (el agente
 /// escribiría en el worktree mientras se commitea).
 static SHIPPING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-pub(crate) fn is_shipping(id: &str) -> bool {
-    SHIPPING.lock().is_ok_and(|s| s.iter().any(|x| x == id))
-}
-
 /// Marca la tarea mientras vive; al soltarse (también por error) la libera.
-struct ShipLock(String);
+pub(crate) struct ShipLock(String);
 
 impl ShipLock {
-    fn take(id: &str) -> Result<Self, String> {
+    pub(crate) fn take(id: &str) -> Result<Self, String> {
         let mut shipping = SHIPPING.lock().map_err(|e| e.to_string())?;
         if shipping.iter().any(|x| x == id) {
-            return Err("ya hay un commit, merge o PR en curso para esta tarea".into());
+            return Err("esa tarea ya tiene otra acción en curso (commit, merge, PR o «Seguir»): esperá a que termine".into());
         }
         shipping.push(id.to_string());
         Ok(Self(id.to_string()))
@@ -181,7 +183,7 @@ pub async fn harness_pr_state(state: State<'_, HarnessState>, id: String) -> Res
         let Some(url) = run.pr_url.filter(|u| u.starts_with("https://")) else { return Ok(None) };
         let Some(gh) = crate::github::find_gh() else { return Ok(None) };
         let mut cmd = Command::new(gh);
-        cmd.current_dir(&run.repo_root).args(["pr", "view", &url, "--json", "state", "-q", ".state"]);
+        cmd.args(["pr", "view", &url, "--json", "state", "-q", ".state"]);
         let out = crate::tools::run_full(cmd, None, NETWORK_TIMEOUT)?;
         let pr_state = out.stdout.trim().to_string();
         Ok((out.ok && matches!(pr_state.as_str(), "OPEN" | "MERGED" | "CLOSED")).then_some(pr_state))
@@ -247,7 +249,7 @@ pub async fn harness_commit(state: State<'_, HarnessState>, id: String) -> Resul
         let run = find(&state, &id)?;
         let (worktree, _) = jig_branch(&run, &home()?)?;
         let (title, body) = commit_message(&run);
-        let committed = commit_all(&worktree, &title, &body)?;
+        let committed = commit_all(&worktree, Path::new(&run.repo_root), &title, &body)?;
         state.update(&id, |r| r.diff_stat = diff_stat(Path::new(&r.cwd)));
         state.save();
         Ok(committed)
@@ -266,7 +268,7 @@ pub async fn harness_merge(state: State<'_, HarnessState>, roots: State<'_, Root
         let _lock = ShipLock::take(&id)?;
         let (worktree, branch) = jig_branch(&find(&state, &id)?, &home()?)?;
         let (title, body) = commit_message(&run);
-        commit_all(&worktree, &title, &body)?;
+        commit_all(&worktree, Path::new(&run.repo_root), &title, &body)?;
         let base = merge_into_current(&repo, &branch)?;
         state.update(&id, |r| r.status = "done".into());
         state.save();
@@ -284,7 +286,7 @@ pub async fn harness_open_pr(state: State<'_, HarnessState>, id: String) -> Resu
         let run = find(&state, &id)?;
         let (worktree, branch) = jig_branch(&run, &home()?)?;
         let (title, body) = commit_message(&run);
-        commit_all(&worktree, &title, &body)?;
+        commit_all(&worktree, Path::new(&run.repo_root), &title, &body)?;
         let url = open_pr(&worktree, &branch, &title, &body)?;
         state.update(&id, |r| r.pr_url = Some(url.clone()));
         state.save();
@@ -324,9 +326,9 @@ mod tests {
     #[test]
     fn commit_all_commits_changes_and_skips_when_clean() {
         let dir = repo();
-        assert!(!commit_all(&dir, "nada", "").unwrap(), "sin cambios no commitea");
+        assert!(!commit_all(&dir, &dir, "nada", "").unwrap(), "sin cambios no commitea");
         fs::write(dir.join("b.txt"), "nuevo\n").unwrap();
-        assert!(commit_all(&dir, "Agregar b", "Resumen del agente").unwrap());
+        assert!(commit_all(&dir, &dir, "Agregar b", "Resumen del agente").unwrap());
         let log = git(&dir, &["log", "-1", "--format=%s%n%b"]);
         assert!(log.starts_with("Agregar b"));
         assert!(log.contains("Resumen del agente"));
@@ -336,10 +338,8 @@ mod tests {
     #[test]
     fn ship_lock_is_one_per_task_and_released_on_drop() {
         let lock = ShipLock::take("t-lock").unwrap();
-        assert!(is_shipping("t-lock"));
         assert!(ShipLock::take("t-lock").is_err());
         drop(lock);
-        assert!(!is_shipping("t-lock"));
         assert!(ShipLock::take("t-lock").is_ok());
     }
 
@@ -348,20 +348,20 @@ mod tests {
         let dir = repo();
         // .gitignore con `node_modules/` (barra final): no cubre un symlink.
         fs::write(dir.join(".gitignore"), "node_modules/\n").unwrap();
-        commit_all(&dir, "ignore", "").unwrap();
+        commit_all(&dir, &dir, "ignore", "").unwrap();
         std::os::unix::fs::symlink("/tmp", dir.join("node_modules")).unwrap();
         fs::write(dir.join(".env"), "SECRET=1\n").unwrap();
         fs::write(dir.join(".env.local"), "SECRET=2\n").unwrap();
         fs::write(dir.join(".env.example"), "SECRET=\n").unwrap();
         fs::write(dir.join("ok.txt"), "sí\n").unwrap();
-        assert!(commit_all(&dir, "Cambios", "").unwrap());
+        assert!(commit_all(&dir, &dir, "Cambios", "").unwrap());
         let files = git(&dir, &["show", "--name-only", "--format=", "HEAD"]);
         assert!(files.contains("ok.txt") && files.contains(".env.example"), "{files}");
         assert!(!files.contains("node_modules") && !files.lines().any(|f| f == ".env" || f == ".env.local"), "{files}");
 
         // Solo cosas locales: no hay commit.
         fs::write(dir.join(".env"), "SECRET=3\n").unwrap();
-        assert!(!commit_all(&dir, "nada", "").unwrap());
+        assert!(!commit_all(&dir, &dir, "nada", "").unwrap());
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -372,7 +372,7 @@ mod tests {
         let wt = dir.with_extension("wt");
         git(&dir, &["worktree", "add", "-q", wt.to_str().unwrap(), "jig/x"]);
         fs::write(wt.join("c.txt"), "del agente\n").unwrap();
-        commit_all(&wt, "Cambio del agente", "").unwrap();
+        commit_all(&wt, &wt, "Cambio del agente", "").unwrap();
 
         fs::write(dir.join("a.txt"), "sucio\n").unwrap();
         let err = merge_into_current(&dir, "jig/x").unwrap_err();
@@ -392,9 +392,9 @@ mod tests {
         let wt = dir.with_extension("wt");
         git(&dir, &["worktree", "add", "-q", wt.to_str().unwrap(), "jig/y"]);
         fs::write(wt.join("a.txt"), "del agente\n").unwrap();
-        commit_all(&wt, "Agente", "").unwrap();
+        commit_all(&wt, &wt, "Agente", "").unwrap();
         fs::write(dir.join("a.txt"), "mío\n").unwrap();
-        commit_all(&dir, "Mío", "").unwrap();
+        commit_all(&dir, &dir, "Mío", "").unwrap();
 
         let err = merge_into_current(&dir, "jig/y").unwrap_err();
         assert!(err.contains("quedó todo como estaba"), "{err}");
@@ -420,6 +420,12 @@ mod tests {
         run.worktree = Some("/h/.jig-worktrees/../code/x".into());
         assert!(jig_branch(&run, home).is_err(), "con .. no");
         run.worktree = Some("/h/.jig-worktrees/api/jig-x".into());
+        run.branch = Some("jig/x:main".into());
+        assert!(jig_branch(&run, home).is_err(), "refspec no");
+        run.branch = Some("jig/x".into());
+        let cwd = std::mem::replace(&mut run.cwd, "/h/code/api".into());
+        assert!(jig_branch(&run, home).is_err(), "cwd fuera del worktree no");
+        run.cwd = cwd;
         run.status = "running".into();
         assert!(jig_branch(&run, home).is_err(), "corriendo no");
     }

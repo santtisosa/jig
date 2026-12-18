@@ -806,12 +806,11 @@ pub async fn harness_followup(state: State<'_, HarnessState>, id: String, prompt
     }
     let state = Arc::clone(&state);
     blocking(move || {
+        // Hasta que `spawn` la marca "running", ningún commit/merge/PR (ni otro «Seguir») entra.
+        let _lock = crate::harness_ship::ShipLock::take(&id)?;
         let run = find(&state, &id)?;
         if run.status == "running" || run.status == "queued" {
             return Err("todavía está trabajando".into());
-        }
-        if crate::harness_ship::is_shipping(&id) {
-            return Err("esperá a que termine el commit, merge o PR".into());
         }
         if !Path::new(&run.cwd).is_dir() {
             return Err("la carpeta de la tarea ya no existe".into());
