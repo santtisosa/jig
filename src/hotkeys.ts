@@ -8,6 +8,7 @@ import { startHerdrPrune } from "./terminal/herdr";
 import { sendKeyToTerminal, trackTerminalFocus } from "./terminal/keyFallback";
 import { handlePeerMsg, startPeers } from "./peers";
 import { startPortsWatcher, useTunnels } from "./ports";
+import { startAutomations } from "./harness/AutomationsCard";
 import { startHarnessWatch } from "./harness/store";
 import { reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
@@ -149,6 +150,7 @@ export function useGlobalHotkeys(): void {
   // Si la ventana se recargó, los links públicos siguen vivos en Rust: se recuperan.
   useEffect(() => void useTunnels.getState().sync(), []);
   useEffect(startHarnessWatch, []);
+  useEffect(startAutomations, []);
   // Hooks + statusLine de Claude: estado exacto, contexto y costo por proyecto.
   useEffect(() => {
     claudeBridgeStart((msg) => {

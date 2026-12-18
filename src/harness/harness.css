@@ -39,6 +39,7 @@
 .launch-title,
 .launch-prompt,
 .launch-field select,
+.launch-select,
 .run-followup textarea {
   border: 0;
   border-radius: var(--r-md);
@@ -52,6 +53,7 @@
 .launch-title:focus,
 .launch-prompt:focus,
 .launch-field select:focus,
+.launch-select:focus,
 .run-followup textarea:focus {
   box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-softer);
 }
@@ -86,7 +88,8 @@
   color: var(--text-3);
   font-size: var(--text-sm);
 }
-.launch-field select {
+.launch-field select,
+.launch-select {
   height: 28px;
   max-width: 220px;
   padding: 0 var(--s-2);
@@ -548,4 +551,36 @@
   margin: 0;
   color: var(--text-3);
   font-size: var(--text-sm);
+}
+
+/* Automatizaciones: una fila por tarea programada. */
+.automations {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.automations li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-1);
+  color: var(--text-2);
+}
+.automations li.is-paused {
+  opacity: 0.55;
+}
+.automation-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.automation-title {
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+.automation-meta {
+  color: var(--text-3);
+  font-size: var(--text-xs);
 }

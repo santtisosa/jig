@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup } from "motion/react";
 import type { HarnessRun } from "../api";
 import { useNow } from "../lib/time";
 import { Stat, ViewShell } from "../views/ViewShell";
+import { AutomationsCard } from "./AutomationsCard";
 import { LaunchCard } from "./LaunchCard";
 import { RunCard } from "./RunCard";
 import { RunDetail } from "./RunDetail";
@@ -80,6 +81,7 @@ export function HarnessView() {
         />
       </div>
       <LaunchCard />
+      <AutomationsCard />
       <div className={`harness-board ${selected ? "has-detail" : ""}`}>
         {/* Una tarjeta que cambia de columna se desliza a su lugar nuevo (layoutId). */}
         <LayoutGroup>

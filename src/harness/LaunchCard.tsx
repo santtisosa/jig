@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Rocket } from "lucide-react";
+import { CalendarClock, Rocket } from "lucide-react";
 
 import { errorText, harnessStart, type Project } from "../api";
 import { useGit } from "../gitStore";
@@ -7,6 +7,8 @@ import { useJig } from "../store";
 import { AsciiSpinner } from "../ui/Ascii";
 import { toast } from "../ui/toast";
 import { Card } from "../views/ViewShell";
+import { addAutomation } from "./AutomationsCard";
+import { cadenceLabel, MAX_AUTOMATION_BUDGET_USD, type Cadence } from "./automations";
 import { TEMPLATES, type Template } from "./templates";
 
 const MODELS = [
@@ -77,6 +79,9 @@ export function LaunchCard() {
   const [budget, setBudget] = useState<number>(2);
   const [useMine, setUseMine] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+  const [repeat, setRepeat] = useState<Cadence | "no">("no");
+  const [hour, setHour] = useState(9);
+  const [weekday, setWeekday] = useState(1);
 
   const pick = (t: Template) => {
     setTitle(t.title);
@@ -91,20 +96,29 @@ export function LaunchCard() {
       toast.error("Ese proyecto no es un repo de git", "El harness trabaja en una rama propia: necesita git.");
       return;
     }
+    const spec = {
+      title: title.trim() || prompt.trim().split("\n")[0].slice(0, 60),
+      prompt: prompt.trim(),
+      project_name: project.name,
+      project_path: project.path,
+      repo_root: repoRoot,
+      model,
+      mode,
+      budget_usd: budget,
+      max_turns: DEFAULT_TURNS,
+      use_user_settings: useMine,
+    };
+    if (repeat !== "no") {
+      addAutomation(spec, repeat, hour, weekday);
+      setRepeat("no");
+      setTitle("");
+      setPrompt("");
+      toast.ok("Automatización creada", `${cadenceLabel({ cadence: repeat, hour, weekday })}, hasta US$ ${Math.min(budget, MAX_AUTOMATION_BUDGET_USD)} por vez.`);
+      return;
+    }
     setIsBusy(true);
     try {
-      await harnessStart({
-        title: title.trim(),
-        prompt: prompt.trim(),
-        project_name: project.name,
-        project_path: project.path,
-        repo_root: repoRoot,
-        model,
-        mode,
-        budget_usd: budget,
-        max_turns: DEFAULT_TURNS,
-        use_user_settings: useMine,
-      });
+      await harnessStart({ ...spec, title: title.trim() });
       setTitle("");
       setPrompt("");
       toast.ok("Tarea lanzada", mode === "edit" ? "Trabaja en su propia rama: tu código no se toca." : "Solo lee: no cambia archivos.");
@@ -170,9 +184,42 @@ export function LaunchCard() {
           <input type="checkbox" checked={useMine} onChange={(e) => setUseMine(e.target.checked)} />
           Con mis hooks y plugins
         </label>
+        <label className="launch-field">
+          <span>Repetir</span>
+          <select value={repeat} onChange={(e) => setRepeat(e.target.value as Cadence | "no")}>
+            <option value="no">Una vez</option>
+            <option value="daily">Todos los días</option>
+            <option value="weekdays">Días hábiles</option>
+            <option value="weekly">Cada semana</option>
+          </select>
+        </label>
+        {repeat === "weekly" && (
+          <select className="launch-select" value={weekday} onChange={(e) => setWeekday(Number(e.target.value))} aria-label="Día">
+            {["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"].map((d, i) => (
+              <option key={d} value={i}>
+                {d}
+              </option>
+            ))}
+          </select>
+        )}
+        {repeat !== "no" && (
+          <select className="launch-select" value={hour} onChange={(e) => setHour(Number(e.target.value))} aria-label="Hora">
+            {Array.from({ length: 24 }, (_, h) => (
+              <option key={h} value={h}>
+                {String(h).padStart(2, "0")}:00
+              </option>
+            ))}
+          </select>
+        )}
         <button type="button" className="btn btn-primary launch-go" onClick={() => void launch()} disabled={isBusy || !prompt.trim() || !project}>
-          {isBusy ? <AsciiSpinner label="Lanzando" /> : <Rocket size={13} strokeWidth={1.75} aria-hidden />}
-          Lanzar
+          {isBusy ? (
+            <AsciiSpinner label="Lanzando" />
+          ) : repeat === "no" ? (
+            <Rocket size={13} strokeWidth={1.75} aria-hidden />
+          ) : (
+            <CalendarClock size={13} strokeWidth={1.75} aria-hidden />
+          )}
+          {repeat === "no" ? "Lanzar" : "Programar"}
           <kbd className="kbd">⌘↵</kbd>
         </button>
       </div>

@@ -1,0 +1,115 @@
+import { create } from "zustand";
+import { CalendarClock, Pause, Play, Trash2 } from "lucide-react";
+
+import { errorText, harnessStart, type RunSpec } from "../api";
+import { toast } from "../ui/toast";
+import { Card } from "../views/ViewShell";
+import {
+  cadenceLabel,
+  cappedSpec,
+  isDue,
+  loadAutomations,
+  saveAutomations,
+  type Automation,
+  type Cadence,
+} from "./automations";
+import { useHarness } from "./store";
+
+const CHECK_EVERY_MS = 60_000;
+
+interface AutomationsStore {
+  list: Automation[];
+  set: (list: Automation[]) => void;
+}
+
+/** Cada cambio se guarda en localStorage enseguida. */
+export const useAutomations = create<AutomationsStore>()((set) => ({
+  list: loadAutomations(),
+  set: (list) => {
+    saveAutomations(list);
+    set({ list });
+  },
+}));
+
+function patch(id: string, change: Partial<Automation>): void {
+  const { list, set } = useAutomations.getState();
+  set(list.map((a) => (a.id === id ? { ...a, ...change } : a)));
+}
+
+export function addAutomation(spec: RunSpec, cadence: Cadence, hour: number, weekday: number): void {
+  const automation: Automation = {
+    id: crypto.randomUUID(),
+    spec: cappedSpec(spec),
+    cadence,
+    hour,
+    weekday,
+    isEnabled: true,
+    lastRunMs: Date.now(),
+    lastRunId: null,
+  };
+  const { list, set } = useAutomations.getState();
+  set([...list, automation]);
+}
+
+/** Lanza las que tocan. Si la corrida anterior sigue trabajando, saltea este horario. */
+async function runDue(now: Date): Promise<void> {
+  const runs = useHarness.getState().runs;
+  for (const a of useAutomations.getState().list.filter((x) => isDue(x, now))) {
+    const previous = runs.find((r) => r.id === a.lastRunId);
+    // Se marca antes de lanzar: un error o un tic que se pisa no la relanza cada minuto.
+    patch(a.id, { lastRunMs: now.getTime() });
+    if (previous?.status === "running" || previous?.status === "queued") continue;
+    try {
+      const run = await harnessStart(cappedSpec(a.spec));
+      patch(a.id, { lastRunId: run.id });
+      toast.ok("Automatización lanzada", `${a.spec.title} · ${a.spec.project_name}`);
+    } catch (e) {
+      toast.error(`No pude lanzar «${a.spec.title}»`, errorText(e));
+    }
+  }
+}
+
+/** Se monta una vez con la app: revisa cada minuto (y al arrancar, por si estaba cerrada). */
+export function startAutomations(): () => void {
+  const tick = () => void runDue(new Date());
+  tick();
+  const timer = setInterval(tick, CHECK_EVERY_MS);
+  return () => clearInterval(timer);
+}
+
+/** Lista de automatizaciones con pausar y borrar. No aparece si no hay ninguna. */
+export function AutomationsCard() {
+  const list = useAutomations((s) => s.list);
+  if (list.length === 0) return null;
+  const remove = (id: string) => useAutomations.getState().set(list.filter((a) => a.id !== id));
+  return (
+    <Card title="Automatizaciones" hint="Corren solas mientras Jig está abierto; si estaba cerrado, una vez al abrir.">
+      <ul className="automations">
+        {list.map((a) => (
+          <li key={a.id} className={a.isEnabled ? "" : "is-paused"}>
+            <CalendarClock size={14} strokeWidth={1.75} aria-hidden />
+            <div className="automation-text">
+              <span className="automation-title">{a.spec.title}</span>
+              <span className="automation-meta">
+                {cadenceLabel(a)} · {a.spec.project_name} · hasta US$ {a.spec.budget_usd}
+                {a.isEnabled ? "" : " · En pausa"}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => patch(a.id, { isEnabled: !a.isEnabled, lastRunMs: Date.now() })}
+              aria-label={a.isEnabled ? "Pausar" : "Reanudar"}
+              title={a.isEnabled ? "Pausar" : "Reanudar"}
+            >
+              {a.isEnabled ? <Pause size={13} strokeWidth={1.75} /> : <Play size={13} strokeWidth={1.75} />}
+            </button>
+            <button type="button" className="icon-btn" onClick={() => remove(a.id)} aria-label="Borrar" title="Borrar">
+              <Trash2 size={13} strokeWidth={1.75} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
