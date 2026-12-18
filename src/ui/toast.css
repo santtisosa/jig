@@ -52,3 +52,18 @@
   user-select: text;
   -webkit-user-select: text;
 }
+.toast-spinner {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+/* Acciones del aviso: chicas, a la izquierda bajo el texto, como en Raycast. */
+.toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: var(--s-1) 0 0 calc(var(--s-2) * -1);
+}

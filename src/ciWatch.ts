@@ -1,6 +1,6 @@
 
 import { ciRuns, errorText, type CiRun } from "./api";
-import { notify } from "./github";
+import { notify } from "./lib/notify";
 import { useGit } from "./gitStore";
 import { toast } from "./ui/toast";
 

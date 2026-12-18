@@ -68,12 +68,13 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
         toast.ok("Commit creado");
         return;
       }
+      const progress = toast.progress("Subiendo el commit…", repo.branch.head ?? undefined);
       try {
         await gitPush(repo.root);
-        toast.ok("Commit subido", repo.branch.head ?? undefined);
+        progress.ok("Commit subido", repo.branch.head ?? undefined);
       } catch (e) {
         // El commit quedó hecho: solo falló subirlo (sin red, rama protegida…).
-        toast.error("Commit creado, pero no se pudo subir", errorText(e));
+        progress.error("Commit creado, pero no se pudo subir", errorText(e));
       }
     });
 
@@ -89,11 +90,12 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
 
   const sync = (kind: "push" | "pull") =>
     withBusy(kind, async () => {
+      const progress = toast.progress(kind === "push" ? "Subiendo cambios…" : "Trayendo cambios…");
       try {
         await (kind === "push" ? gitPush(repo.root) : gitPull(repo.root));
-        toast.ok(kind === "push" ? "Cambios subidos" : "Rama actualizada");
+        progress.ok(kind === "push" ? "Cambios subidos" : "Rama actualizada");
       } catch (e) {
-        toast.error(kind === "push" ? "No se pudo subir" : "No se pudo actualizar", errorText(e));
+        progress.error(kind === "push" ? "No se pudo subir" : "No se pudo actualizar", errorText(e));
       }
     });
 

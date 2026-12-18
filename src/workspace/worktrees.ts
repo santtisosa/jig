@@ -21,6 +21,7 @@ export async function createWorktreeAgent(base: Project, branch: string): Promis
     toast.error("Este proyecto no tiene un repo git");
     return;
   }
+  const progress = toast.progress(`Creando el worktree ${branch}…`);
   try {
     const root = await gitWorktreeAdd(repo.root, branch);
     // Proyecto que es subcarpeta del repo (billing en monorepo): la misma subcarpeta en el worktree.
@@ -30,9 +31,9 @@ export async function createWorktreeAgent(base: Project, branch: string): Promis
     const saved = await saveConfig({ ...config, projects: [...config.projects, project] });
     applyConfig(saved);
     useJig.getState().activate(name);
-    toast.ok(`Agente en ${branch}`, path);
+    progress.ok(`Agente en ${branch}`, path);
   } catch (e) {
-    toast.error("No pude crear el worktree", errorText(e));
+    progress.error("No pude crear el worktree", errorText(e));
   }
 }
 

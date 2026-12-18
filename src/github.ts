@@ -1,7 +1,6 @@
 import { create } from "zustand";
 
-import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
-
+import { notify } from "./lib/notify";
 import { errorText, githubPr, githubSummary, type ContributionDay, type GithubSummary, type PullRequest } from "./api";
 
 /** El resumen cambia poco: se pide cada 10 minutos como mucho. */
@@ -140,14 +139,6 @@ export function prTransition(before: PullRequest | null | undefined, after: Pull
   return null;
 }
 
-/** Notificación del sistema si ya hay permiso (no lo pide: eso lo hace agent.ts al primer aviso). */
-export async function notify(title: string, body: string): Promise<void> {
-  try {
-    if (await isPermissionGranted()) sendNotification({ title, body });
-  } catch (e) {
-    console.warn("[notificación]", e);
-  }
-}
 
 /** Una consulta por repo+rama: la primera pestaña pregunta, el resto (`siblings`) recibe. */
 export function prGroups(
