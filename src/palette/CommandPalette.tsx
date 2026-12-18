@@ -32,11 +32,13 @@ import {
   type MemoryFile,
   type Project,
 } from "../api";
+import { BotIcon, botIconKey } from "../bots/icons";
 import { sendToClaude } from "../terminal/registry";
 import { createWorktreeAgent, isJigWorktree, removeWorktreeAgent } from "../workspace/worktrees";
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
+import { loadFrecency, recordUse, searchBonus, topIds } from "./frecency";
 import { orderedProjects } from "../sidebar/Sidebar";
 import { useJig } from "../store";
 import { Highlight, Kbd } from "../ui/primitives";
@@ -44,7 +46,15 @@ import "./palette.css";
 
 interface Item {
   id: string;
-  section: "Proyectos" | "Archivos" | "Acciones" | "Comandos de Claude" | "Tareas" | "Memoria y reglas" | "Worktree";
+  section:
+    | "Recientes"
+    | "Proyectos"
+    | "Archivos"
+    | "Acciones"
+    | "Comandos de Claude"
+    | "Tareas"
+    | "Memoria y reglas"
+    | "Worktree";
   label: string;
   /** Texto contra el que se busca; `label` es su final (nombre de archivo). */
   haystack: string;
@@ -55,6 +65,13 @@ interface Item {
 }
 
 const FILE_CACHE_MS = 15_000;
+/** Cuántos usados hace poco se muestran arriba con la búsqueda vacía. */
+const RECENT_LIMIT = 5;
+/** Candidatos que se puntúan antes de sumar la frecency y recortar a `RESULT_LIMIT`. */
+const RANK_POOL = 200;
+const RESULT_LIMIT = 60;
+/** Prefijo del id de una fila de «Recientes»: la misma acción, otra fila. */
+const RECENT_PREFIX = "recent:";
 const fileCache = new Map<string, { at: number; files: string[] }>();
 
 interface FilesState {
@@ -206,6 +223,8 @@ function PaletteDialog() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  // Se lee una vez por apertura: el orden no salta mientras tipeás.
+  const [frecency] = useState(loadFrecency);
   const active = config?.projects.find((p) => p.name === activeName);
   const { files, error, isLoading } = useProjectFiles(active);
   // "/" al principio = modo comandos de Claude (como el prompt de Claude Code).
@@ -229,7 +248,9 @@ function PaletteDialog() {
       haystack: p.name,
       hint: p.group,
       shortcut: i < 9 ? `⌘${i + 1}` : undefined,
-      leading: (
+      leading: p.bot ? (
+        <BotIcon iconKey={botIconKey(p)} size={15} />
+      ) : (
         <span
           className="palette-dot"
           style={{ background: colorOf(p.color ?? config.groups.find((g) => g.name === p.group)?.color) }}
@@ -349,18 +370,31 @@ function PaletteDialog() {
       return ranked;
     }
     const q = query.trim();
+    const now = Date.now();
     if (!q) {
-      // Sin búsqueda: proyectos y acciones (o los primeros archivos en modo ⌘P).
-      const base = mode === "all" ? items.filter((i) => i.section !== "Archivos") : items.slice(0, 60);
-      return base.map((item) => ({ item, indices: [] as number[] }));
+      // Sin búsqueda: lo usado hace poco arriba, después proyectos y acciones (o archivos en ⌘P).
+      const base = mode === "all" ? items.filter((i) => i.section !== "Archivos") : items.slice(0, RESULT_LIMIT);
+      const recentIds = mode === "all" ? topIds(frecency, items.map((i) => i.id), now, RECENT_LIMIT) : [];
+      const recents = recentIds.flatMap((id) => {
+        const item = items.find((i) => i.id === id);
+        return item ? [{ ...item, id: `${RECENT_PREFIX}${id}`, section: "Recientes" as const }] : [];
+      });
+      return [...recents, ...base.filter((i) => !recentIds.includes(i.id))].map((item) => ({
+        item,
+        indices: [] as number[],
+      }));
     }
-    const ranked = fuzzyRank(items, q, (i) => i.haystack, 60);
+    // Frecency como desempate (Raycast): suma poco, así un match claramente mejor sigue primero.
+    const ranked = fuzzyRank(items, q, (i) => i.haystack, RANK_POOL)
+      .map((r) => ({ ...r, total: r.match.score + searchBonus(frecency, r.item.id, now) }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, RESULT_LIMIT);
     // Agrupar por sección (en el orden de su mejor resultado) para no repetir encabezados.
     const sections = [...new Set(ranked.map((r) => r.item.section))];
     return sections.flatMap((section) =>
       ranked.filter((r) => r.item.section === section).map(({ item, match }) => ({ item, indices: match.indices })),
     );
-  }, [items, query, mode, isCommandMode, commandItems, active]);
+  }, [items, query, mode, isCommandMode, commandItems, active, frecency]);
 
   useEffect(() => setSelected(0), [query, mode]);
   useEffect(() => {
@@ -370,6 +404,7 @@ function PaletteDialog() {
   const runAt = (index: number) => {
     const entry = results[index];
     if (!entry) return;
+    recordUse(entry.item.id.startsWith(RECENT_PREFIX) ? entry.item.id.slice(RECENT_PREFIX.length) : entry.item.id);
     close();
     entry.item.run();
   };
