@@ -83,3 +83,18 @@ Quedó anotado, sin cambiar:
 ## Pendiente conocido
 
 - `cargo clippy` avisa un `if` colapsable en `src-tauri/src/git.rs:250` (código de antes).
+
+## Instalar la app de esta noche
+
+Build en `~/Jig-noche.app` (versión 0.2.0, firma ad hoc). `/Applications/Jig.app` no se tocó.
+Con Jig cerrado:
+
+```sh
+mv /Applications/Jig.app ~/.Trash/Jig-anterior.app && mv ~/Jig-noche.app /Applications/Jig.app && open /Applications/Jig.app
+```
+
+Para volver atrás: `mv /Applications/Jig.app ~/.Trash/Jig-noche.app && mv ~/.Trash/Jig-anterior.app /Applications/Jig.app`.
+
+La prueba de humo (abrir la app nueva unos segundos) se cortó: lanzar un segundo Jig cerró la
+sesión de Claude que corría dentro del Jig abierto. No hay log de esa prueba: la app empaquetada
+no se vio arrancar.
