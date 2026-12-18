@@ -7,7 +7,7 @@
   justify-content: center;
   align-items: flex-start;
   padding-top: 14vh;
-  background: oklch(0.1 0.01 290 / 0.35);
+  background: oklch(0.1 0 0 / 0.35);
   animation: fade-in var(--t-fast) var(--ease-out);
 }
 

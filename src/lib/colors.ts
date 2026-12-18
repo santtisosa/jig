@@ -8,12 +8,12 @@ export const PROJECT_COLORS: Record<string, string> = {
   blue: "oklch(0.7 0.14 250)",
   magenta: "oklch(0.7 0.17 320)",
   violet: "oklch(0.66 0.19 293)",
-  white: "oklch(0.9 0.005 290)",
+  white: "oklch(0.9 0 0)",
 };
 
 export const COLOR_NAMES = Object.keys(PROJECT_COLORS);
 
-const FALLBACK = "oklch(0.6 0.012 290)";
+const FALLBACK = "oklch(0.6 0 0)";
 
 /** Acepta un nombre conocido o un color CSS literal (#hex, oklch(...)). */
 export function colorOf(name?: string | null): string {

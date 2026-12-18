@@ -29,7 +29,7 @@ body,
 
 /* En el navegador (dev) no hay vidrio: se simula el fondo de la ventana. */
 html.no-glass body {
-  background: radial-gradient(120% 90% at 0% 0%, oklch(0.32 0.05 290), oklch(0.15 0.01 290));
+  background: radial-gradient(120% 90% at 0% 0%, oklch(0.32 0 0), oklch(0.15 0 0));
 }
 
 button,
@@ -93,13 +93,13 @@ select {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: oklch(0.5 0.01 290 / 0.28);
+  background: oklch(0.5 0 0 / 0.28);
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: oklch(0.6 0.01 290 / 0.4);
+  background-color: oklch(0.6 0 0 / 0.4);
 }
 ::-webkit-scrollbar-corner {
   background: transparent;

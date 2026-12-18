@@ -1,24 +1,24 @@
 /*
- * Jig — tokens. OKLCH por roles (impeccable): neutrales apenas tintados hacia
- * el violeta de la marca; el violeta se reserva para acción, selección y foco.
+ * Jig — tokens. OKLCH por roles (impeccable): neutrales grises puros (como Raycast);
+ * el violeta de la marca se reserva para acción, foco y estados.
  */
 :root {
   color-scheme: dark;
 
   /* Superficies (de atrás hacia adelante). La ventana es vidrio: el canvas es transparente. */
-  --surface-0: oklch(0.155 0.006 290);
-  --surface-1: oklch(0.185 0.007 290);
-  --surface-2: oklch(0.225 0.009 290);
-  --surface-3: oklch(0.265 0.011 290);
-  --surface-float: oklch(0.2 0.008 290 / 0.8);
+  --surface-0: oklch(0.155 0 0);
+  --surface-1: oklch(0.185 0 0);
+  --surface-2: oklch(0.225 0 0);
+  --surface-3: oklch(0.265 0 0);
+  --surface-float: oklch(0.2 0 0 / 0.8);
 
-  --line: oklch(0.34 0.01 290 / 0.5);
-  --line-strong: oklch(0.44 0.012 290 / 0.6);
+  --line: oklch(0.34 0 0 / 0.5);
+  --line-strong: oklch(0.44 0 0 / 0.6);
 
-  --text-1: oklch(0.96 0.004 290);
-  --text-2: oklch(0.78 0.01 290);
-  --text-3: oklch(0.62 0.012 290);
-  --text-4: oklch(0.57 0.012 290);
+  --text-1: oklch(0.96 0 0);
+  --text-2: oklch(0.78 0 0);
+  --text-3: oklch(0.62 0 0);
+  --text-4: oklch(0.57 0 0);
 
   /* Marca: Kiro violet #8041E6 para superficies; versión clara para texto chico. */
   /* Tono del acento (Ajustes → Apariencia). */

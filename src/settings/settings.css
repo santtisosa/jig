@@ -251,7 +251,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: oklch(0.97 0.004 290);
+  background: oklch(0.97 0 0);
   box-shadow: 0 1px 3px oklch(0 0 0 / 0.4);
   transition: transform var(--t-base) var(--ease-out);
 }
@@ -668,7 +668,7 @@
 }
 /* Escala secuencial de un solo tono (violeta de la marca): más = más claro sobre fondo oscuro. */
 .level-0 {
-  background: oklch(0.25 0.01 290);
+  background: oklch(0.25 0 0);
 }
 .level-1 {
   background: oklch(0.4 0.11 var(--accent-h));

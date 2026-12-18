@@ -61,7 +61,7 @@
   display: grid;
   place-items: center;
   padding: var(--s-8);
-  background: oklch(0.1 0.01 290 / 0.45);
+  background: oklch(0.1 0 0 / 0.45);
   animation: fade-in var(--t-fast) var(--ease-out);
 }
 .sheet {
