@@ -314,3 +314,27 @@
   color: var(--text-4);
   font-size: var(--text-xs);
 }
+
+/* Barra de abajo: acciones en texto; el fondo aparece al pasar el mouse. */
+.claude-bar {
+  container-type: inline-size;
+  overflow: hidden;
+}
+.claude-bar .btn {
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-3);
+}
+.claude-bar .btn:hover:not(:disabled) {
+  background: var(--wash-3);
+  color: var(--text-1);
+}
+/* Terminal angosta: se van las teclas antes que las acciones. */
+@container (max-width: 400px) {
+  .claude-bar .kbd {
+    display: none;
+  }
+  .claude-bar .btn {
+    padding: 0 6px;
+  }
+}

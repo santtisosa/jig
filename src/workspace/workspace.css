@@ -33,7 +33,7 @@
   height: 46px;
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-2);
   padding: 0 var(--s-2) 0 var(--s-4);
   border-bottom: 1px solid var(--line);
   background: var(--surface-1);
@@ -80,10 +80,9 @@
   align-items: center;
   gap: 5px;
   max-width: 220px;
-  height: 22px;
-  padding: 0 var(--s-2);
-  border-radius: 11px;
-  background: var(--surface-2);
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
   color: var(--text-2);
   font-size: var(--text-xs);
 }
@@ -97,6 +96,7 @@
   flex: none;
   display: inline-flex;
   gap: 6px;
+  padding: 0 6px;
   font-size: var(--text-xs);
 }
 .plus {
@@ -135,13 +135,6 @@
   }
 }
 
-.pr-pill {
-  transition: background var(--t-fast) var(--ease-out);
-}
-.pr-pill:hover {
-  background: var(--surface-3);
-  color: var(--text-1);
-}
 .pr-pill.state-open > svg:first-child {
   color: var(--st-added);
 }

@@ -8,7 +8,7 @@ button.header-pill {
 }
 button.header-pill:hover,
 button.header-pill[aria-expanded="true"] {
-  background: var(--surface-3);
+  background: var(--wash-3);
   color: var(--text-1);
 }
 
