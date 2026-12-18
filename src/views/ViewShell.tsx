@@ -9,11 +9,13 @@ interface ViewShellProps {
   subtitle?: ReactNode;
   actions?: ReactNode;
   pattern?: "plasma" | "waves" | "rain";
+  /** Fija abajo, fuera del scroll (la barra de teclas). */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
 /** Página de pantalla completa (Agentes, Harness, Claude): encabezado con textura ASCII viva. */
-export function ViewShell({ title, subtitle, actions, pattern = "waves", children }: ViewShellProps) {
+export function ViewShell({ title, subtitle, actions, pattern = "waves", footer, children }: ViewShellProps) {
   return (
     <section className="workspace view" aria-label={title}>
       <header className="view-hero" data-tauri-drag-region>
@@ -28,6 +30,7 @@ export function ViewShell({ title, subtitle, actions, pattern = "waves", childre
       <motion.div layoutScroll className="view-body">
         {children}
       </motion.div>
+      {footer}
     </section>
   );
 }

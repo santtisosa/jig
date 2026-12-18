@@ -34,6 +34,27 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>;
 }
 
+export interface KeyHint {
+  label: string;
+  keys: string;
+}
+
+/** Barra de teclas al pie (como la de Raycast): a la izquierda el contexto, a la derecha qué hace cada tecla. */
+export function KeyBar({ hint, keys }: { hint: ReactNode; keys: readonly KeyHint[] }) {
+  return (
+    <div className="keybar">
+      <span className="keybar-hint truncate">{hint}</span>
+      <span className="keybar-keys">
+        {keys.map((k) => (
+          <span key={k.keys}>
+            {k.label} <Kbd>{k.keys}</Kbd>
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 export function StatusLetter({ kind }: { kind: StatusKind }) {
   return (
     <span className={`status-letter st-${kind}`} title={LABEL[kind]} aria-label={LABEL[kind]}>

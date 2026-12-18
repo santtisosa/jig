@@ -38,9 +38,10 @@ export function useGlobalHotkeys(): void {
       };
 
       if (e.key === "Escape" && s.route !== "workspace" && !s.isPaletteOpen) {
-        // No robar el Esc a un control de formulario ni a una hoja abierta (logs).
+        // No robar el Esc a un control de formulario ni a una hoja abierta (logs), ni al detalle de una
+        // tarea del Harness: Esc vuelve de a un paso (primero cierra el detalle, después la vista).
         const isFormControl = e.target instanceof Element && e.target.closest("input, select, textarea");
-        const hasSheet = document.querySelector(".sheet-backdrop, .popover") !== null;
+        const hasSheet = document.querySelector(".sheet-backdrop, .popover, .run-detail") !== null;
         if (!isFormControl && !hasSheet) {
           s.closeSettings();
           return handled();

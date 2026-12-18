@@ -270,3 +270,36 @@ mark.hl {
     animation: none;
   }
 }
+
+/* Barra de teclas al pie de una vista (misma forma que el pie de la búsqueda). */
+.keybar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: 36px;
+  padding: 0 var(--s-4);
+  border-top: 1px solid var(--line);
+  background: var(--surface-float);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.keybar-hint {
+  flex: 1;
+  min-width: 0;
+}
+.keybar-keys {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.keybar-keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.keybar-keys > span + span {
+  padding-left: var(--s-3);
+  border-left: 1px solid var(--line);
+}

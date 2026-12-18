@@ -1,11 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 
-import type { HarnessRun } from "../api";
+import { errorText, harnessDone, type HarnessRun } from "../api";
 import { useNow } from "../lib/time";
+import { KeyBar, type KeyHint } from "../ui/primitives";
+import { toast } from "../ui/toast";
 import { Stat, ViewShell } from "../views/ViewShell";
 import { AutomationsCard } from "./AutomationsCard";
+import { useBoardKeys } from "./boardKeys";
 import { LaunchCard } from "./LaunchCard";
+import { openRunInJig } from "./open";
 import { RunCard } from "./RunCard";
 import { RunDetail } from "./RunDetail";
 import { REVIEW_STATUSES, useHarness } from "./store";
@@ -56,12 +60,37 @@ export function HarnessView() {
   const spentToday = today.reduce((n, r) => n + r.cost_usd, 0);
   const count = (status: HarnessRun["status"]) =>
     runs.filter((r) => r.status === status).length;
+  const ids = useMemo(
+    () => COLUMNS.flatMap((col) => runs.filter((r) => col.statuses.includes(r.status))).map((r) => r.id),
+    [runs],
+  );
+  const isActive = selected?.status === "running" || selected?.status === "queued";
+  const canMarkDone = selected?.status === "review";
+  useBoardKeys({
+    ids,
+    selectedId,
+    select: setSelectedId,
+    onPrimary: () => selected && !isActive && void openRunInJig(selected),
+    onSecondary: () =>
+      selected && canMarkDone && void harnessDone(selected.id).catch((e: unknown) => toast.error("No pude marcarla como lista", errorText(e))),
+  });
+  // La tarjeta elegida con el teclado siempre queda a la vista.
+  useEffect(() => {
+    if (selectedId) document.querySelector(`[data-run="${selectedId}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selectedId]);
+  const keyHints: KeyHint[] = [
+    { label: "Moverse", keys: "↑↓" },
+    ...(selected && !isActive ? [{ label: selected.worktree ? "Revisar en Jig" : "Ir al proyecto", keys: "↵" }] : []),
+    ...(canMarkDone ? [{ label: "Marcar como lista", keys: "⌘↵" }] : []),
+    ...(selected ? [{ label: "Cerrar", keys: "esc" }] : []),
+  ];
 
   return (
     <ViewShell
       title="Harness"
       pattern="waves"
       subtitle="Pedile algo a un agente y seguí con lo tuyo: trabaja solo en su propia rama, con turnos y presupuesto acotados. Cuando termina, lo revisás y decidís."
+      footer={<KeyBar hint={selected ? selected.title : "Elegí una tarea con ↑↓"} keys={keyHints} />}
     >
       <div className="stats">
         <Stat

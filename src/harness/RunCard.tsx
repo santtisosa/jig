@@ -69,6 +69,7 @@ export function RunCard({ run, isSelected, now, onSelect }: RunCardProps) {
       type="button"
       className={`run-card is-${run.status} ${isSelected ? "is-selected" : ""}`}
       onClick={onSelect}
+      data-run={run.id}
       aria-pressed={isSelected}
       aria-label={`${run.title} · ${statusLabel(run)}`}
     >
