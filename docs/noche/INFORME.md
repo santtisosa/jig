@@ -95,6 +95,8 @@ mv /Applications/Jig.app ~/.Trash/Jig-anterior.app && mv ~/Jig-noche.app /Applic
 
 Para volver atrás: `mv /Applications/Jig.app ~/.Trash/Jig-noche.app && mv ~/.Trash/Jig-anterior.app /Applications/Jig.app`.
 
-La prueba de humo (abrir la app nueva unos segundos) se cortó: lanzar un segundo Jig cerró la
-sesión de Claude que corría dentro del Jig abierto. No hay log de esa prueba: la app empaquetada
-no se vio arrancar.
+La prueba de humo se cortó a los pocos segundos. La app nueva sí arrancó: corrió el backend y
+reescribió los archivos del puente de Claude en `~/.config/jig/claude/` a las 23:17. Al mismo
+tiempo se cerró la sesión de Claude que corría dentro de tu Jig, y no sé si fue por eso. Si los
+estados de los agentes se ven raros, reiniciá Jig. La app quedó re-firmada ad hoc
+(`codesign --verify` OK). Abrila vos la primera vez.
