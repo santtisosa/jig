@@ -181,6 +181,7 @@ describe("issues y paste", () => {
     expect(isClaudeProcess("node")).toBe(true);
     expect(isClaudeProcess("zsh")).toBe(false);
     expect(isShellProcess("-zsh")).toBe(true);
+    expect(isShellProcess("/bin/zsh")).toBe(true);
     expect(isShellProcess("vim")).toBe(false);
     expect(isShellProcess(null)).toBe(false);
     expect(isClaudeProcess(null)).toBe(false);

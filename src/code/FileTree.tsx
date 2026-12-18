@@ -204,6 +204,8 @@ export function FileTree({ project }: { project: Project }) {
       isDir: !row || row.hasAttribute("aria-expanded"),
     });
   };
+  // Para quien recorre el árbol con Tab. No se anuncian: en WebKit un clic no enfoca la fila, y
+  // enfocarla a mano le sacaría a la terminal lo que escribas después (ver keyFallback.ts).
   const onTreeKey = (e: React.KeyboardEvent) => {
     const mode = e.key === "F2" ? "rename" : e.key === "Backspace" && e.metaKey ? "trash" : null;
     const row = (e.target as Element).closest("[data-path]");

@@ -75,7 +75,7 @@ export function FileMenu({ project, menu, onClose }: { project: Project; menu: F
         <div className="bot-menu">
           <Item onClick={() => setMode("new-file")}>Nuevo archivo…</Item>
           <Item onClick={() => setMode("new-dir")}>Nueva carpeta…</Item>
-          {!isRoot && <Item onClick={() => setMode("rename")} keys="F2">Cambiar nombre…</Item>}
+          {!isRoot && <Item onClick={() => setMode("rename")}>Cambiar nombre…</Item>}
           <hr />
           {fileActions(menu.path)
             .filter((a) => !isRoot || a.id !== "mention")
@@ -85,7 +85,7 @@ export function FileMenu({ project, menu, onClose }: { project: Project; menu: F
           {!isRoot && (
             <>
               <hr />
-              <Item onClick={() => setMode("trash")} isDanger keys="⌘⌫">Mandar a la Papelera…</Item>
+              <Item onClick={() => setMode("trash")} isDanger>Mandar a la Papelera…</Item>
             </>
           )}
         </div>
@@ -99,11 +99,10 @@ export function FileMenu({ project, menu, onClose }: { project: Project; menu: F
   );
 }
 
-function Item({ children, onClick, isDanger, keys }: { children: string; onClick: () => void; isDanger?: boolean; keys?: string }) {
+function Item({ children, onClick, isDanger }: { children: string; onClick: () => void; isDanger?: boolean }) {
   return (
     <button type="button" role="menuitem" className={`bot-menu-item ${isDanger ? "is-danger" : ""}`} onClick={onClick}>
       {children}
-      {keys && <kbd className="kbd">{keys}</kbd>}
     </button>
   );
 }

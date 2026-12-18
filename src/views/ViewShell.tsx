@@ -66,11 +66,7 @@ export function Stat({ label, value, detail }: { label: string; value: ReactNode
     <div className="stat">
       <span className="stat-label">{label}</span>
       <span className="stat-value tabular">{value}</span>
-      {detail && (
-        <span className="stat-detail truncate" title={detail}>
-          {detail}
-        </span>
-      )}
+      {detail && <span className="stat-detail">{detail}</span>}
     </div>
   );
 }

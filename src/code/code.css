@@ -885,11 +885,6 @@
 }
 
 /* ── menú del árbol (clic derecho) ─────────────── */
-.file-menu .bot-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 .file-menu .bot-menu-item:focus-visible {
   outline: none;
   background: var(--selected);
