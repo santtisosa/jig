@@ -594,6 +594,7 @@
   padding: var(--s-3);
   border-radius: var(--r-md);
   background: var(--surface-1);
+  align-content: start;
 }
 .github-stats dd {
   margin: 0;

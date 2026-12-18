@@ -115,6 +115,8 @@
 }
 .stat {
   display: grid;
+  /* Tarjetas de distinto alto en una fila: los números quedan a la misma altura. */
+  align-content: start;
   gap: 4px;
   padding: var(--s-3) var(--s-4);
   border-radius: var(--r-lg);
