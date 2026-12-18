@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge, watchFocusLoss } from "./agent";
 import { claudeBridgeStart, errorText } from "./api";
 import { startBots } from "./bots/start";
+import { startFileDrop } from "./terminal/fileDrop";
 import { startHerdrPrune } from "./terminal/herdr";
 import { sendKeyToTerminal, trackTerminalFocus } from "./terminal/keyFallback";
 import { handlePeerMsg, startPeers } from "./peers";
@@ -14,10 +15,13 @@ import { reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { togglePaletteActions } from "./palette/actionsBridge";
 import { orderedProjects } from "./sidebar/Sidebar";
-import { tabsOf, useJig } from "./store";
+import { clamp, DEFAULT_FONT_SIZE, LIMITS, tabsOf, useJig } from "./store";
 
 /** Mismo nombre que `menu::MENU_EVENT` en Rust. */
 const MENU_EVENT = "jig://menu";
+
+/** ⌘+ y ⌘- cambian el tamaño de letra; ⌘0 lo restablece. `=`: el + sin Shift en teclados US. */
+const ZOOM_KEYS: Record<string, number | undefined> = { "+": 1, "=": 1, "-": -1, "0": 0 };
 
 /**
  * Atajos globales. Se escuchan en captura para ganarle a xterm y a Monaco:
@@ -105,14 +109,25 @@ export function useGlobalHotkeys(): void {
         return handled();
       }
       if (key === "w" && !e.shiftKey) {
-        // ⌘W cierra la pestaña del editor (la ventana no: ver menu.rs).
-        // Solo con el panel de código visible y el foco fuera de la terminal.
+        // ⌘W cierra el split con foco o la pestaña del editor (la ventana no: ver menu.rs).
+        // La pestaña, solo con el panel de código visible y el foco fuera de la terminal.
         const project = s.activeProject;
         const active = project ? tabsOf(s, project).active : null;
         const isInTerminal = document.activeElement?.closest(".xterm") != null;
+        // En un split, cierra ese split; el panel de Claude no se cierra (ver `closeSplit`).
+        const pane = document.activeElement?.closest<HTMLElement>("[data-pane]")?.dataset.pane;
+        if (project && pane && isInTerminal && !e.repeat && s.route === "workspace") s.closeSplit(project, pane);
         if (project && active && s.route === "workspace" && s.layout.isCodeOpen && !isInTerminal) {
           s.closeTab(project, active);
         }
+        return handled();
+      }
+      const zoom = ZOOM_KEYS[e.key];
+      if (zoom !== undefined) {
+        // Letra del editor si el foco está ahí; si no, la de la terminal.
+        const pref = document.activeElement?.closest(".monaco-editor") ? "editorFontSize" : "terminalFontSize";
+        const size = zoom === 0 ? DEFAULT_FONT_SIZE : clamp(s.prefs[pref] + zoom, LIMITS.fontSize);
+        if (s.route === "workspace") s.setPrefs({ [pref]: size });
         return handled();
       }
       if (key === ",") {
@@ -129,6 +144,7 @@ export function useGlobalHotkeys(): void {
   }, []);
 
   useEffect(trackTerminalFocus, []);
+  useEffect(startFileDrop, []);
   useEffect(syncDockBadge, []);
   useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);

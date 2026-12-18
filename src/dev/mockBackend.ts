@@ -38,6 +38,9 @@ const CONFIG: Config = {
 };
 
 /** Árbol: carpeta → hijos [nombre, esCarpeta]. Las rutas sin entrada son carpetas vacías. */
+/** PTYs sin comando de arranque: en primer plano corre el shell. */
+const shells = new Set<number>();
+
 const TREE: Record<string, Array<[string, boolean]>> = {
   [`${ROOT}/atlas`]: [
     ["docs", true],
@@ -380,6 +383,7 @@ export function installMockBackend(): void {
               : "$ ";
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         const id = nextPty++;
+        if (!startup) shells.add(id);
         if (startup.startsWith("claude")) {
           setTimeout(
             () =>
@@ -572,7 +576,7 @@ export function installMockBackend(): void {
           { id: "c2", title: "Migrar auth a sesiones con cookies", updated_ms: Date.now() - 86_400_000 * 2, messages: null, prompts: 7 },
         ];
       case "pty_foreground":
-        return "claude";
+        return shells.has(args.id as number) ? "zsh" : "claude";
       case "claude_bridge_start": {
         const channel = args.onMsg as Channel<unknown>;
         window.__jigBridge = (msg) => channel.onmessage(msg);

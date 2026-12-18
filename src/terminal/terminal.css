@@ -338,3 +338,18 @@
     padding: 0 6px;
   }
 }
+/* Archivos de Finder arrastrados encima: acá van a caer. */
+.terminal-host.is-drop-target {
+  position: relative;
+}
+/* Capa encima: xterm pinta su propio fondo y taparía uno del contenedor. */
+.terminal-host.is-drop-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--accent-softer);
+  pointer-events: none;
+}

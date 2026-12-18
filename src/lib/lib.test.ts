@@ -13,7 +13,7 @@ import { reviewPrompt } from "../code/review";
 import { describeActivity, elapsed } from "./activity";
 import { compact, dailyTotals, modelName, money, streak, weekGrid } from "../claude/aggregate";
 import { branchForIssue } from "../code/project/IssuesSection";
-import { isClaudeProcess, sanitizeForPaste } from "../terminal/registry";
+import { isClaudeProcess, isShellProcess, sanitizeForPaste } from "../terminal/registry";
 import { parseInstant, shortAgo } from "./time";
 
 describe("fuzzy", () => {
@@ -180,6 +180,9 @@ describe("issues y paste", () => {
     expect(isClaudeProcess("claude")).toBe(true);
     expect(isClaudeProcess("node")).toBe(true);
     expect(isClaudeProcess("zsh")).toBe(false);
+    expect(isShellProcess("-zsh")).toBe(true);
+    expect(isShellProcess("vim")).toBe(false);
+    expect(isShellProcess(null)).toBe(false);
     expect(isClaudeProcess(null)).toBe(false);
   });
 });

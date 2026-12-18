@@ -32,6 +32,11 @@ export function isClaudeProcess(name: string | null): boolean {
   return name !== null && /claude|node/i.test(name);
 }
 
+/** Un shell esperando un comando (los de login llevan `-` adelante: `-zsh`). */
+export function isShellProcess(name: string | null): boolean {
+  return name !== null && /^-?(zsh|bash|fish|sh|nu)$/.test(name);
+}
+
 /**
  * Saca lo que podría romper el mensaje o colarse como teclas: secuencias ANSI
  * (logs de CI con colores, un `\x1b[201~` que cerraría el paste) y caracteres

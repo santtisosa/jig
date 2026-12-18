@@ -85,6 +85,9 @@ export interface Prefs {
 }
 
 
+/** Letra de la terminal y del editor hasta que la cambies (⌘0 vuelve acá). */
+export const DEFAULT_FONT_SIZE = 13;
+
 export const LIMITS = {
   sidebarWidth: [200, 360],
   codeWidth: [360, 1100],
@@ -336,13 +339,13 @@ export const useJig = create<JigState>()(
         isCodeOpen: true,
       },
       prefs: {
-        terminalFontSize: 13,
+        terminalFontSize: DEFAULT_FONT_SIZE,
         terminalFont: "jetbrains",
         terminalTheme: "jig",
         terminalLineHeight: 1.25,
         cursorStyle: "bar",
         cursorBlink: true,
-        editorFontSize: 13,
+        editorFontSize: DEFAULT_FONT_SIZE,
         diffSideBySide: false,
         notifyWhenDone: true,
         claudeBridge: true,
