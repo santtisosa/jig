@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { CalendarClock, Pause, Play, Trash2 } from "lucide-react";
 
 import { errorText, harnessStart, type RunSpec } from "../api";
+import { useJig } from "../store";
 import { toast } from "../ui/toast";
 import { Card } from "../views/ViewShell";
 import {
@@ -54,10 +55,11 @@ export function addAutomation(spec: RunSpec, cadence: Cadence, hour: number, wee
 /** Lanza las que tocan. Si la corrida anterior sigue trabajando, saltea este horario. */
 async function runDue(now: Date): Promise<void> {
   const runs = useHarness.getState().runs;
-  for (const a of useAutomations.getState().list.filter((x) => isDue(x, now))) {
+  const due = useAutomations.getState().list.filter((x) => isDue(x, now));
+  // Todas se marcan antes del primer await: un error o un tic que se pisa no las relanza.
+  for (const a of due) patch(a.id, { lastRunMs: now.getTime() });
+  for (const a of due) {
     const previous = runs.find((r) => r.id === a.lastRunId);
-    // Se marca antes de lanzar: un error o un tic que se pisa no la relanza cada minuto.
-    patch(a.id, { lastRunMs: now.getTime() });
     if (previous?.status === "running" || previous?.status === "queued") continue;
     try {
       const run = await harnessStart(cappedSpec(a.spec));
@@ -69,12 +71,29 @@ async function runDue(now: Date): Promise<void> {
   }
 }
 
-/** Se monta una vez con la app: revisa cada minuto (y al arrancar, por si estaba cerrada). */
+/**
+ * Se monta una vez con la app y revisa cada minuto. Espera a que estén la config (Rust valida
+ * las carpetas contra tus proyectos recién cuando se carga) y el tablero (para saber si la
+ * corrida anterior sigue trabajando).
+ */
 export function startAutomations(): () => void {
-  const tick = () => void runDue(new Date());
-  tick();
+  let isTicking = false;
+  const tick = () => {
+    if (isTicking || !useHarness.getState().isReady || !useJig.getState().config) return;
+    isTicking = true;
+    void runDue(new Date()).finally(() => {
+      isTicking = false;
+    });
+  };
   const timer = setInterval(tick, CHECK_EVERY_MS);
-  return () => clearInterval(timer);
+  const offHarness = useHarness.subscribe((s, prev) => s.isReady && !prev.isReady && tick());
+  const offConfig = useJig.subscribe((s, prev) => !!s.config && !prev.config && tick());
+  tick();
+  return () => {
+    clearInterval(timer);
+    offHarness();
+    offConfig();
+  };
 }
 
 /** Lista de automatizaciones con pausar y borrar. No aparece si no hay ninguna. */

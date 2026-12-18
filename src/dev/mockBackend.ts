@@ -513,8 +513,17 @@ export function installMockBackend(): void {
       }
       case "harness_stop":
       case "harness_followup":
-      case "harness_review":
-        return HARNESS_RUNS.find((r) => r.id === "r4");
+      case "harness_review": {
+        // Como en la app: la revisión arranca corriendo y el cierre llega después.
+        const done = HARNESS_RUNS.find((r) => r.id === "r4") ?? {};
+        const run = { ...done, id: `rv${Date.now() % 100000}`, status: "running", closing: null, summary: null, finished_ms: null };
+        HARNESS_RUNS.unshift(run);
+        setTimeout(() => {
+          Object.assign(run, { status: "review", closing: done.closing, summary: done.summary, finished_ms: Date.now() });
+          harnessChannel?.onmessage({ ...run });
+        }, 1500);
+        return run;
+      }
       case "harness_commit":
         return true;
       case "harness_merge":

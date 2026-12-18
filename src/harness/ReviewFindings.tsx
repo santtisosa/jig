@@ -41,11 +41,17 @@ interface ReviewFindingsProps {
  * seleccionados» se los pide a la tarea original con «Seguir», en su misma rama.
  */
 export function ReviewFindings({ run, original, onSelect }: ReviewFindingsProps) {
+  // El revisor se abre mientras trabaja: la lista se monta recién cuando llega el cierre,
+  // así la preselección de P1/P2 se calcula con los hallazgos reales.
+  if (!run.review_of || !run.closing) return null;
+  return <FindingsList key={run.finished_ms ?? 0} run={run} original={original} onSelect={onSelect} />;
+}
+
+function FindingsList({ run, original, onSelect }: ReviewFindingsProps) {
   const findings = useMemo(() => sortFindings(run.closing?.risks ?? []), [run.closing]);
   const [picked, setPicked] = useState<Set<number>>(
     () => new Set(findings.flatMap((f, i) => (f.priority === 1 || f.priority === 2 ? [i] : []))),
   );
-  if (!run.review_of || !run.closing) return null;
   if (findings.length === 0) return <p className="run-findings-empty">El revisor no encontró problemas.</p>;
 
   const toggle = (i: number) =>
