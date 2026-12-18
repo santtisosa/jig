@@ -32,15 +32,6 @@ export function BotsNav({ bots, indexOf }: { bots: Project[]; indexOf: (p: Proje
       <div className={`view-nav-item bots-nav-head ${isActive ? "is-active" : ""}`}>
         <button
           type="button"
-          className="bots-nav-toggle"
-          onClick={() => toggleGroup(BOTS_GROUP)}
-          aria-expanded={!isCollapsed}
-          aria-label={isCollapsed ? "Mostrar bots" : "Ocultar bots"}
-        >
-          <ChevronRight size={13} strokeWidth={2} className={`chevron ${isCollapsed ? "" : "is-open"}`} aria-hidden />
-        </button>
-        <button
-          type="button"
           className="bots-nav-open"
           onClick={() => {
             setCreatingBot(false);
@@ -61,6 +52,15 @@ export function BotsNav({ bots, indexOf }: { bots: Project[]; indexOf: (p: Proje
             {working}
           </span>
         )}
+        <button
+          type="button"
+          className="bots-nav-toggle"
+          onClick={() => toggleGroup(BOTS_GROUP)}
+          aria-expanded={!isCollapsed}
+          aria-label={isCollapsed ? "Mostrar bots" : "Ocultar bots"}
+        >
+          <ChevronRight size={13} strokeWidth={2} className={`chevron ${isCollapsed ? "" : "is-open"}`} aria-hidden />
+        </button>
         <button type="button" className="bots-nav-add" onClick={() => setCreatingBot(true)} aria-label="Nuevo bot">
           <Plus size={14} strokeWidth={2} aria-hidden />
         </button>

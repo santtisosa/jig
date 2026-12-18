@@ -8,7 +8,7 @@ import { useGit } from "../gitStore";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
-import { relativeTime } from "../lib/time";
+import { relativeTime, shortAgo } from "../lib/time";
 import { describeActivity, idleWorkLabel, shortReason, waitingLabel } from "../lib/activity";
 import { usePeers } from "../peers";
 import { portsOf, usePorts } from "../ports";
@@ -100,7 +100,8 @@ function WorkingDetail({ project }: { project: Project }) {
 }
 
 /**
- * Segunda línea: lo que necesitás saber sin abrir el proyecto. Prioridad:
+ * A la derecha del nombre: lo que necesitás saber sin abrir el proyecto. Lo que no entra
+ * no se muestra (empezando por el final: el tiempo, el puerto…). Prioridad:
  * Claude trabajando/esperando → rama y cambios → hace cuánto terminó Claude.
  */
 export function RowDetail({ project }: { project: Project }) {
@@ -155,9 +156,10 @@ export function RowDetail({ project }: { project: Project }) {
         ? `${repos.length} repos`
         : null;
   const parts: React.ReactNode[] = [];
-  if (branch)
+  // La rama de un bot no dice nada (siempre es la de su carpeta).
+  if (branch && !project.bot)
     parts.push(
-      <span key="b" className="mono truncate">
+      <span key="b" className="mono truncate" title={branch}>
         {branch}
       </span>,
     );
@@ -185,7 +187,12 @@ export function RowDetail({ project }: { project: Project }) {
   // Un bot sin pedido: disponible solo con señal de Claude (hooks o statusline). Sin señal no
   // se sabe si arranca, se cerró o corre con el puente apagado: se dice eso, no "Arrancando…".
   if (project.bot) parts.unshift(<span key="free">{isLive ? "Libre" : "Sin señal de Claude"}</span>);
-  if (lastTurn) parts.push(<span key="t">{relativeTime(lastTurn)}</span>);
+  if (lastTurn)
+    parts.push(
+      <span key="t" className="tabular" title={`Claude terminó ${relativeTime(lastTurn)}`}>
+        {shortAgo(lastTurn)}
+      </span>,
+    );
   if (parts.length === 0)
     return (
       <span className="row-detail">

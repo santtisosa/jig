@@ -78,10 +78,10 @@
 .group-header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   width: 100%;
   height: 26px;
-  padding: 0 var(--s-2);
+  padding: 0 var(--s-2) 0 10px;
   border-radius: var(--r-sm);
   color: var(--text-3);
   font-size: var(--text-sm);
@@ -97,6 +97,9 @@
 }
 .chevron.is-open {
   transform: rotate(90deg);
+}
+.group-header > .chevron {
+  width: 20px;
 }
 .group-count {
   margin-left: auto;
@@ -164,51 +167,69 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--s-2);
   line-height: 1.25;
 }
+/* El nombre manda: solo se corta si él solo no entra en la fila. */
 .row-name {
   flex: 0 1 auto;
-  min-width: 48px;
+  min-width: 0;
   font-size: var(--text-md);
 }
+/*
+ * Usa lo que deja libre el nombre. Alto de una línea + wrap: el dato que no entra
+ * baja a la segunda línea, que no se ve. Así cada dato está entero o no está.
+ */
 .row-detail {
-  flex: 1 1 auto;
+  --row-detail-gap: 7px;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  column-gap: var(--row-detail-gap);
+  height: 16px;
+  line-height: 16px;
   overflow: hidden;
   white-space: nowrap;
   color: var(--text-4);
   font-size: var(--text-xs);
 }
+/* Ocupa el comienzo de la primera línea sin ancho: sin él, un primer dato que no
+   entra se quedaría igual en la línea visible (un ítem solo nunca baja) y se cortaría. */
+.row-detail::before {
+  content: "";
+  width: 0;
+  height: 16px;
+  margin-right: calc(-1 * var(--row-detail-gap));
+}
+/* Claude trabaja o te espera: el texto se acorta, pero siempre le quedan 56px. */
 .row-detail.is-accent {
+  flex-wrap: nowrap;
+  min-width: 56px;
   color: var(--accent-text);
 }
 .row-detail-part {
-  min-width: 0;
+  flex: none;
   display: inline-flex;
   align-items: center;
+  height: 16px;
 }
-.row-detail-part:first-child {
-  flex-shrink: 1;
-  overflow: hidden;
-}
-/* La rama se acorta; cambios, PR y tiempo se ven siempre enteros. */
-.row-detail-part:not(:first-child) {
-  flex: none;
+/* La rama es el único dato que se acorta: pide 52px y crece hasta su largo real. */
+.row-detail-part:has(> .truncate) {
+  flex: 1 1 52px;
+  min-width: 0;
+  max-width: max-content;
 }
 .row-acc {
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
-.row-detail-part .truncate {
+.row-detail .truncate {
   min-width: 0;
-  max-width: 110px;
 }
 .project-row.is-active .row-detail {
   color: var(--text-3);
@@ -220,6 +241,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.row-meta:empty {
+  display: none;
 }
 .attention-dot {
   width: 8px;
@@ -401,7 +425,7 @@
 .view-nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   height: 30px;
   padding: 0 var(--s-2) 0 10px;
   border-radius: var(--r-md);
@@ -409,7 +433,12 @@
   font-size: var(--text-md);
   transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
 }
-.view-nav-item > svg {
+/* Mismo ancho que .row-icon: íconos, puntos y textos de toda la barra caen en la misma columna. */
+.view-nav-item > svg,
+.bots-nav-open > svg {
+  flex: none;
+  width: 20px;
+  height: 15px;
   color: var(--text-3);
 }
 .view-nav-item:hover {
@@ -474,7 +503,7 @@
 }
 .bots-nav-head {
   gap: 2px;
-  padding: 0 var(--s-1) 0 0;
+  padding: 0 var(--s-1) 0 10px;
 }
 .bots-nav-head > button {
   display: flex;
@@ -489,11 +518,8 @@
 }
 .bots-nav-open {
   flex: 1;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
-}
-.bots-nav-open > svg {
-  color: var(--text-3);
 }
 .bots-nav-head.is-active .bots-nav-open > svg {
   color: var(--accent-text);
@@ -510,9 +536,6 @@
 .bots-nav-add:hover,
 .bots-nav-toggle:hover {
   color: var(--text-1);
-}
-.bots-nav-list {
-  padding-left: 10px;
 }
 
 /* Menú ⋯ de una fila: aparece al pasar el mouse (o con el menú abierto). */

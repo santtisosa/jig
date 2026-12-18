@@ -19,6 +19,23 @@ export function relativeTime(ms: number, now = Date.now()): string {
   return "recién";
 }
 
+const SHORT_UNITS: Array<[string, number]> = [
+  ["a", 31_536_000_000],
+  ["mes", 2_592_000_000],
+  ["sem", 604_800_000],
+  ["d", 86_400_000],
+  ["h", 3_600_000],
+  ["min", 60_000],
+];
+
+/** "4 min", "2 h", "3 d": hace cuánto, para filas angostas (el texto largo va en el title). */
+export function shortAgo(ms: number, now = Date.now()): string {
+  const ago = now - ms;
+  for (const [unit, size] of SHORT_UNITS) {
+    if (ago >= size) return `${Math.floor(ago / size)} ${unit}`;
+  }
+  return "ahora";
+}
 
 /** `resets_at` de Claude: epoch en segundos (o ms) o ISO. `null` si no se entiende. */
 export function parseInstant(value: string | null | undefined): number | null {

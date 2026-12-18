@@ -28,6 +28,8 @@ const CONFIG: Config = {
     { name: "Marketing", group: "Studio", path: `${ROOT}/marketing`, color: "magenta" },
     { name: "Nimbus API", group: "Platform", path: `${ROOT}/nimbus`, color: "blue" },
     { name: "Nimbus App", group: "Platform", path: `${ROOT}/nimbus-app`, color: "cyan" },
+    // Peor caso de la fila: nombre largo + rama larga + cambios + PR + puerto + tiempo.
+    { name: "Nimbus Design System", group: "Platform", path: `${ROOT}/nimbus-design`, color: "orange" },
     { name: "Notes", path: `${ROOT}/notes`, color: "white" },
     { name: "Revisor", path: `${HOME}/.config/jig/bots/Revisor`, bot: true, icon: "scan-search" },
     { name: "Builder", path: `${HOME}/.config/jig/bots/Builder`, bot: true },
@@ -112,6 +114,12 @@ const HEAD: Record<string, string> = {
 function changesFor(path: string): RepoChanges[] {
   if (path === `${ROOT}/notes`) return [];
   const branch = { head: "main", upstream: "origin/main", ahead: 0, behind: 0 };
+  if (path === `${ROOT}/nimbus-design`) {
+    const files = Array.from({ length: 128 }, (_, i) => ({
+      path: `${path}/icons/${i}.svg`, rel: `icons/${i}.svg`, status: "M", added: 1, removed: 1, is_staged: false, is_unstaged: true,
+    }));
+    return [{ root: path, branch: { ...branch, head: "feat/rediseno-completo-de-botones" }, files }];
+  }
   if (path !== `${ROOT}/atlas`) return [{ root: path, branch, files: [] }];
   const f = (rel: string, status: string, added: number | null, removed: number | null, isStaged = false) => ({
     path: `${path}/${rel}`,
@@ -277,7 +285,20 @@ const HARNESS_RUNS: Array<Record<string, unknown>> = [
   },
 ];
 
+/** Hace cuánto terminó Claude en cada proyecto: sin esto la barra nunca muestra filas llenas. */
+function seedLastTurns(): void {
+  const ago = (min: number) => Date.now() - min * 60_000;
+  void import("../agent").then(({ useAgent }) =>
+    useAgent.setState({
+      lastTurnEnd: {
+        Atlas: ago(4), "Atlas Factory": ago(300), Marketing: ago(1500), "Nimbus App": ago(120), "Nimbus Design System": ago(59), Revisor: ago(12),
+      },
+    }),
+  );
+}
+
 export function installMockBackend(): void {
+  seedLastTurns();
   mockIPC(async (cmd, payload) => {
     const args = (payload ?? {}) as Record<string, unknown>;
     const path = args.path as string;
@@ -562,6 +583,7 @@ export function installMockBackend(): void {
           { port: 5173, pid: 4211, command: "node", cwd: `${ROOT}/atlas` },
           { port: 8080, pid: 4388, command: "air", cwd: `${ROOT}/atlas/api` },
           { port: 3000, pid: 5120, command: "node", cwd: `${ROOT}/nimbus-app` },
+          { port: 3100, pid: 5121, command: "node", cwd: `${ROOT}/nimbus-design` },
           { port: 64073, pid: 6162, command: "claude", cwd: `${ROOT}/atlas` },
         ];
       case "kill_port":

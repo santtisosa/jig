@@ -14,7 +14,7 @@ import { describeActivity, elapsed } from "./activity";
 import { compact, dailyTotals, modelName, money, streak, weekGrid } from "../claude/aggregate";
 import { branchForIssue } from "../code/project/IssuesSection";
 import { isClaudeProcess, sanitizeForPaste } from "../terminal/registry";
-import { parseInstant } from "./time";
+import { parseInstant, shortAgo } from "./time";
 
 describe("fuzzy", () => {
   it("exige las letras en orden", () => {
@@ -132,6 +132,15 @@ describe("vigía de PRs", () => {
 });
 
 describe("time", () => {
+  it("hace cuánto, corto", () => {
+    const now = 1_000_000_000_000;
+    expect(shortAgo(now - 20_000, now)).toBe("ahora");
+    expect(shortAgo(now - 59 * 60_000, now)).toBe("59 min");
+    expect(shortAgo(now - 2.6 * 3_600_000, now)).toBe("2 h");
+    expect(shortAgo(now - 8 * 86_400_000, now)).toBe("1 sem");
+    expect(shortAgo(now + 5_000, now)).toBe("ahora");
+  });
+
   it("parsea resets_at en segundos, ms o ISO", () => {
     expect(parseInstant("1796519993")).toBe(1796519993000);
     expect(parseInstant("1796519993000")).toBe(1796519993000);

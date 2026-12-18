@@ -31,15 +31,6 @@ export function AgentsNav({ projects, indexOf }: { projects: Project[]; indexOf:
       <div className={`view-nav-item bots-nav-head ${isActive ? "is-active" : ""}`}>
         <button
           type="button"
-          className="bots-nav-toggle"
-          onClick={() => toggleGroup(AGENTS_GROUP)}
-          aria-expanded={!isCollapsed}
-          aria-label={isCollapsed ? "Mostrar agentes activos" : "Ocultar agentes activos"}
-        >
-          <ChevronRight size={13} strokeWidth={2} className={`chevron ${isCollapsed ? "" : "is-open"}`} aria-hidden />
-        </button>
-        <button
-          type="button"
           className="bots-nav-open"
           onClick={() => openView("agents")}
           aria-current={isActive ? "page" : undefined}
@@ -57,6 +48,15 @@ export function AgentsNav({ projects, indexOf }: { projects: Project[]; indexOf:
             {working}
           </span>
         )}
+        <button
+          type="button"
+          className="bots-nav-toggle"
+          onClick={() => toggleGroup(AGENTS_GROUP)}
+          aria-expanded={!isCollapsed}
+          aria-label={isCollapsed ? "Mostrar agentes activos" : "Ocultar agentes activos"}
+        >
+          <ChevronRight size={13} strokeWidth={2} className={`chevron ${isCollapsed ? "" : "is-open"}`} aria-hidden />
+        </button>
       </div>
       <AnimatePresence initial={false}>
         {!isCollapsed && active.length > 0 && (
