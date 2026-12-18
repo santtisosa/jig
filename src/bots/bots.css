@@ -16,14 +16,13 @@
   min-height: 36px;
 }
 .bot-header-logo .row-icon.is-bot {
-  width: 40px;
-  height: 40px;
-  font-size: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
 }
-.bot-header-logo .row-icon.is-bot img {
-  width: 40px;
-  height: 40px;
-  margin: 0;
+.bot-header-logo .row-icon.is-bot svg {
+  width: 18px;
+  height: 18px;
 }
 .bot-header-title {
   min-width: 0;
@@ -168,6 +167,7 @@
 /* ── Página Bots ────────── */
 .bot-cards,
 .bot-templates {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: var(--s-3);
@@ -250,16 +250,49 @@
   background: var(--wash-3);
 }
 .bot-template-logo {
-  width: 64px;
-  height: 64px;
-  image-rendering: pixelated;
-}
-.bot-template-logo.is-blank {
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
   border-radius: var(--r-md);
   background: var(--surface-3);
+  color: var(--text-2);
+}
+.bot-template-logo.is-blank {
   color: var(--text-3);
+}
+/* Selector de ícono del editor: grilla de cuadritos, el elegido con el acento. */
+.bot-icons {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bot-icon-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.bot-icon-choice {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.bot-icon-choice:hover {
+  color: var(--text-1);
+}
+.bot-icon-choice.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+  color: var(--accent-text);
+}
+.bot-icon-choice:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 .bot-template-name {
   color: var(--text-1);

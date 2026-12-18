@@ -156,28 +156,9 @@
 .row-icon.is-dot {
   background: none;
 }
-/* Logo del bot (SVG/PNG) o sus iniciales. */
+/* Ícono del bot (lucide) sobre el cuadrito de fondo. */
 .row-icon.is-bot {
-  overflow: hidden;
-  font-size: 9px;
-  font-weight: 600;
   color: var(--text-2);
-}
-/* Con logo: sin el cuadrito de fondo y más grande; desborda la caja para no agrandar la fila. */
-.row-icon.is-bot.has-logo {
-  overflow: visible;
-  background: none;
-}
-.row-icon.is-bot img {
-  width: 28px;
-  height: 28px;
-  margin: -3px;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-[data-density="compact"] .row-icon.is-bot img {
-  width: 24px;
-  height: 24px;
 }
 .row-text {
   flex: 1;

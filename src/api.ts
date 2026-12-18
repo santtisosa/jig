@@ -15,6 +15,8 @@ export interface Project {
   extra_panes?: string[];
   /** Bot = trabajador; `path` es su carpeta en `~/.config/jig/bots/`. */
   bot?: boolean;
+  /** Ícono del bot: clave de `BOT_ICONS` (src/bots/icons.tsx). */
+  icon?: string;
 }
 
 export interface Config {
@@ -225,18 +227,16 @@ export interface BotFiles {
 /** `name` null = bot nuevo: solo trae los plugins instalados. */
 export const loadBot = (name: string | null) => invoke<BotFiles>("bot_load", { name });
 /**
- * Devuelve la ruta de la carpeta del bot. `logo`: ruta de un .svg/.png nuevo, o null.
+ * Devuelve la ruta de la carpeta del bot.
  * `isNew`: falla si ya hay una carpeta con ese nombre (de un bot quitado), en vez de pisarla.
  */
-export const saveBot = (name: string, role: string, plugins: string[], logo: string | null, isNew: boolean) =>
-  invoke<string>("bot_save", { name, role, plugins, logo, isNew });
+export const saveBot = (name: string, role: string, plugins: string[], isNew: boolean) =>
+  invoke<string>("bot_save", { name, role, plugins, isNew });
 /** Deja que el bot edite `dir` (la carpeta del proyecto que le pidió trabajo). */
 export const botGrantDir = (name: string, dir: string) => invoke<void>("bot_grant_dir", { name, dir });
-/** Copia rol, plugins, MCP y logo a un bot nuevo con el primer nombre libre (ni en `taken` ni como carpeta). */
+/** Copia rol, plugins y MCP a un bot nuevo con el primer nombre libre (ni en `taken` ni como carpeta). */
 export const duplicateBotFiles = (from: string, taken: string[]) =>
   invoke<{ name: string; path: string }>("bot_duplicate", { from, taken });
-/** Pone el logo de una plantilla (`builder`, `reviewer`…) en un bot ya guardado. */
-export const botTemplateLogo = (name: string, slug: string) => invoke<void>("bot_template_logo", { name, slug });
 /** Quiénes pueden recibir pedidos de `jig-send`: [nombre, carpeta]. */
 export const bridgeRoster = (entries: Array<[string, string]>) => invoke<void>("bridge_roster", { entries });
 /** Corta todo lo que corre en herdr (sesión `jig`). Sin herdr instalado no hace nada. */
@@ -245,8 +245,6 @@ export const herdrStopAll = () => invoke<void>("herdr_stop_all");
 export const bridgeReplay = (pty: number) => invoke<import("./agent").BridgeMsg[]>("bridge_replay", { pty });
 /** Cierra en herdr las terminales cuyo key ya no está en `keep`; devuelve cuántas cerró. */
 export const herdrPrune = (keep: string[]) => invoke<number>("herdr_prune", { keep });
-export const botLogo = (name: string) =>
-  invoke<{ mime: string; bytes: number[] } | null>("bot_logo", { name });
 export const getProfile = () => invoke<Profile>("get_profile");
 
 /** Cuenta de Claude extra (Principal es `active: null`, la de `~/.claude`). */

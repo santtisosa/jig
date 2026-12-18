@@ -38,9 +38,12 @@ pub struct Project {
     pub command: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_panes: Vec<String>,
-    /// Bot = trabajador: `path` es su carpeta en `~/.config/jig/bots/` (rol, plugins, logo).
+    /// Bot = trabajador: `path` es su carpeta en `~/.config/jig/bots/` (rol y plugins).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bot: bool,
+    /// Ícono del bot (clave de `src/bots/icons.tsx`, p. ej. "hammer"). Sin él, el de su plantilla.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 pub(crate) fn home() -> Result<PathBuf, String> {

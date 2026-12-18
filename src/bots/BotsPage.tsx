@@ -7,6 +7,7 @@ import { useJig } from "../store";
 import { ViewShell } from "../views/ViewShell";
 import { BotEditor } from "./BotEditor";
 import { BotMenu } from "./BotMenu";
+import { BotIcon, DEFAULT_BOT_ICON, TEMPLATE_ICONS } from "./icons";
 import { useBotFiles } from "./BotView";
 import { BOT_TEMPLATES, type BotTemplate } from "./templates";
 import "../settings/settings.css";
@@ -96,7 +97,7 @@ function NewBot({ onClose }: { onClose: () => void }) {
     <ViewShell
       title="Nuevo bot"
       pattern="rain"
-      subtitle="Empezá de una plantilla (rol, plugins y logo listos) o en blanco."
+      subtitle="Empezá de una plantilla (rol, plugins e ícono listos) o en blanco."
       actions={back}
     >
       {choice === undefined ? (
@@ -113,7 +114,9 @@ function NewBot({ onClose }: { onClose: () => void }) {
           {BOT_TEMPLATES.map((t) => (
             <li key={t.slug}>
               <button type="button" className="bot-template" onClick={() => setChoice(t)}>
-                <img className="bot-template-logo" src={t.logoUrl} alt="" />
+                <span className="bot-template-logo">
+                  <BotIcon iconKey={TEMPLATE_ICONS[t.slug] ?? DEFAULT_BOT_ICON} size={24} />
+                </span>
                 <span className="bot-template-name">{t.name}</span>
                 <span className="bot-template-tagline">{t.tagline}</span>
               </button>

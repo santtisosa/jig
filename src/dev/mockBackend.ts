@@ -29,13 +29,11 @@ const CONFIG: Config = {
     { name: "Nimbus API", group: "Platform", path: `${ROOT}/nimbus`, color: "blue" },
     { name: "Nimbus App", group: "Platform", path: `${ROOT}/nimbus-app`, color: "cyan" },
     { name: "Notes", path: `${ROOT}/notes`, color: "white" },
-    { name: "Revisor", path: `${HOME}/.config/jig/bots/Revisor`, bot: true },
+    { name: "Revisor", path: `${HOME}/.config/jig/bots/Revisor`, bot: true, icon: "scan-search" },
+    { name: "Builder", path: `${HOME}/.config/jig/bots/Builder`, bot: true },
     { name: "Marketer", path: `${HOME}/.config/jig/bots/Marketer`, bot: true },
   ],
 };
-
-/** Logo de prueba para el bot Revisor (Marketer queda sin logo → iniciales). */
-const MOCK_BOT_LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#7c5cff"/><circle cx="9" cy="11" r="2" fill="#fff"/><circle cx="15" cy="11" r="2" fill="#fff"/></svg>`;
 
 /** Árbol: carpeta → hijos [nombre, esCarpeta]. Las rutas sin entrada son carpetas vacías. */
 const TREE: Record<string, Array<[string, boolean]>> = {
@@ -298,10 +296,6 @@ export function installMockBackend(): void {
         const name = `${String(args.from)} 2`;
         return { name, path: `${HOME}/.config/jig/bots/${name}` };
       }
-      case "bot_logo":
-        return args.name === "Revisor"
-          ? { mime: "image/svg+xml", bytes: Array.from(new TextEncoder().encode(MOCK_BOT_LOGO)) }
-          : null;
       case "get_profile":
         return {
           name: "Alex Rivera",

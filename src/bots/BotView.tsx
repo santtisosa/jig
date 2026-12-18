@@ -53,7 +53,7 @@ export function useBotActivity(name: string): PeerRequest[] {
   return log.filter((r) => r.to === name || r.from === name).reverse();
 }
 
-/** Cabecera del bot: logo, nombre, estado, rol, acciones y pestañas. */
+/** Cabecera del bot: ícono, nombre, estado, rol, acciones y pestañas. */
 export function BotHeader({ bot }: { bot: Project }) {
   const isSidebarOpen = useJig((s) => s.layout.isSidebarOpen);
   const setLayout = useJig((s) => s.setLayout);

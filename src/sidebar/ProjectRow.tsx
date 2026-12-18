@@ -2,11 +2,11 @@ import {
   CircleDashed,
   CircleX,
 } from "lucide-react";
-import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { type MouseEvent, type ReactNode } from "react";
 
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
-import { useBotLogos } from "../bots/logos";
+import { BotIcon, botIconKey } from "../bots/icons";
 import { useGit } from "../gitStore";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
@@ -15,27 +15,23 @@ import { relativeTime } from "../lib/time";
 import { describeActivity, idleWorkLabel, shortReason, waitingLabel } from "../lib/activity";
 import { usePeers } from "../peers";
 import { portsOf, usePorts } from "../ports";
-import { initials } from "../profile";
 import { useJig } from "../store";
 import { AsciiSpinner } from "../ui/Ascii";
 
 /** Fila de la barra lateral (proyecto o bot) y sus piezas. */
 
-/** Logo del bot (o sus iniciales si no tiene). */
-function BotLogo({ name }: { name: string }) {
-  const url = useBotLogos((s) => s.urls[name]);
-  const load = useBotLogos((s) => s.load);
-  useEffect(() => load(name), [load, name]);
+/** Ícono del bot (martillo, pincel…). */
+function BotMark({ project }: { project: Project }) {
   return (
-    <span className={url ? "row-icon is-bot has-logo" : "row-icon is-bot"} aria-hidden>
-      {url ? <img src={url} alt="" /> : initials(name)}
+    <span className="row-icon is-bot" aria-hidden>
+      <BotIcon iconKey={botIconKey(project)} />
     </span>
   );
 }
 
-/** Punto con el color del proyecto (o el de su grupo); los bots llevan su logo. */
+/** Punto con el color del proyecto (o el de su grupo); los bots llevan su ícono. */
 export function ProjectDot({ project }: { project: Project }) {
-  if (project.bot) return <BotLogo name={project.name} />;
+  if (project.bot) return <BotMark project={project} />;
   return <ColorDot project={project} />;
 }
 

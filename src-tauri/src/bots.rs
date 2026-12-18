@@ -1,7 +1,8 @@
 //! Bots (trabajadores): cada uno es una carpeta `~/.config/jig/bots/<nombre>/` con
 //! - `CLAUDE.md`: su rol,
-//! - `.claude/settings.json`: `enabledPlugins` con SOLO sus plugins (el resto en `false`),
-//! - `logo.svg` o `logo.png`.
+//! - `.claude/settings.json`: `enabledPlugins` con SOLO sus plugins (el resto en `false`).
+//!
+//! El ícono no vive acá: es un campo del bot en `proyectos.toml`.
 //!
 //! Claude carga rol y plugins solo por correr en esa carpeta, así el bot se lanza con
 //! `claude` a secas y conserva hooks y estado como cualquier proyecto. Arranca limpio
@@ -23,13 +24,10 @@ use crate::config::home;
 const ROLE_FILE: &str = "CLAUDE.md";
 const SETTINGS_FILE: &str = ".claude/settings.json";
 const LOCAL_SETTINGS_FILE: &str = ".claude/settings.local.json";
-const LOGO_EXTS: [&str; 2] = ["svg", "png"];
-/// Los bytes viajan al front como array JSON: un logo no necesita más.
-const MAX_LOGO_BYTES: u64 = 1_000_000;
 /// Rol, settings y `.mcp.json`: texto chico.
 const MAX_TEXT_BYTES: u64 = 1_000_000;
 /// Archivos que definen a un bot. Lo demás (instalaciones como GStack o un `.venv`) no se copia.
-const BOT_FILES: [&str; 5] = [ROLE_FILE, SETTINGS_FILE, ".mcp.json", "logo.svg", "logo.png"];
+const BOT_FILES: [&str; 3] = [ROLE_FILE, SETTINGS_FILE, ".mcp.json"];
 
 fn bots_root(home: &Path) -> PathBuf {
     home.join(".config/jig/bots")
@@ -165,14 +163,12 @@ pub async fn bot_load(name: Option<String>) -> Result<BotFiles, String> {
 }
 
 /// Crea o actualiza la carpeta del bot y devuelve su ruta (va al `path` del Project).
-/// `logo`: ruta de un SVG/PNG elegido por el usuario; `None` deja el logo que haya.
 /// `is_new`: una carpeta que ya existe (de un bot que quitaste) no se pisa.
 #[tauri::command]
 pub async fn bot_save(
     name: String,
     role: String,
     plugins: Vec<String>,
-    logo: Option<String>,
     is_new: bool,
 ) -> Result<String, String> {
     crate::git::blocking(move || {
@@ -193,40 +189,11 @@ pub async fn bot_save(
             &crate::claude_stats::installed_plugins(&home),
             &plugins,
         );
-        let logo = logo.map(|src| read_logo(Path::new(&src))).transpose()?;
         replace_file(&dir.join(ROLE_FILE), role.as_bytes())?;
         replace_file(&dir.join(SETTINGS_FILE), &to_json(&settings)?)?;
-        if let Some((ext, bytes)) = logo {
-            set_logo(&dir, ext, &bytes)?;
-        }
         Ok(dir.to_string_lossy().into_owned())
     })
     .await
-}
-
-/// Logo elegido por el usuario: extensión válida y tamaño acotado. Se lee entero antes de
-/// escribir: elegir el `logo.png` del propio bot no lo borra.
-fn read_logo(src: &Path) -> Result<(&'static str, Vec<u8>), String> {
-    let ext = src.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-    let ext = LOGO_EXTS
-        .into_iter()
-        .find(|e| Some(*e) == ext.as_deref())
-        .ok_or("el logo tiene que ser .svg o .png")?;
-    let size = fs::metadata(src).map_err(|e| format!("no pude leer el logo: {e}"))?.len();
-    if size > MAX_LOGO_BYTES {
-        return Err("el logo pesa más de 1 MB: exportalo más chico".into());
-    }
-    let bytes = fs::read(src).map_err(|e| format!("no pude leer el logo: {e}"))?;
-    Ok((ext, bytes))
-}
-
-/// Escribe `logo.<ext>` y recién después borra el de la otra extensión.
-fn set_logo(dir: &Path, ext: &str, bytes: &[u8]) -> Result<(), String> {
-    replace_file(&dir.join(format!("logo.{ext}")), bytes)?;
-    for other in LOGO_EXTS.iter().filter(|e| **e != ext) {
-        let _ = fs::remove_file(dir.join(format!("logo.{other}")));
-    }
-    Ok(())
 }
 
 /// Deja que el bot lea y edite `dir` (la carpeta del proyecto que le pidió trabajo).
@@ -282,7 +249,7 @@ pub struct DuplicatedBot {
     path: String,
 }
 
-/// Copia rol, plugins, MCP y logo de `from` a un bot nuevo con el primer nombre libre.
+/// Copia rol, plugins y MCP de `from` a un bot nuevo con el primer nombre libre.
 #[tauri::command]
 pub async fn bot_duplicate(from: String, taken: Vec<String>) -> Result<DuplicatedBot, String> {
     crate::git::blocking(move || {
@@ -294,37 +261,11 @@ pub async fn bot_duplicate(from: String, taken: Vec<String>) -> Result<Duplicate
         fs::create_dir(&dst).map_err(|e| format!("no pude crear el bot: {e}"))?;
         ensure_real_dir(&dst.join(".claude"))?;
         for file in BOT_FILES {
-            let max = if file.starts_with("logo.") { MAX_LOGO_BYTES } else { MAX_TEXT_BYTES };
-            if let Some(bytes) = read_bot_file(&src.join(file), max)? {
+            if let Some(bytes) = read_bot_file(&src.join(file), MAX_TEXT_BYTES)? {
                 replace_file(&dst.join(file), &bytes)?;
             }
         }
         Ok(DuplicatedBot { name, path: dst.to_string_lossy().into_owned() })
-    })
-    .await
-}
-
-/// Logos de las plantillas de «Nuevo bot» (los mismos PNG que muestra la galería).
-const TEMPLATE_LOGOS: [(&str, &[u8]); 6] = [
-    ("builder", include_bytes!("../../src/assets/bots/builder.png")),
-    ("designer", include_bytes!("../../src/assets/bots/designer.png")),
-    ("researcher", include_bytes!("../../src/assets/bots/researcher.png")),
-    ("content", include_bytes!("../../src/assets/bots/content.png")),
-    ("officer", include_bytes!("../../src/assets/bots/officer.png")),
-    ("reviewer", include_bytes!("../../src/assets/bots/reviewer.png")),
-];
-
-/// Pone el logo de la plantilla `slug` en el bot (que ya tiene que existir).
-#[tauri::command]
-pub async fn bot_template_logo(name: String, slug: String) -> Result<(), String> {
-    crate::git::blocking(move || {
-        let dir = bot_dir(&home()?, &name)?;
-        let (_, bytes) = TEMPLATE_LOGOS
-            .iter()
-            .find(|(s, _)| *s == slug)
-            .ok_or_else(|| format!("no hay plantilla «{slug}»"))?;
-        ensure_real_dir(&dir)?;
-        set_logo(&dir, "png", bytes)
     })
     .await
 }
@@ -416,27 +357,6 @@ fn with_bot_trust(mut root: Value, dir: &str, servers: &[String]) -> Result<Opti
         }
     }
     Ok(Some(root))
-}
-
-#[derive(Serialize)]
-pub struct BotLogo {
-    mime: &'static str,
-    bytes: Vec<u8>,
-}
-
-/// Logo del bot (no hay protocolo de assets: el front arma un blob URL con los bytes).
-#[tauri::command]
-pub async fn bot_logo(name: String) -> Result<Option<BotLogo>, String> {
-    crate::git::blocking(move || {
-        let dir = bot_dir(&home()?, &name)?;
-        for (ext, mime) in [("svg", "image/svg+xml"), ("png", "image/png")] {
-            if let Some(bytes) = read_bot_file(&dir.join(format!("logo.{ext}")), MAX_LOGO_BYTES)? {
-                return Ok(Some(BotLogo { mime, bytes }));
-            }
-        }
-        Ok(None)
-    })
-    .await
 }
 
 #[cfg(test)]

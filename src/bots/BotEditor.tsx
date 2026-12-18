@@ -1,32 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ImageUp, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 
-import { botTemplateLogo, errorText, loadBot, saveBot, type Project } from "../api";
+import { errorText, loadBot, saveBot, type Project } from "../api";
 import { useJig } from "../store";
 import { nameKey, removeBot, updateProjects } from "./actions";
-import { useBotLogos } from "./logos";
+import { BOT_ICONS, BotIcon, botIconKey, DEFAULT_BOT_ICON, TEMPLATE_ICONS } from "./icons";
 import type { BotTemplate } from "./templates";
-
-async function pickLogo(): Promise<string | null> {
-  const picked = await openDialog({
-    multiple: false,
-    title: "Elegí el logo del bot",
-    filters: [{ name: "Logo", extensions: ["svg", "png"] }],
-  });
-  return typeof picked === "string" ? picked : null;
-}
 
 interface BotEditorProps {
   /** null = bot nuevo. */
   bot: Project | null;
-  /** Bot nuevo desde una plantilla: nombre, rol, plugins y logo precargados. */
+  /** Bot nuevo desde una plantilla: nombre, rol, plugins e ícono precargados. */
   template?: BotTemplate;
   /** Tras guardar, con el nombre del bot. */
   onSaved?: (name: string) => void;
 }
 
-/** Formulario de un bot: nombre (solo al crear), logo, rol y plugins. */
+/** Formulario de un bot: nombre (solo al crear), ícono, rol y plugins. */
 export function BotEditor({ bot, template, onSaved }: BotEditorProps) {
   const isNew = bot === null;
   // Carpeta ya creada por este editor (un paso posterior falló): reintentar la reusa, no choca.
@@ -35,13 +25,14 @@ export function BotEditor({ bot, template, onSaved }: BotEditorProps) {
   const [role, setRole] = useState(template?.role ?? "");
   const [plugins, setPlugins] = useState<string[]>([]);
   const [installed, setInstalled] = useState<string[]>([]);
-  const [logo, setLogo] = useState<string | null>(null);
+  const [icon, setIcon] = useState(() =>
+    bot ? botIconKey(bot) : template ? (TEMPLATE_ICONS[template.slug] ?? DEFAULT_BOT_ICON) : DEFAULT_BOT_ICON,
+  );
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // Hasta leer rol y plugins no se puede guardar: guardaría el rol vacío y todo apagado.
   const [isLoaded, setIsLoaded] = useState(false);
   const bumpBots = useJig((s) => s.bumpBots);
-  const forgetLogo = useBotLogos((s) => s.forget);
   const config = useJig((s) => s.config);
 
   // Rol y plugins viven en la carpeta del bot; una plantilla trae los suyos (solo los instalados).
@@ -72,14 +63,12 @@ export function BotEditor({ bot, template, onSaved }: BotEditorProps) {
     setIsSaving(true);
     setStatus(null);
     try {
-      const path = await saveBot(trimmed, role, plugins, logo, isNew && createdDir.current !== trimmed);
+      const path = await saveBot(trimmed, role, plugins, isNew && createdDir.current !== trimmed);
       if (isNew) createdDir.current = trimmed;
-      // Sin logo elegido, uno nuevo desde plantilla lleva el de la plantilla.
-      if (!logo && isNew && template) await botTemplateLogo(trimmed, template.slug);
-      forgetLogo(trimmed);
-      if (isNew) await updateProjects((list) => [...list, { name: trimmed, path, bot: true }]);
+      if (isNew) await updateProjects((list) => [...list, { name: trimmed, path, bot: true, icon }]);
+      else if (bot && bot.icon !== icon)
+        await updateProjects((list) => list.map((p) => (p.name === bot.name ? { ...p, icon } : p)));
       bumpBots();
-      setLogo(null);
       setStatus({ kind: "ok", text: isNew ? "Creado." : "Guardado. Empezá una conversación nueva para que tome los cambios." });
       onSaved?.(trimmed);
     } catch (e) {
@@ -91,7 +80,6 @@ export function BotEditor({ bot, template, onSaved }: BotEditorProps) {
 
   const remove = () => {
     if (!bot) return;
-    forgetLogo(bot.name);
     removeBot(bot.name).catch((e: unknown) => setStatus({ kind: "error", text: errorText(e) }));
   };
 
@@ -104,13 +92,25 @@ export function BotEditor({ bot, template, onSaved }: BotEditorProps) {
           {nameError ?? "Es su carpeta en ~/.config/jig/bots/: no se cambia después."}
         </span>
       </label>
-      <div className="field">
-        <span className="field-label">Logo (SVG o PNG)</span>
-        <button type="button" className="btn btn-ghost" onClick={() => void pickLogo().then((p) => p && setLogo(p))}>
-          <ImageUp size={14} strokeWidth={1.75} aria-hidden />
-          {logo ? logo.split("/").pop() : template && isNew ? "El de la plantilla (cambiar…)" : "Elegir…"}
-        </button>
-      </div>
+      <fieldset className="field is-wide bot-icons">
+        <legend className="field-label">Ícono</legend>
+        <div className="bot-icon-picker" role="radiogroup" aria-label="Ícono del bot">
+          {Object.entries(BOT_ICONS).map(([key, { label }]) => (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={icon === key}
+              aria-label={label}
+              title={label}
+              className={icon === key ? "bot-icon-choice is-selected" : "bot-icon-choice"}
+              onClick={() => setIcon(key)}
+            >
+              <BotIcon iconKey={key} size={16} />
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <label className="field is-wide">
         <span className="field-label">Rol</span>
         <textarea
