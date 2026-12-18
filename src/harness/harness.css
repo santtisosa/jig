@@ -332,6 +332,11 @@
   color: var(--text-3);
   font-size: var(--text-xs);
 }
+.run-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
 .run-actions {
   display: flex;
   flex-wrap: wrap;

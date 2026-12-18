@@ -42,6 +42,24 @@ export function StatusLetter({ kind }: { kind: StatusKind }) {
   );
 }
 
+interface ChipProps {
+  icon?: LucideIcon;
+  children: ReactNode;
+  title?: string;
+  /** Texto de código (rama, modelo, ruta): va en mono. */
+  isMono?: boolean;
+}
+
+/** Dato de contexto chico (rama, worktree, modelo), como los chips del header de Raycast Agents. */
+export function Chip({ icon: Icon, children, title, isMono = false }: ChipProps) {
+  return (
+    <span className={isMono ? "chip mono" : "chip"} title={title}>
+      {Icon && <Icon size={12} strokeWidth={1.75} aria-hidden />}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
 /**
  * Barra fina de carga (Raycast la pone bajo la búsqueda): avisa que llegan datos sin
  * tapar lo que ya se ve. Ocupa siempre su alto, así aparecer o irse no mueve nada.

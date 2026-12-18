@@ -75,6 +75,24 @@
   }
 }
 
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 240px;
+  height: 22px;
+  padding: 0 var(--s-2);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+.chip > svg {
+  flex: none;
+  color: var(--text-3);
+}
+
 .loading-bar {
   position: relative;
   flex: none;

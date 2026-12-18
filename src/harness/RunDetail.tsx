@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Check, Copy, CornerDownLeft, FolderOpen, Square, Trash2 } from "lucide-react";
+import { Check, Coins, Copy, CornerDownLeft, Cpu, FolderGit2, FolderOpen, GitBranch, Pencil, ScrollText, Square, Trash2 } from "lucide-react";
 
 import { errorText, harnessDone, harnessFollowup, harnessStop, type HarnessRun } from "../api";
 import { DecryptText } from "../ui/DecryptText";
+import { Chip } from "../ui/primitives";
 import { RISE } from "../ui/motion";
 import { toast } from "../ui/toast";
 import { openRunInJig } from "./open";
@@ -123,6 +124,31 @@ function FollowUp({ run }: { run: HarnessRun }) {
 
 const money = (n: number) => `US$ ${n.toFixed(2).replace(".", ",")}`;
 
+/** Dónde y con qué corre la tarea: rama, worktree, modelo, modo y gasto contra el tope. */
+function ContextChips({ run }: { run: HarnessRun }) {
+  return (
+    <div className="run-chips">
+      {run.branch && (
+        <Chip icon={GitBranch} isMono title="Rama">
+          {run.branch}
+        </Chip>
+      )}
+      <Chip icon={FolderGit2} title={run.worktree ?? run.project_path}>
+        {run.worktree ? "Worktree propio" : "En el proyecto"}
+      </Chip>
+      <Chip icon={Cpu} isMono title="Modelo">
+        {run.model}
+      </Chip>
+      <Chip icon={run.mode === "edit" ? Pencil : ScrollText}>{run.mode === "edit" ? "Edita" : "Solo lee"}</Chip>
+      <Chip icon={Coins} title="Gastado / tope">
+        <span className="tabular">
+          {money(run.cost_usd)} / {money(run.budget_usd)}
+        </span>
+      </Chip>
+    </div>
+  );
+}
+
 /** Una fila por corrida (como el Run History de Hermes): resultado, duración, costo y primera línea. */
 function Attempts({ run }: { run: HarnessRun }) {
   const attempts = run.attempts ?? [];
@@ -188,11 +214,11 @@ export function RunDetail({ run }: { run: HarnessRun }) {
         <div className="run-detail-title">
           <h2 className="truncate">{run.title}</h2>
           <span className="truncate">
-            <DecryptText text={statusLabel(run)} /> · {run.project_name}
-            {run.branch && <span className="mono"> · {run.branch}</span>} · {run.turns} turnos
+            <DecryptText text={statusLabel(run)} /> · {run.project_name} · {run.turns} de {run.max_turns} turnos
           </span>
         </div>
       </header>
+      <ContextChips run={run} />
       <Actions run={run} />
       {run.error && <p className="run-error">{run.error}</p>}
       {run.summary && (
