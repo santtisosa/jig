@@ -123,9 +123,6 @@
   color: var(--text-3);
   font-size: var(--text-xs);
 }
-.chart-table summary {
-  cursor: pointer;
-}
 .chart-table table {
   margin-top: var(--s-2);
   border-collapse: collapse;
