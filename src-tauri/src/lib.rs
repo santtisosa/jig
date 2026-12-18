@@ -138,6 +138,7 @@ pub fn run() {
             harness_ship::harness_commit,
             harness_ship::harness_merge,
             harness_ship::harness_open_pr,
+            harness_ship::harness_review,
             ports::listening_ports,
             ports::kill_port,
             ci::ci_runs,

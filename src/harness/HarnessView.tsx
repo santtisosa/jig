@@ -120,7 +120,14 @@ export function HarnessView() {
           </div>
         </LayoutGroup>
         <AnimatePresence mode="wait">
-          {selected && <RunDetail key={selected.id} run={selected} />}
+          {selected && (
+            <RunDetail
+              key={selected.id}
+              run={selected}
+              original={selected.review_of ? runs.find((r) => r.id === selected.review_of) : undefined}
+              onSelect={setSelectedId}
+            />
+          )}
         </AnimatePresence>
       </div>
     </ViewShell>

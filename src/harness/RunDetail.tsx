@@ -37,6 +37,7 @@ import { toast } from "../ui/toast";
 import { openRunInJig } from "./open";
 import { elapsed } from "../lib/activity";
 import { StatusGlyph, statusLabel } from "./RunCard";
+import { ReviewButton, ReviewFindings } from "./ReviewFindings";
 import { discardRun } from "./store";
 
 const KIND_MARK: Record<HarnessRun["events"][number]["kind"], string> = {
@@ -75,7 +76,7 @@ function Timeline({ run }: { run: HarnessRun }) {
  * Cierre de una tarea con rama propia (Raycast Agents): mergear en tu rama, abrir un PR o
  * solo commitear. Mergear toca tu rama: pide un segundo clic, como descartar.
  */
-function ShipActions({ run }: { run: HarnessRun }) {
+function ShipActions({ run, onSelect }: { run: HarnessRun; onSelect: (id: string) => void }) {
   const [isConfirmingMerge, setIsConfirmingMerge] = useState(false);
   const [busy, setBusy] = useState<"merge" | "pr" | "commit" | null>(null);
   if (!run.worktree || !run.branch || (run.status !== "review" && run.status !== "done")) return null;
@@ -137,6 +138,7 @@ function ShipActions({ run }: { run: HarnessRun }) {
         <GitCommitHorizontal size={13} strokeWidth={1.75} aria-hidden />
         Commitear
       </button>
+      <ReviewButton run={run} onSelect={onSelect} />
     </div>
   );
 }
@@ -269,12 +271,13 @@ function Attempts({ run }: { run: HarnessRun }) {
 }
 
 /** Riesgos, verificación y próximos pasos del cierre estructurado. */
-function ClosingFacts({ closing }: { closing: NonNullable<HarnessRun["closing"]> }) {
+/** `isReview`: los riesgos ya se muestran como hallazgos para elegir, no se repiten acá. */
+function ClosingFacts({ closing, isReview }: { closing: NonNullable<HarnessRun["closing"]>; isReview: boolean }) {
   return (
     <dl className="run-closing">
       <dt>Verificación</dt>
       <dd>{closing.tests || "No dijo"}</dd>
-      {closing.risks.length > 0 && (
+      {!isReview && closing.risks.length > 0 && (
         <>
           <dt>Riesgos</dt>
           <dd>
@@ -303,7 +306,14 @@ function ClosingFacts({ closing }: { closing: NonNullable<HarnessRun["closing"]>
 }
 
 /** Panel de la tarea elegida: cronología, resumen, acciones y seguimiento. */
-export function RunDetail({ run }: { run: HarnessRun }) {
+interface RunDetailProps {
+  run: HarnessRun;
+  /** Si `run` es una revisión: la tarea que revisa (para mandarle los arreglos). */
+  original?: HarnessRun;
+  onSelect: (id: string) => void;
+}
+
+export function RunDetail({ run, original, onSelect }: RunDetailProps) {
   return (
     <motion.section className="run-detail" aria-label={run.title} {...RISE}>
       <header className="run-detail-head">
@@ -317,7 +327,7 @@ export function RunDetail({ run }: { run: HarnessRun }) {
       </header>
       <ContextChips run={run} />
       <Actions run={run} />
-      <ShipActions run={run} />
+      <ShipActions run={run} onSelect={onSelect} />
       {run.error && <p className="run-error">{run.error}</p>}
       {run.summary && (
         <div className="run-summary">
@@ -334,9 +344,10 @@ export function RunDetail({ run }: { run: HarnessRun }) {
             </button>
           </div>
           <p>{run.summary}</p>
-          {run.closing && <ClosingFacts closing={run.closing} />}
+          {run.closing && <ClosingFacts closing={run.closing} isReview={!!run.review_of} />}
         </div>
       )}
+      <ReviewFindings run={run} original={original} onSelect={onSelect} />
       <Attempts run={run} />
       <Timeline run={run} />
       <FollowUp run={run} />

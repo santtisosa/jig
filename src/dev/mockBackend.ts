@@ -249,6 +249,26 @@ const HARNESS_RUNS: Array<Record<string, unknown>> = [
     error: "Llegó al presupuesto de US$ 2,00.", diff_stat: null, events: [{ ts: 1, kind: "user", text: "Revisá los cambios" }],
   },
   {
+    id: "r4", title: "Revisión: Tests para el formato de precios", prompt: "Revisá…", project_name: "Atlas", project_path: `${ROOT}/atlas`,
+    repo_root: `${HOME}/.jig-worktrees/atlas/jig-tests-a1`, cwd: `${HOME}/.jig-worktrees/atlas/jig-tests-a1`, worktree: null, branch: null,
+    model: "sonnet", mode: "plan", budget_usd: 1, max_turns: 30, use_user_settings: false, status: "review", review_of: "a1",
+    created_ms: Date.now() - 1_200_000, started_ms: Date.now() - 1_200_000, finished_ms: Date.now() - 1_000_000,
+    session_id: "s-r4", cost_usd: 0.18, turns: 7, activity: null,
+    summary: "Los tests cubren bien los casos felices; hay dos problemas reales y uno menor.",
+    error: null, diff_stat: null,
+    closing: {
+      summary: "Los tests cubren bien los casos felices; hay dos problemas reales y uno menor.",
+      risks: [
+        "P3 src/lib/format.test.ts:12 — nombres de test en inglés y español mezclados — unificar en español",
+        "P1 src/lib/format.ts:41 — percent(0.333) da 33% y debería ser 33,3% — usar toFixed(1)",
+        "P2 src/lib/format.test.ts:30 — falta el caso de números negativos en dólares — agregar un test",
+      ],
+      tests: "No corrí nada (solo lectura).",
+      next_steps: [],
+    },
+    events: [{ ts: 1, kind: "user", text: "Revisá los cambios de esta rama" }],
+  },
+  {
     id: "c3", title: "Limpiar lint", prompt: "Lint", project_name: "Marketing", project_path: `${ROOT}/marketing`, repo_root: `${ROOT}/marketing`,
     cwd: "", worktree: "x", branch: "jig/limpiar-lint-c3", model: "haiku", mode: "edit", budget_usd: 0.5, max_turns: 40,
     use_user_settings: false, status: "done", created_ms: Date.now() - 90_000_000, started_ms: Date.now() - 90_000_000,
@@ -493,6 +513,8 @@ export function installMockBackend(): void {
       }
       case "harness_stop":
       case "harness_followup":
+      case "harness_review":
+        return HARNESS_RUNS.find((r) => r.id === "r4");
       case "harness_commit":
         return true;
       case "harness_merge":

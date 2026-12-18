@@ -130,6 +130,9 @@ pub struct HarnessRun {
     /// PR abierto desde «Abrir PR» (harness_ship.rs).
     #[serde(default)]
     pub pr_url: Option<String>,
+    /// Revisión automática: id de la tarea que revisa (harness_ship::harness_review).
+    #[serde(default)]
+    pub review_of: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -695,7 +698,7 @@ pub async fn harness_start(state: State<'_, HarnessState>, roots: State<'_, Root
     blocking(move || create_run(&state, &project, &repo, spec, prompt)).await
 }
 
-fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, prompt: String) -> Result<HarnessRun, String> {
+pub(crate) fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, prompt: String) -> Result<HarnessRun, String> {
     {
         let id: String = random_bytes::<4>().iter().map(|b| format!("{b:02x}")).collect();
         let title: String = if spec.title.trim().is_empty() { prompt.chars().take(60).collect() } else { spec.title.trim().chars().take(80).collect() };
@@ -748,6 +751,7 @@ fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, 
             attempts: Vec::new(),
             pid: None,
             pr_url: None,
+            review_of: None,
             events: vec![RunEvent { ts: now_ms(), kind: "user".into(), text: prompt }],
         };
         state.runs.lock().map_err(|e| e.to_string())?.insert(0, run.clone());
@@ -861,7 +865,9 @@ fn discard(state: &HarnessState, id: &str, force: bool) -> Result<(), String> {
         if let (Some(worktree), Some(branch)) = (&run.worktree, &run.branch) {
             let home = dirs::home_dir().ok_or("sin home")?;
             // Solo lo que creó el harness: nunca otra carpeta ni otra rama.
-            if !Path::new(worktree).starts_with(home.join(".jig-worktrees")) || !branch.starts_with("jig/") {
+            // starts_with no resuelve `..`: una ruta con `..` se rechaza entera.
+            let has_parent_dir = Path::new(worktree).components().any(|c| matches!(c, std::path::Component::ParentDir));
+            if has_parent_dir || !Path::new(worktree).starts_with(home.join(".jig-worktrees")) || !branch.starts_with("jig/") {
                 return Err("esa tarea no tiene un worktree de Jig: no lo borro".into());
             }
             let repo = Path::new(&run.repo_root);
@@ -919,6 +925,7 @@ pub(crate) mod tests {
             attempts: Vec::new(),
             pid: None,
             pr_url: None,
+            review_of: None,
             events: Vec::new(),
         }
     }

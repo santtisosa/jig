@@ -12,9 +12,12 @@ use tauri::State;
 
 use crate::git::blocking;
 use crate::git_ops::{git_cmd, run as git_run};
-use crate::harness::{HarnessRun, HarnessState, diff_stat, find};
+use crate::harness::{HarnessRun, HarnessState, RunSpec, create_run, diff_stat, find};
+use crate::roots::Roots;
 
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
+/// Un merge puede correr hooks y reescribir muchos archivos: más margen, así no queda a medias.
+const MERGE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Push y `gh pr create` van por la red.
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(90);
 /// El resumen del agente va en el cuerpo del commit: acotado.
@@ -28,7 +31,9 @@ fn jig_branch(run: &HarnessRun, home: &Path) -> Result<(PathBuf, String), String
     let (Some(worktree), Some(branch)) = (&run.worktree, &run.branch) else {
         return Err("esta tarea solo leyó: no tiene rama para commitear".into());
     };
-    if !Path::new(worktree).starts_with(home.join(".jig-worktrees")) || !branch.starts_with("jig/") {
+    // starts_with compara componentes y no resuelve `..`: una ruta con `..` se rechaza entera.
+    let has_parent_dir = Path::new(worktree).components().any(|c| matches!(c, std::path::Component::ParentDir));
+    if has_parent_dir || !Path::new(worktree).starts_with(home.join(".jig-worktrees")) || !branch.starts_with("jig/") {
         return Err("esa tarea no tiene un worktree de Jig: no lo toco".into());
     }
     Ok((PathBuf::from(worktree), branch.clone()))
@@ -48,9 +53,34 @@ pub fn commit_message(run: &HarnessRun) -> (String, String) {
     (if title.is_empty() { "Cambios del harness".into() } else { title }, body)
 }
 
-/// `git add -A` + commit en el worktree. `false` si no había nada que commitear.
+/// Lo que `prepare_worktree` puso para trabajar y nunca va en un commit: `.env*` (secretos),
+/// `node_modules` (un symlink a tu carpeta) y lo listado en `.worktreeinclude`. También
+/// cualquier symlink: apunta a tu disco y rompe la rama para los demás.
+fn is_local_only(worktree: &Path, rel: &str, include: &[String]) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    let is_env = name == ".env" || (name.starts_with(".env.") && !name.ends_with(".example"));
+    let is_symlink = std::fs::symlink_metadata(worktree.join(rel)).is_ok_and(|m| m.file_type().is_symlink());
+    is_env || name == "node_modules" || is_symlink || include.iter().any(|i| i == rel)
+}
+
+/// `git add -A` + commit en el worktree, sin lo que es solo local (ver `is_local_only`).
+/// `false` si no había nada que commitear.
 pub fn commit_all(worktree: &Path, title: &str, body: &str) -> Result<bool, String> {
     git_run(git_cmd(worktree, &["add", "-A"]), None, LOCAL_TIMEOUT)?;
+    let include: Vec<String> = std::fs::read_to_string(worktree.join(".worktreeinclude"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    let staged = git_run(git_cmd(worktree, &["diff", "--cached", "--name-only", "-z"]), None, LOCAL_TIMEOUT)?;
+    let local_only: Vec<&str> = staged.split('\0').filter(|f| !f.is_empty() && is_local_only(worktree, f, &include)).collect();
+    if !local_only.is_empty() {
+        let mut args = vec!["reset", "-q", "--"];
+        args.extend(local_only.iter().copied());
+        git_run(git_cmd(worktree, &args), None, LOCAL_TIMEOUT)?;
+    }
     let staged = git_run(git_cmd(worktree, &["diff", "--cached", "--name-only"]), None, LOCAL_TIMEOUT)?;
     if staged.trim().is_empty() {
         return Ok(false);
@@ -79,8 +109,14 @@ pub fn merge_into_current(repo: &Path, branch: &str) -> Result<String, String> {
         return Err(format!("tenés cambios sin commitear en {base}: commitealos o guardalos antes de mergear"));
     }
     let message = format!("Merge {branch} (harness de Jig)");
-    if let Err(e) = git_run(git_cmd(repo, &["merge", "--no-ff", "-m", &message, branch]), None, LOCAL_TIMEOUT) {
-        let _ = git_run(git_cmd(repo, &["merge", "--abort"]), None, LOCAL_TIMEOUT);
+    if let Err(e) = git_run(git_cmd(repo, &["merge", "--no-ff", "-m", &message, branch]), None, MERGE_TIMEOUT) {
+        if let Err(abort) = git_run(git_cmd(repo, &["merge", "--abort"]), None, LOCAL_TIMEOUT) {
+            return Err(format!(
+                "el merge falló y no pude deshacerlo: revisá {base} con git status ({}). Error del merge: {}",
+                abort.trim(),
+                e.trim()
+            ));
+        }
         return Err(format!("no se pudo mergear sin conflictos, quedó todo como estaba: {}", e.trim()));
     }
     Ok(base)
@@ -115,6 +151,46 @@ fn home() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "sin home".to_string())
 }
 
+/// Pedido del revisor. Los hallazgos van en `risks` con prioridad, así la UI los lista para elegir.
+const REVIEW_PROMPT: &str = "Revisá los cambios de esta rama contra su base (git log, git diff HEAD y los cambios sin commitear). \
+Buscá bugs reales, casos borde, problemas de seguridad, tests que faltan y código que sobra. \
+En `risks` poné UN hallazgo por elemento con este formato exacto: \
+`P1 archivo:línea — qué falla y en qué escenario — corrección mínima` (P1 rompe algo, P2 importante, P3 menor). \
+No inventes hallazgos para llenar: si no encontrás nada, dejá `risks` vacío. En `summary`, un párrafo con el veredicto.";
+/// Tope del revisor: barato, solo lee.
+const REVIEW_BUDGET_USD: f64 = 1.0;
+const REVIEW_MAX_TURNS: u32 = 30;
+
+/// Lanza un agente revisor de solo lectura sobre el worktree de la tarea (Raycast Agents trae
+/// uno antes del merge). Sus hallazgos se eligen después y vuelven a la tarea con «Seguir».
+#[tauri::command]
+pub async fn harness_review(state: State<'_, HarnessState>, id: String) -> Result<HarnessRun, String> {
+    let state = Arc::clone(&state);
+    blocking(move || {
+        let run = find(&state, &id)?;
+        let (worktree, _) = jig_branch(&run, &home()?)?;
+        let spec = RunSpec {
+            title: format!("Revisión: {}", run.title).chars().take(80).collect(),
+            prompt: REVIEW_PROMPT.into(),
+            project_name: run.project_name.clone(),
+            project_path: run.cwd.clone(),
+            repo_root: worktree.to_string_lossy().into_owned(),
+            model: run.model.clone(),
+            mode: "plan".into(),
+            budget_usd: REVIEW_BUDGET_USD,
+            max_turns: REVIEW_MAX_TURNS,
+            use_user_settings: false,
+        };
+        // La ruta sale de la tarea guardada y ya pasó por `jig_branch` (no de la UI): no va por Roots.
+        let review = create_run(&state, Path::new(&run.cwd), &worktree, spec, REVIEW_PROMPT.into())?;
+        let review_id = review.id.clone();
+        state.update(&review_id, |r| r.review_of = Some(id.clone()));
+        state.save();
+        find(&state, &review_id)
+    })
+    .await
+}
+
 /// Commitea lo que dejó el agente en su rama. Devuelve si hubo algo para commitear.
 #[tauri::command]
 pub async fn harness_commit(state: State<'_, HarnessState>, id: String) -> Result<bool, String> {
@@ -133,14 +209,16 @@ pub async fn harness_commit(state: State<'_, HarnessState>, id: String) -> Resul
 
 /// Commitea (si hace falta) y mergea la rama de la tarea en tu rama actual; la tarea queda «Lista».
 #[tauri::command]
-pub async fn harness_merge(state: State<'_, HarnessState>, id: String) -> Result<String, String> {
+pub async fn harness_merge(state: State<'_, HarnessState>, roots: State<'_, Roots>, id: String) -> Result<String, String> {
     let state = Arc::clone(&state);
+    let run = find(&state, &id)?;
+    // Mergear escribe en TU repo: tiene que seguir siendo uno de tus proyectos (harness.json podría estar tocado).
+    let repo = roots.check(&run.repo_root)?;
     blocking(move || {
-        let run = find(&state, &id)?;
         let (worktree, branch) = jig_branch(&run, &home()?)?;
         let (title, body) = commit_message(&run);
         commit_all(&worktree, &title, &body)?;
-        let base = merge_into_current(Path::new(&run.repo_root), &branch)?;
+        let base = merge_into_current(&repo, &branch)?;
         state.update(&id, |r| r.status = "done".into());
         state.save();
         Ok(base)
@@ -206,6 +284,28 @@ mod tests {
     }
 
     #[test]
+    fn commit_all_never_commits_env_or_symlinks() {
+        let dir = repo();
+        // .gitignore con `node_modules/` (barra final): no cubre un symlink.
+        fs::write(dir.join(".gitignore"), "node_modules/\n").unwrap();
+        commit_all(&dir, "ignore", "").unwrap();
+        std::os::unix::fs::symlink("/tmp", dir.join("node_modules")).unwrap();
+        fs::write(dir.join(".env"), "SECRET=1\n").unwrap();
+        fs::write(dir.join(".env.local"), "SECRET=2\n").unwrap();
+        fs::write(dir.join(".env.example"), "SECRET=\n").unwrap();
+        fs::write(dir.join("ok.txt"), "sí\n").unwrap();
+        assert!(commit_all(&dir, "Cambios", "").unwrap());
+        let files = git(&dir, &["show", "--name-only", "--format=", "HEAD"]);
+        assert!(files.contains("ok.txt") && files.contains(".env.example"), "{files}");
+        assert!(!files.contains("node_modules") && !files.lines().any(|f| f == ".env" || f == ".env.local"), "{files}");
+
+        // Solo cosas locales: no hay commit.
+        fs::write(dir.join(".env"), "SECRET=3\n").unwrap();
+        assert!(!commit_all(&dir, "nada", "").unwrap());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn merge_requires_clean_repo_and_merges_branch() {
         let dir = repo();
         git(&dir, &["branch", "jig/x"]);
@@ -257,6 +357,8 @@ mod tests {
         run.branch = Some("jig/x".into());
         run.worktree = Some("/h/code/api".into());
         assert!(jig_branch(&run, home).is_err(), "otra carpeta no");
+        run.worktree = Some("/h/.jig-worktrees/../code/x".into());
+        assert!(jig_branch(&run, home).is_err(), "con .. no");
         run.worktree = Some("/h/.jig-worktrees/api/jig-x".into());
         run.status = "running".into();
         assert!(jig_branch(&run, home).is_err(), "corriendo no");

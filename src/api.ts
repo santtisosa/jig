@@ -502,6 +502,8 @@ export interface HarnessRun {
   attempts?: Array<{ started_ms: number; finished_ms: number; cost_usd: number; ok: boolean; line: string }>;
   /** PR abierto desde «Abrir PR». */
   pr_url?: string | null;
+  /** Revisión automática: id de la tarea que revisa. */
+  review_of?: string | null;
 }
 export interface RunSpec {
   title: string;
@@ -531,6 +533,8 @@ export const harnessCommit = (id: string) => invoke<boolean>("harness_commit", {
 export const harnessMerge = (id: string) => invoke<string>("harness_merge", { id });
 /** Commitea, sube la rama y abre un PR con gh; devuelve la URL. */
 export const harnessOpenPr = (id: string) => invoke<string>("harness_open_pr", { id });
+/** Lanza un revisor de solo lectura sobre la rama de la tarea; devuelve la tarea nueva. */
+export const harnessReview = (id: string) => invoke<HarnessRun>("harness_review", { id });
 
 // ── Último turno (checkpoints.rs) ───────────────────────────────────────────
 export interface TurnFile {

@@ -483,3 +483,69 @@
   align-self: center;
   color: var(--accent-text);
 }
+
+/* Hallazgos del revisor: lista con prioridad, P1 en rojo. */
+.run-findings {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.run-findings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.run-findings ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.run-finding {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-1) 0;
+  font-size: var(--text-sm);
+}
+.run-finding input {
+  margin-top: 3px;
+}
+.run-finding-p {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--r-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+.run-finding-p.is-p1 {
+  background: oklch(0.66 0.2 25 / 0.18);
+  color: var(--danger);
+}
+.run-finding-p.is-p2 {
+  background: oklch(0.82 0.13 82 / 0.16);
+  color: var(--st-modified);
+}
+.run-finding-p.is-p3 {
+  background: var(--surface-3);
+  color: var(--text-3);
+}
+.run-finding-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.run-findings > .btn {
+  justify-self: start;
+}
+.run-findings-empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
