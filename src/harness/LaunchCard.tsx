@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Rocket } from "lucide-react";
 
 import { errorText, harnessStart, type Project } from "../api";
@@ -63,7 +63,15 @@ function useRepoOf(project: Project | undefined): string | null {
   });
 }
 
-/** Pedido nuevo: plantilla, texto, proyecto, modo, modelo y presupuesto. ⌘↵ lanza. */
+/** Pone el cursor en el pedido (tecla N del tablero); enfocarlo lo despliega. */
+export function focusPrompt(): void {
+  document.querySelector<HTMLTextAreaElement>(".launch-prompt")?.focus();
+}
+
+/**
+ * Pedido nuevo: plantilla, texto, proyecto, modo, modelo y presupuesto. ⌘↵ lanza.
+ * En reposo es una línea, para que se vean las tareas; se despliega al enfocarla.
+ */
 export function LaunchCard() {
   const projects = useJig((s) => s.config?.projects ?? []);
   const active = useJig((s) => s.activeProject);
@@ -82,6 +90,27 @@ export function LaunchCard() {
   const [repeat, setRepeat] = useState<Cadence | "no">("no");
   const [hour, setHour] = useState(9);
   const [weekday, setWeekday] = useState(1);
+
+  const [isExpanded, setIsExpanded] = useState(false);
+  const isEmpty = !title.trim() && !prompt.trim();
+  const isOpen = isExpanded || !isEmpty;
+
+  // Se pliega con un clic afuera, no al perder el foco: plegarla en el `mousedown` movería
+  // el tablero antes del `mouseup` y el clic en una tarea no llegaría.
+  useEffect(() => {
+    if (!isExpanded || !isEmpty) return;
+    const onClick = (e: MouseEvent) => {
+      if (e.target instanceof Element && !e.target.closest(".launch-card")) setIsExpanded(false);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [isExpanded, isEmpty]);
+
+  const reset = () => {
+    setTitle("");
+    setPrompt("");
+    setIsExpanded(false);
+  };
 
   const pick = (t: Template) => {
     setTitle(t.title);
@@ -111,16 +140,14 @@ export function LaunchCard() {
     if (repeat !== "no") {
       addAutomation(spec, repeat, hour, weekday);
       setRepeat("no");
-      setTitle("");
-      setPrompt("");
+      reset();
       toast.ok("Automatización creada", `${cadenceLabel({ cadence: repeat, hour, weekday })}, hasta US$ ${Math.min(budget, MAX_AUTOMATION_BUDGET_USD)} por vez.`);
       return;
     }
     setIsBusy(true);
     try {
       await harnessStart({ ...spec, title: title.trim() });
-      setTitle("");
-      setPrompt("");
+      reset();
       toast.ok("Tarea lanzada", mode === "edit" ? "Trabaja en su propia rama: tu código no se toca." : "Solo lee: no cambia archivos.");
     } catch (e) {
       toast.error("No pude lanzar la tarea", errorText(e));
@@ -130,30 +157,39 @@ export function LaunchCard() {
   };
 
   return (
-    <Card title="Nueva tarea" hint="Un agente la hace solo, en su propia rama. Vos revisás el resultado." className="launch-card">
-      <div className="template-chips" aria-label="Plantillas">
-        {TEMPLATES.map((t) => (
-          <button key={t.id} type="button" className="template-chip" onClick={() => pick(t)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <input className="launch-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título (opcional)" aria-label="Título" />
+    <Card className={`launch-card ${isOpen ? "is-open" : ""}`}>
+      {isOpen && (
+        <input className="launch-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título (opcional)" aria-label="Título" />
+      )}
       <textarea
         className="launch-prompt"
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
+        onFocus={() => setIsExpanded(true)}
         onKeyDown={(e) => {
+          if (e.key === "Escape" && isEmpty) {
+            e.currentTarget.blur();
+            setIsExpanded(false);
+          }
           if (e.key === "Enter" && e.metaKey) {
             e.preventDefault();
             void launch();
           }
         }}
-        placeholder="¿Qué tiene que hacer? Sé concreto: qué, dónde y cómo saber que está bien."
-        rows={4}
+        placeholder={isOpen ? "¿Qué tiene que hacer? Sé concreto: qué, dónde y cómo saber que está bien." : "Pedile una tarea a un agente…"}
+        rows={isOpen ? 4 : 1}
         aria-label="Pedido"
       />
-      <div className="launch-options">
+      {isOpen && isEmpty && (
+        <div className="template-chips" aria-label="Plantillas">
+          {TEMPLATES.map((t) => (
+            <button key={t.id} type="button" className="template-chip" onClick={() => pick(t)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {isOpen && <div className="launch-options">
         <label className="launch-field">
           <span>Proyecto</span>
           <select value={project?.name ?? ""} onChange={(e) => setProjectName(e.target.value)}>
@@ -222,7 +258,7 @@ export function LaunchCard() {
           {repeat === "no" ? "Lanzar" : "Programar"}
           <kbd className="kbd">⌘↵</kbd>
         </button>
-      </div>
+      </div>}
     </Card>
   );
 }

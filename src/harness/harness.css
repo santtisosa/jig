@@ -14,8 +14,20 @@
   display: grid;
   gap: var(--s-3);
 }
-.launch-card .card-head {
-  margin-bottom: 0;
+/* En reposo: una línea, como la búsqueda de Raycast. */
+.launch-card:not(.is-open) {
+  padding: 0;
+}
+.launch-card:not(.is-open) .launch-prompt {
+  min-height: 44px;
+  height: 44px;
+  border-radius: var(--r-lg);
+  background: transparent;
+  box-shadow: none;
+  resize: none;
+}
+.launch-card:not(.is-open):hover {
+  background: var(--wash-2);
 }
 .template-chips {
   display: flex;
