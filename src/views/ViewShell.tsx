@@ -14,12 +14,12 @@ interface ViewShellProps {
   children: ReactNode;
 }
 
-/** Página de pantalla completa (Agentes, Harness, Claude): encabezado con textura ASCII viva. */
+/** Página de pantalla completa (Agentes, Harness, Claude): encabezado compacto con textura ASCII viva. */
 export function ViewShell({ title, subtitle, actions, pattern = "waves", footer, children }: ViewShellProps) {
   return (
     <section className="workspace view" aria-label={title}>
       <header className="view-hero" data-tauri-drag-region>
-        <AsciiGl pattern={pattern} cols={140} rows={9} className="view-hero-art" />
+        <AsciiGl pattern={pattern} cols={140} rows={5} className="view-hero-art" />
         <div className="view-hero-text" data-tauri-drag-region>
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}
@@ -60,13 +60,17 @@ export function Card({ title, hint, actions, className = "", children }: CardPro
   );
 }
 
-/** Número grande con su etiqueta (fila de KPIs). */
-export function Stat({ label, value, detail }: { label: string; value: ReactNode; detail?: ReactNode }) {
+/** Un número con su etiqueta: celda de la tira de métricas (`.stats`). */
+export function Stat({ label, value, detail }: { label: string; value: ReactNode; detail?: string }) {
   return (
     <div className="stat">
       <span className="stat-label">{label}</span>
       <span className="stat-value tabular">{value}</span>
-      {detail && <span className="stat-detail">{detail}</span>}
+      {detail && (
+        <span className="stat-detail truncate" title={detail}>
+          {detail}
+        </span>
+      )}
     </div>
   );
 }

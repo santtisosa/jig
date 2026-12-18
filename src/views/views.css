@@ -8,13 +8,13 @@
   position: relative;
   flex: none;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--s-4);
-  min-height: 118px;
-  padding: var(--s-5) var(--s-6) var(--s-4);
+  min-height: 64px;
+  padding: var(--s-2) var(--s-6);
   border-bottom: 1px solid var(--line);
   background:
-    radial-gradient(120% 140% at 100% 0%, oklch(0.55 0.2 var(--accent-h) / 0.16), transparent 60%),
+    radial-gradient(120% 140% at 100% 0%, oklch(0.55 0.2 var(--accent-h) / 0.09), transparent 60%),
     var(--surface-1);
   overflow: hidden;
 }
@@ -23,7 +23,8 @@
 }
 .view-hero-art {
   position: absolute;
-  inset: -4px 0 0 30%;
+  inset: -4px 0 0 45%;
+  opacity: 0.5;
 }
 .view-hero-text {
   position: relative;
@@ -33,15 +34,15 @@
 .view-hero-text h1 {
   text-wrap: balance;
   margin: 0;
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 .view-hero-text p {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
   max-width: 640px;
   color: var(--text-3);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 .view-hero-actions {
@@ -57,6 +58,8 @@
   padding: var(--s-5) var(--s-6) var(--s-10);
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  /* Filas por contenido: si no entran se scrollea, no se aplastan (la tira de métricas recorta). */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: var(--s-4);
 }
@@ -106,22 +109,26 @@
   line-height: 1.4;
 }
 
-/* ── KPIs ─────────────────────────────────────── */
+/* ── métricas: una tira con divisores finos ───── */
 .stats {
   grid-column: span 12;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: var(--s-3);
-}
-.stat {
-  display: grid;
-  /* Tarjetas de distinto alto en una fila: los números quedan a la misma altura. */
-  align-content: start;
-  gap: 4px;
-  padding: var(--s-3) var(--s-4);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   border-radius: var(--r-lg);
   background: var(--wash-1);
   box-shadow: inset 0 0 0 1px var(--wash-3);
+  overflow: hidden;
+}
+.stat {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--s-3) var(--s-4);
+  /* Divisor a la izquierda y arriba; los del borde caen fuera del recorte de la tira. */
+  margin: -1px 0 0 -1px;
+  border-top: 1px solid var(--wash-3);
+  border-left: 1px solid var(--wash-3);
 }
 .stat-label {
   color: var(--text-3);
@@ -129,7 +136,7 @@
 }
 .stat-value {
   color: var(--text-1);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
