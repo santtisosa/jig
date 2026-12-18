@@ -493,6 +493,12 @@ export function installMockBackend(): void {
       }
       case "harness_stop":
       case "harness_followup":
+      case "harness_commit":
+        return true;
+      case "harness_merge":
+        return "main";
+      case "harness_open_pr":
+        return "https://github.com/demo/atlas/pull/33";
       case "harness_done":
       case "harness_discard":
         return null;

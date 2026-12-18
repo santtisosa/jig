@@ -1,8 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Check, Coins, Copy, CornerDownLeft, Cpu, FolderGit2, FolderOpen, GitBranch, Pencil, ScrollText, Square, Trash2 } from "lucide-react";
+import {
+  Check,
+  Coins,
+  Copy,
+  CornerDownLeft,
+  Cpu,
+  ExternalLink,
+  FolderGit2,
+  FolderOpen,
+  GitBranch,
+  GitCommitHorizontal,
+  GitMerge,
+  GitPullRequestArrow,
+  Pencil,
+  ScrollText,
+  Square,
+  Trash2,
+} from "lucide-react";
 
-import { errorText, harnessDone, harnessFollowup, harnessStop, type HarnessRun } from "../api";
+import {
+  errorText,
+  harnessCommit,
+  harnessDone,
+  harnessFollowup,
+  harnessMerge,
+  harnessOpenPr,
+  harnessStop,
+  type HarnessRun,
+} from "../api";
+import { openLink } from "../lib/openLink";
 import { DecryptText } from "../ui/DecryptText";
 import { Chip } from "../ui/primitives";
 import { RISE } from "../ui/motion";
@@ -41,6 +68,76 @@ function Timeline({ run }: { run: HarnessRun }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * Cierre de una tarea con rama propia (Raycast Agents): mergear en tu rama, abrir un PR o
+ * solo commitear. Mergear toca tu rama: pide un segundo clic, como descartar.
+ */
+function ShipActions({ run }: { run: HarnessRun }) {
+  const [isConfirmingMerge, setIsConfirmingMerge] = useState(false);
+  const [busy, setBusy] = useState<"merge" | "pr" | "commit" | null>(null);
+  if (!run.worktree || !run.branch || (run.status !== "review" && run.status !== "done")) return null;
+
+  const work = async (kind: "merge" | "pr" | "commit") => {
+    setBusy(kind);
+    try {
+      if (kind === "commit") {
+        const progress = toast.progress("Commiteando los cambios del agente…", run.branch ?? undefined);
+        await harnessCommit(run.id)
+          .then((did) => progress.ok(did ? "Cambios commiteados" : "No había nada para commitear", run.branch ?? undefined))
+          .catch((e: unknown) => progress.error("No pude commitear", errorText(e)));
+      } else if (kind === "merge") {
+        const progress = toast.progress(`Mergeando ${run.branch}…`);
+        await harnessMerge(run.id)
+          .then((base) => progress.ok(`Mergeado en ${base}`, "La tarea quedó como lista. Podés descartarla para borrar su rama."))
+          .catch((e: unknown) => progress.error("No pude mergear", errorText(e)));
+      } else {
+        const progress = toast.progress("Subiendo la rama y abriendo el PR…", run.branch ?? undefined);
+        await harnessOpenPr(run.id)
+          .then((url) => progress.ok("PR abierto", url, [{ label: "Ver PR", run: () => openLink(url) }]))
+          .catch((e: unknown) => progress.error("No pude abrir el PR", errorText(e)));
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const merge = () => {
+    if (!isConfirmingMerge) {
+      setIsConfirmingMerge(true);
+      setTimeout(() => setIsConfirmingMerge(false), CONFIRM_MS);
+      return;
+    }
+    setIsConfirmingMerge(false);
+    void work("merge");
+  };
+
+  return (
+    <div className="run-actions">
+      {run.status === "review" && (
+        <button type="button" className={`btn ${isConfirmingMerge ? "btn-primary" : "btn-ghost"}`} onClick={merge} disabled={busy !== null}>
+          <GitMerge size={13} strokeWidth={1.75} aria-hidden />
+          {isConfirmingMerge ? "¿Mergear en tu rama?" : "Mergear"}
+        </button>
+      )}
+      {run.pr_url ? (
+        <button type="button" className="btn btn-ghost" onClick={() => openLink(run.pr_url ?? "")} title={run.pr_url}>
+          <ExternalLink size={13} strokeWidth={1.75} aria-hidden />
+          Ver PR
+        </button>
+      ) : (
+        <button type="button" className="btn btn-ghost" onClick={() => void work("pr")} disabled={busy !== null}>
+          <GitPullRequestArrow size={13} strokeWidth={1.75} aria-hidden />
+          Abrir PR
+        </button>
+      )}
+      <button type="button" className="btn btn-ghost" onClick={() => void work("commit")} disabled={busy !== null} title="Commitea en la rama de la tarea, sin mergear">
+        <GitCommitHorizontal size={13} strokeWidth={1.75} aria-hidden />
+        Commitear
+      </button>
+    </div>
   );
 }
 
@@ -220,6 +317,7 @@ export function RunDetail({ run }: { run: HarnessRun }) {
       </header>
       <ContextChips run={run} />
       <Actions run={run} />
+      <ShipActions run={run} />
       {run.error && <p className="run-error">{run.error}</p>}
       {run.summary && (
         <div className="run-summary">

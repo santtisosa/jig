@@ -21,6 +21,7 @@ mod git;
 mod git_ops;
 mod harness;
 mod harness_proc;
+mod harness_ship;
 mod herdr;
 mod github;
 mod macos;
@@ -134,6 +135,9 @@ pub fn run() {
             harness::harness_followup,
             harness::harness_done,
             harness::harness_discard,
+            harness_ship::harness_commit,
+            harness_ship::harness_merge,
+            harness_ship::harness_open_pr,
             ports::listening_ports,
             ports::kill_port,
             ci::ci_runs,

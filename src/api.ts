@@ -500,6 +500,8 @@ export interface HarnessRun {
   closing?: { summary: string; risks: string[]; tests: string; next_steps: string[] } | null;
   /** Una fila por corrida: la primera y cada "Seguir". */
   attempts?: Array<{ started_ms: number; finished_ms: number; cost_usd: number; ok: boolean; line: string }>;
+  /** PR abierto desde «Abrir PR». */
+  pr_url?: string | null;
 }
 export interface RunSpec {
   title: string;
@@ -523,6 +525,12 @@ export const harnessStop = (id: string) => invoke<void>("harness_stop", { id });
 export const harnessFollowup = (id: string, prompt: string) => invoke<void>("harness_followup", { id, prompt });
 export const harnessDone = (id: string) => invoke<void>("harness_done", { id });
 export const harnessDiscard = (id: string, force = false) => invoke<void>("harness_discard", { id, force });
+/** Commitea lo que dejó el agente en su rama; false si no había nada. */
+export const harnessCommit = (id: string) => invoke<boolean>("harness_commit", { id });
+/** Commitea y mergea la rama de la tarea en tu rama actual; devuelve el nombre de tu rama. */
+export const harnessMerge = (id: string) => invoke<string>("harness_merge", { id });
+/** Commitea, sube la rama y abre un PR con gh; devuelve la URL. */
+export const harnessOpenPr = (id: string) => invoke<string>("harness_open_pr", { id });
 
 // ── Último turno (checkpoints.rs) ───────────────────────────────────────────
 export interface TurnFile {

@@ -127,6 +127,9 @@ pub struct HarnessRun {
     /// Pid de `claude` (líder de su grupo) mientras corre: para saber, al reabrir Jig, si sigue vivo.
     #[serde(default)]
     pub pid: Option<u32>,
+    /// PR abierto desde «Abrir PR» (harness_ship.rs).
+    #[serde(default)]
+    pub pr_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -399,7 +402,7 @@ fn attempt_start(run: &HarnessRun) -> u64 {
 }
 
 /// `+12 −3 · 4 archivos` (incluye archivos nuevos sin trackear).
-fn diff_stat(cwd: &Path) -> Option<String> {
+pub(crate) fn diff_stat(cwd: &Path) -> Option<String> {
     let changed = git_run(git_cmd(cwd, &["status", "--porcelain"]), None, GIT_TIMEOUT).ok()?;
     let files = changed.lines().filter(|l| !l.trim().is_empty()).count();
     if files == 0 {
@@ -439,7 +442,7 @@ impl Harness {
         }
     }
 
-    fn save(&self) {
+    pub(crate) fn save(&self) {
         let (Some(path), Ok(runs)) = (store_path(), self.runs.lock()) else { return };
         if let Ok(text) = serde_json::to_string(&*runs) {
             let tmp = path.with_extension("json.jig-tmp");
@@ -468,7 +471,7 @@ impl Harness {
         Harness { runs: Mutex::new(runs), ..Default::default() }
     }
 
-    fn update<F: FnOnce(&mut HarnessRun)>(&self, id: &str, f: F) -> Option<HarnessRun> {
+    pub(crate) fn update<F: FnOnce(&mut HarnessRun)>(&self, id: &str, f: F) -> Option<HarnessRun> {
         let mut runs = self.runs.lock().ok()?;
         let run = runs.iter_mut().find(|r| r.id == id)?;
         f(run);
@@ -663,7 +666,7 @@ fn start_queued(state: &HarnessState) {
     }
 }
 
-fn find(state: &HarnessState, id: &str) -> Result<HarnessRun, String> {
+pub(crate) fn find(state: &HarnessState, id: &str) -> Result<HarnessRun, String> {
     state.runs.lock().map_err(|e| e.to_string())?.iter().find(|r| r.id == id).cloned().ok_or_else(|| "tarea inexistente".into())
 }
 
@@ -744,6 +747,7 @@ fn create_run(state: &HarnessState, project: &Path, repo: &Path, spec: RunSpec, 
             closing: None,
             attempts: Vec::new(),
             pid: None,
+            pr_url: None,
             events: vec![RunEvent { ts: now_ms(), kind: "user".into(), text: prompt }],
         };
         state.runs.lock().map_err(|e| e.to_string())?.insert(0, run.clone());
@@ -881,10 +885,10 @@ fn discard(state: &HarnessState, id: &str, force: bool) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn sample() -> HarnessRun {
+    pub(crate) fn sample() -> HarnessRun {
         HarnessRun {
             id: "ab12".into(),
             title: "Arreglar tests".into(),
@@ -914,6 +918,7 @@ mod tests {
             closing: None,
             attempts: Vec::new(),
             pid: None,
+            pr_url: None,
             events: Vec::new(),
         }
     }
