@@ -38,7 +38,10 @@ import { createWorktreeAgent, isJigWorktree, removeWorktreeAgent } from "../work
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
+import { ActionPanel } from "./ActionPanel";
+import { setPaletteActionsHandler } from "./actionsBridge";
 import { loadFrecency, recordUse, searchBonus, topIds } from "./frecency";
+import { fileActions, projectActions, type ItemAction } from "./itemActions";
 import { orderedProjects } from "../sidebar/Sidebar";
 import { useJig } from "../store";
 import { Highlight, Kbd, LoadingBar } from "../ui/primitives";
@@ -62,6 +65,10 @@ interface Item {
   shortcut?: string;
   leading: ReactNode;
   run: () => void;
+  /** Qué hace ↵, para el pie («Abrir proyecto»). */
+  primaryLabel?: string;
+  /** Panel de acciones (⌘K); la primera también corre con ⌘↵. */
+  actions?: ItemAction[];
 }
 
 const FILE_CACHE_MS = 15_000;
@@ -213,7 +220,13 @@ function buildActions(active: Project | undefined): Item[] {
       run: () => s.restartProject(active.name),
     });
   }
-  return actions.map(({ icon, ...a }) => ({ ...a, section: "Acciones", haystack: a.label, leading: iconNode(icon) }));
+  return actions.map(({ icon, ...a }) => ({
+    ...a,
+    section: "Acciones",
+    haystack: a.label,
+    leading: iconNode(icon),
+    primaryLabel: "Ejecutar",
+  }));
 }
 
 export function CommandPalette() {
@@ -229,6 +242,8 @@ function PaletteDialog() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [isActionsOpen, setIsActionsOpen] = useState(false);
   // Se lee una vez por apertura: el orden no salta mientras tipeás.
   const [frecency] = useState(loadFrecency);
   const active = config?.projects.find((p) => p.name === activeName);
@@ -263,6 +278,8 @@ function PaletteDialog() {
         />
       ),
       run: () => s.activate(p.name),
+      primaryLabel: p.bot ? "Abrir bot" : "Abrir proyecto",
+      actions: projectActions(p),
     }));
     const fileItems: Item[] = active
       ? files.map((rel) => ({
@@ -276,6 +293,8 @@ function PaletteDialog() {
             s.openTab(active.name, { path: `${active.path}/${rel}`, mode: "edit" });
             s.setLayout({ isCodeOpen: true });
           },
+          primaryLabel: "Abrir archivo",
+          actions: fileActions(`${active.path}/${rel}`),
         }))
       : [];
     if (mode === "worktree") {
@@ -403,6 +422,38 @@ function PaletteDialog() {
   }, [items, query, mode, isCommandMode, commandItems, active, frecency]);
 
   useEffect(() => setSelected(0), [query, mode]);
+  // Cambiar de ítem cierra su panel de acciones.
+  useEffect(() => setIsActionsOpen(false), [selected, query, mode]);
+  const current = results[selected]?.item;
+  const hasActions = (current?.actions?.length ?? 0) > 0;
+  // ⌘K llega por hotkeys.ts (captura global): acá se decide si abre o cierra el panel.
+  const actionsToggle = useRef<() => boolean>(() => false);
+  actionsToggle.current = () => {
+    if (isActionsOpen) {
+      closeActions();
+      return true;
+    }
+    if (!hasActions) return false;
+    setIsActionsOpen(true);
+    return true;
+  };
+  useEffect(() => {
+    setPaletteActionsHandler(() => actionsToggle.current());
+    return () => setPaletteActionsHandler(null);
+  }, []);
+
+  function closeActions() {
+    setIsActionsOpen(false);
+    inputRef.current?.focus();
+  }
+
+  /** ⌘↵: la acción secundaria (la primera del panel), como en Raycast. */
+  const runSecondary = (index: number) => {
+    const secondary = results[index]?.item.actions?.[0];
+    if (!secondary) return;
+    close();
+    secondary.run();
+  };
   useEffect(() => {
     listRef.current?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selected]);
@@ -424,7 +475,8 @@ function PaletteDialog() {
       setSelected((i) => Math.max(0, i - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      runAt(selected);
+      if (e.metaKey) runSecondary(selected);
+      else runAt(selected);
     } else if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -448,7 +500,7 @@ function PaletteDialog() {
   return (
     <div className="palette-backdrop" onMouseDown={close}>
       <div
-        className="palette"
+        className={isActionsOpen ? "palette has-actions" : "palette"}
         role="dialog"
         aria-modal="true"
         aria-label="Buscar"
@@ -468,6 +520,7 @@ function PaletteDialog() {
             <Search size={16} strokeWidth={1.75} aria-hidden />
           )}
           <input
+            ref={inputRef}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -544,7 +597,42 @@ function PaletteDialog() {
             );
           })}
         </div>
+        <PaletteFooter item={current} hasActions={hasActions} />
+        {isActionsOpen && current?.actions && (
+          <ActionPanel
+            title={current.label}
+            actions={current.actions}
+            onBack={closeActions}
+            onDone={close}
+          />
+        )}
       </div>
+    </div>
+  );
+}
+
+/** Pie de la paleta (Raycast): qué hace ↵, la secundaria con ⌘↵ y las acciones con ⌘K. */
+function PaletteFooter({ item, hasActions }: { item: Item | undefined; hasActions: boolean }) {
+  if (!item) return <div className="palette-footer" />;
+  const secondary = item.actions?.[0];
+  return (
+    <div className="palette-footer">
+      <span className="palette-footer-hint truncate">{item.section === "Recientes" ? "Usado hace poco" : item.section}</span>
+      <span className="palette-footer-keys">
+        <span>
+          {item.primaryLabel ?? "Abrir"} <Kbd>↵</Kbd>
+        </span>
+        {secondary && (
+          <span>
+            {secondary.label} <Kbd>⌘↵</Kbd>
+          </span>
+        )}
+        {hasActions && (
+          <span>
+            Acciones <Kbd>⌘K</Kbd>
+          </span>
+        )}
+      </span>
     </div>
   );
 }

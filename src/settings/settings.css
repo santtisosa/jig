@@ -85,6 +85,12 @@
   font-weight: 600;
   letter-spacing: -0.015em;
 }
+.settings-page h3 {
+  margin: var(--s-6) 0 var(--s-2);
+  color: var(--text-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
 .settings-lead {
   margin: 0 0 var(--s-6);
   color: var(--text-3);

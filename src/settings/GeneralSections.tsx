@@ -6,6 +6,7 @@ import { sendNotification, isPermissionGranted, requestPermission } from "@tauri
 import { configFilePath, errorText, installedBrowsers } from "../api";
 import { bootConfig } from "../boot";
 import { LIMITS, useJig } from "../store";
+import { ACTION_KEYS } from "../palette/itemActions";
 import { Kbd } from "../ui/primitives";
 import { ACCENT_HUE, ACCENT_LABEL, type Accent, type SidebarDensity, type SidebarGlass } from "../appearance";
 import { ChoiceGroup, radioKeys, SettingRow, Stepper, Toggle } from "./controls";
@@ -278,20 +279,41 @@ const SHORTCUTS: Array<[string, string]> = [
   ["esc", "Cerrar la búsqueda o volver de ajustes y vistas"],
 ];
 
+/** Dentro de ⌘K, sobre el ítem elegido (el Action Panel de Raycast). Salen de ACTION_KEYS. */
+const ACTION_SHORTCUTS: Array<[string, string]> = [
+  ["⌘K", "Ver las acciones del ítem elegido"],
+  ["↵", "Acción principal (abrir)"],
+  ["⌘↵", "Acción secundaria (la primera del panel)"],
+  [ACTION_KEYS.copyPath, "Copiar ruta"],
+  [ACTION_KEYS.reveal, "Mostrar en Finder"],
+  [ACTION_KEYS.edit, "Editar o configurar"],
+  [ACTION_KEYS.duplicate, "Duplicar"],
+  [ACTION_KEYS.refresh, "Relanzar o refrescar"],
+  [ACTION_KEYS.remove, "Quitar (pide un segundo ↵)"],
+];
+
+function ShortcutList({ items }: { items: Array<[string, string]> }) {
+  return (
+    <dl className="shortcut-list">
+      {items.map(([keys, action]) => (
+        <div key={keys} className="shortcut-row">
+          <dt>{action}</dt>
+          <dd>
+            <Kbd>{keys}</Kbd>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function ShortcutsSection() {
   return (
     <div className="settings-page">
       <h2>Atajos de teclado</h2>
-      <dl className="shortcut-list">
-        {SHORTCUTS.map(([keys, action]) => (
-          <div key={keys} className="shortcut-row">
-            <dt>{action}</dt>
-            <dd>
-              <Kbd>{keys}</Kbd>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <ShortcutList items={SHORTCUTS} />
+      <h3>En la búsqueda (⌘K)</h3>
+      <ShortcutList items={ACTION_SHORTCUTS} />
       <p className="settings-help">
         Dentro de la terminal, las teclas van a Claude: ⌘K y ⌘P siguen funcionando porque Jig las toma antes.
       </p>

@@ -11,6 +11,7 @@ import { startPortsWatcher, useTunnels } from "./ports";
 import { startHarnessWatch } from "./harness/store";
 import { reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
+import { togglePaletteActions } from "./palette/actionsBridge";
 import { orderedProjects } from "./sidebar/Sidebar";
 import { tabsOf, useJig } from "./store";
 
@@ -57,8 +58,10 @@ export function useGlobalHotkeys(): void {
 
       const key = e.key.toLowerCase();
       if (key === "k" && !e.shiftKey) {
-        if (s.isPaletteOpen) s.closePalette();
-        else s.openPalette("all");
+        // Con la paleta abierta, ⌘K abre las acciones del ítem elegido (Raycast); si no tiene, la cierra.
+        if (s.isPaletteOpen) {
+          if (!togglePaletteActions()) s.closePalette();
+        } else s.openPalette("all");
         return handled();
       }
       if (key === "f" && e.shiftKey) {
