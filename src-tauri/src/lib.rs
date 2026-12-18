@@ -171,7 +171,10 @@ pub fn run() {
             sessions::claude_chats,
             tasks::detect_tasks,
             fs::read_file,
-            fs::write_file
+            fs::write_file,
+            fs::create_path,
+            fs::rename_path,
+            fs::trash_path
         ])
         .build(tauri::generate_context!())
         .expect("error al iniciar Jig")
