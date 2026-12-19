@@ -179,8 +179,15 @@
   width: 20px;
   height: 20px;
 }
+/* El personaje mide 24 px en una columna de 20: sobresale 2 px por lado para que los
+   nombres de bots y proyectos sigan alineados. */
 .row-icon.is-bot {
   color: var(--text-3);
+}
+.row-icon.is-bot .bot-face {
+  margin: -2px;
+  /* bot-avatars deja aire abajo para los saltos: sin esto la cara queda alta. */
+  transform: translateY(3px);
 }
 /* Te necesita o terminó: el nombre sube de tono. */
 .project-row:is(.is-permission, .is-question, .is-done) {

@@ -18,8 +18,6 @@
 /* El canvas es más grande que su lugar (para que un salto no se corte): no debe tapar clics. */
 .bot-face {
   flex: none;
-  width: 48px;
-  height: 48px;
   pointer-events: none;
 }
 .bot-header-title {

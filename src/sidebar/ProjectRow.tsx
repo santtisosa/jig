@@ -4,7 +4,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
 import { STATE_LABEL, useAgentState } from "../agentState";
-import { BotIcon, botIconKey } from "../bots/icons";
+import { BotFace } from "../bots/BotFace";
 import { useGit } from "../gitStore";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
@@ -18,16 +18,16 @@ import { StateGlyph } from "../ui/StateGlyph";
 
 /** Fila de la barra lateral (proyecto o bot) y sus piezas. */
 
-/** Ícono del bot (martillo, pincel…). */
+/** Personaje del bot, de 24 px: se mueve solo mientras trabaja. */
 function BotMark({ project }: { project: Project }) {
   return (
     <span className="row-icon is-bot" aria-hidden>
-      <BotIcon iconKey={botIconKey(project)} />
+      <BotFace bot={project} size={24} isStillUnlessWorking />
     </span>
   );
 }
 
-/** Punto con el color del proyecto (o el de su grupo); los bots llevan su ícono. */
+/** Punto con el color del proyecto (o el de su grupo); los bots llevan su personaje. */
 export function ProjectDot({ project }: { project: Project }) {
   if (project.bot) return <BotMark project={project} />;
   return <ColorDot project={project} />;
