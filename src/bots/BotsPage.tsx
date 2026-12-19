@@ -2,10 +2,11 @@ import { useState } from "react";
 import { ArrowLeft, FilePlus, Plus } from "lucide-react";
 
 import type { Project } from "../api";
-import { ProjectDot, RowDetail } from "../sidebar/ProjectRow";
+import { RowDetail } from "../sidebar/ProjectRow";
 import { useJig } from "../store";
 import { ViewShell } from "../views/ViewShell";
 import { BotEditor } from "./BotEditor";
+import { BotFace } from "./BotFace";
 import { BotMenu } from "./BotMenu";
 import { BotIcon, DEFAULT_BOT_ICON, TEMPLATE_ICONS } from "./icons";
 import { useBotFiles } from "./BotView";
@@ -48,9 +49,7 @@ function BotCard({ bot }: { bot: Project }) {
   return (
     <li className="bot-card">
       <div className="bot-card-top">
-        <span className="bot-header-logo">
-          <ProjectDot project={bot} />
-        </span>
+        <BotFace bot={bot} />
         <div className="bot-header-title">
           <h3 className="truncate">{bot.name}</h3>
           <RowDetail project={bot} hasLabel />

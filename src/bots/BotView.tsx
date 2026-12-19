@@ -4,10 +4,11 @@ import { ArrowDownLeft, ArrowUpRight, MessageSquarePlus, PanelLeftOpen } from "l
 import { loadBot, type Project } from "../api";
 import { relativeTime } from "../lib/time";
 import { usePeers, type PeerRequest, type RequestStatus } from "../peers";
-import { ProjectDot, RowDetail } from "../sidebar/ProjectRow";
+import { RowDetail } from "../sidebar/ProjectRow";
 import { useJig, type BotTab } from "../store";
 import { EmptyState, IconButton } from "../ui/primitives";
 import { BotEditor } from "./BotEditor";
+import { BotFace } from "./BotFace";
 import { BotMenu } from "./BotMenu";
 import "../settings/settings.css";
 import "./bots.css";
@@ -74,9 +75,7 @@ export function BotHeader({ bot }: { bot: Project }) {
             onClick={() => setLayout({ isSidebarOpen: true })}
           />
         )}
-        <span className="bot-header-logo">
-          <ProjectDot project={bot} />
-        </span>
+        <BotFace bot={bot} />
         <div className="bot-header-title" data-tauri-drag-region>
           <h1 className="truncate">{bot.name}</h1>
           <RowDetail project={bot} hasLabel />

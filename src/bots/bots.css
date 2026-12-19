@@ -15,15 +15,12 @@
   gap: var(--s-3);
   min-height: 36px;
 }
-.bot-header-logo .row-icon.is-bot {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-md);
-  background: var(--wash-3);
-}
-.bot-header-logo .row-icon.is-bot svg {
-  width: 18px;
-  height: 18px;
+/* El canvas es más grande que su lugar (para que un salto no se corte): no debe tapar clics. */
+.bot-face {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
 }
 .bot-header-title {
   min-width: 0;
