@@ -53,7 +53,7 @@ function BotCard({ bot }: { bot: Project }) {
         </span>
         <div className="bot-header-title">
           <h3 className="truncate">{bot.name}</h3>
-          <RowDetail project={bot} />
+          <RowDetail project={bot} hasLabel />
         </div>
         <BotMenu bot={bot} />
       </div>

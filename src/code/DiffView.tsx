@@ -9,6 +9,14 @@ import { editorOptions, JIG_THEME, languageOf, releaseDiffModels, type monaco } 
 import { addMentionAction } from "./mention";
 import { useFsChange } from "./useFsChange";
 
+/**
+ * Una sola columna de números: sin esto, la vista en línea deja a la izquierda el margen del
+ * archivo original y pinta de rojo el hueco aunque no se haya borrado nada. Monaco la lee
+ * (diffEditorOptions.js) pero no está en sus tipos. No se usa `compactMode`, que hace lo mismo
+ * pero además ignora "lado a lado" en los cambios simples y no deja desplegar las puntas.
+ */
+const SINGLE_GUTTER = { hideOriginalLineNumbers: true } as monaco.editor.IDiffEditorConstructionOptions;
+
 interface Sides {
   head: string;
   disk: string;
@@ -81,9 +89,7 @@ export function DiffView({ path, rev }: { path: string; rev?: string }) {
         useInlineViewWhenSpaceIsLimited: true,
         hideUnchangedRegions: { enabled: true, contextLineCount: 4, minimumLineCount: 6 },
         renderOverviewRuler: false,
-        // Una sola columna de números. Sin esto, la vista en línea deja a la izquierda el margen
-        // del archivo original y pinta de rojo el hueco aunque no se haya borrado nada.
-        compactMode: true,
+        ...SINGLE_GUTTER,
         lineNumbersMinChars: 3,
         lineDecorationsWidth: 18,
       }}

@@ -24,7 +24,7 @@ export function AgentsNav({ projects }: { projects: Project[] }) {
         <Activity size={15} strokeWidth={1.75} aria-hidden />
         <span>Agentes</span>
         {blocked.length > 0 && (
-          <span className="view-nav-badge is-attention tabular" title={`${blocked.length} te esperan`}>
+          <span className="view-nav-badge is-attention tabular" title={blocked.length === 1 ? "1 te espera" : `${blocked.length} te esperan`}>
             {blocked.length}
           </span>
         )}

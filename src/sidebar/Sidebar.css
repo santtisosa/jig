@@ -19,14 +19,10 @@
 }
 /* Compacta: una línea por proyecto, sin el detalle (rama, cambios…). */
 [data-density="compact"] .project-row {
-  height: 30px;
+  height: 24px;
 }
-[data-density="compact"] .row-detail {
+[data-density="compact"] .project-row .row-detail {
   display: none;
-}
-[data-density="compact"] .row-icon {
-  width: 18px;
-  height: 18px;
 }
 
 .sidebar-top {

@@ -79,7 +79,7 @@ export function BotHeader({ bot }: { bot: Project }) {
         </span>
         <div className="bot-header-title" data-tauri-drag-region>
           <h1 className="truncate">{bot.name}</h1>
-          <RowDetail project={bot} />
+          <RowDetail project={bot} hasLabel />
         </div>
         <div className="header-actions">
           <button type="button" className="btn btn-ghost is-small" onClick={() => restartClaude(bot.name)}>

@@ -243,7 +243,7 @@ export function FileTree({ project }: { project: Project }) {
 
   return (
     <div className="file-tree">
-      <div className="tree-toolbar filter-box">
+      <div className="filter-box">
         <label className="filter-field">
           <Search size={13} strokeWidth={1.75} aria-hidden />
           <input

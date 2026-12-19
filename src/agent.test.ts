@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { bindAgentPty, freshLimits, handleBridgeMsg, reconcileAgent, reportActivity, reportScreen, useAgent, type BridgeMsg } from "./agent";
-import { useJig } from "./store";
+import { shownTerminal, useJig } from "./store";
 
 describe("estado esperando tu respuesta", () => {
   it("un diálogo pone 'waiting' con su título y los redibujos no lo pisan", () => {
@@ -48,6 +48,13 @@ const status = (pty: number): BridgeMsg => ({
 });
 
 describe("estado real de Claude", () => {
+  it("la configuración de un bot tapa su terminal: ahí también avisa", () => {
+    const at = { route: "workspace" as const, activeProject: "Bot" };
+    expect(shownTerminal({ ...at, botTab: {} })).toBe("Bot");
+    expect(shownTerminal({ ...at, botTab: { Bot: "config" } })).toBeNull();
+    expect(shownTerminal({ ...at, route: "agents", botTab: {} })).toBeNull();
+  });
+
   it("un permiso del proyecto activo avisa si estás en otra vista", () => {
     bindAgentPty(40, "r0");
     const before = useJig.getState();

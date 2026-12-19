@@ -373,7 +373,7 @@ export const useJig = create<JigState>()(
         set((s) => ({
           codeView: "search",
           route: "workspace",
-          layout: { ...s.layout, isCodeOpen: true },
+          layout: { ...s.layout, isCodeOpen: true, isListCollapsed: false },
           searchSeq: s.searchSeq + 1,
         })),
       paletteMode: "all",
@@ -416,7 +416,7 @@ export const useJig = create<JigState>()(
             ? s.collapsedGroups.filter((g) => g !== group)
             : [...s.collapsedGroups, group],
         })),
-      // Elegir una sección (pestaña, ⌘⇧F, "Mostrar en el árbol") es pedir ver la lista.
+      // Elegir una sección (pestaña, "Mostrar en el árbol") es pedir ver la lista.
       setCodeView: (codeView) =>
         set((s) => ({ codeView, layout: { ...s.layout, isListCollapsed: false } })),
       openTab: (project, tab) =>
@@ -494,6 +494,15 @@ export const useJig = create<JigState>()(
     },
   ),
 );
+
+/**
+ * Proyecto cuya terminal está a la vista. `null` en Agentes, Harness o Ajustes, y también con
+ * Actividad o Configuración de un bot encima: tapan su terminal.
+ */
+export function shownTerminal(s: Pick<JigState, "route" | "activeProject" | "botTab">): string | null {
+  if (s.route !== "workspace" || !s.activeProject) return null;
+  return (s.botTab[s.activeProject] ?? "work") === "work" ? s.activeProject : null;
+}
 
 /** Las terminales abiertas de todos los proyectos, como texto comparable. */
 export function splitPanes(splits: JigState["splits"]): string {

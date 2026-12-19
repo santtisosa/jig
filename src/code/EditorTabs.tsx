@@ -68,7 +68,8 @@ function useHiddenTabs(strip: React.RefObject<HTMLDivElement | null>, tabs: Open
       (entries) =>
         setHidden((prev) => {
           const changed = new Map(entries.map((e) => [(e.target as HTMLElement).dataset.tab ?? "", e.intersectionRatio < 0.98]));
-          return tabs.map((t) => t.path).filter((p) => changed.get(p) ?? prev.includes(p));
+          // La activa nunca va en +N: aunque no entre entera, es la que estás viendo.
+          return tabs.map((t) => t.path).filter((p) => p !== active && (changed.get(p) ?? prev.includes(p)));
         }),
       { root: el, threshold: 0.98 },
     );

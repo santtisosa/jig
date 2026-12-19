@@ -11,7 +11,7 @@ import { checkpointCreate, errorText } from "./api";
 import { isGitPush, watchCiAfterPush } from "./ciWatch";
 import { useGit } from "./gitStore";
 import { parseInstant } from "./lib/time";
-import { useJig } from "./store";
+import { shownTerminal, useJig } from "./store";
 import { claudeForeground } from "./terminal/registry";
 
 /**
@@ -124,13 +124,9 @@ async function notify(project: string, body = "Claude terminó y está esperando
   }
 }
 
-/** Proyecto cuya terminal está a la vista: en Agentes, Harness o Ajustes no se ve ninguna. */
-const shownProject = (s: ReturnType<typeof useJig.getState>): string | null =>
-  s.route === "workspace" ? s.activeProject : null;
-
 /** ¿Estás mirando la terminal de `project` ahora? Entonces no hace falta avisarte. */
 function isWatched(project: string): boolean {
-  return shownProject(useJig.getState()) === project && document.hasFocus();
+  return shownTerminal(useJig.getState()) === project && document.hasFocus();
 }
 
 function finish(project: string): void {
@@ -537,8 +533,8 @@ export function watchFocusLoss(): () => void {
     useAgent.getState().setStatus(project, "attention");
   };
   const unsubscribe = useJig.subscribe((s, prev) => {
-    const before = shownProject(prev);
-    if (before && shownProject(s) !== before) raise(before);
+    const before = shownTerminal(prev);
+    if (before && shownTerminal(s) !== before) raise(before);
   });
   const onBlur = () => {
     const active = useJig.getState().activeProject;

@@ -15,7 +15,7 @@ import { reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { togglePaletteActions } from "./palette/actionsBridge";
 import { orderedProjects } from "./sidebar/Sidebar";
-import { clamp, DEFAULT_FONT_SIZE, LIMITS, tabsOf, useJig } from "./store";
+import { clamp, DEFAULT_FONT_SIZE, LIMITS, shownTerminal, tabsOf, useJig } from "./store";
 
 /** Mismo nombre que `menu::MENU_EVENT` en Rust. */
 const MENU_EVENT = "jig://menu";
@@ -58,8 +58,8 @@ export function useGlobalHotkeys(): void {
       }
       // Nadie tiene el foco (clic en un botón, paleta cerrada, vuelta de otra vista): a la terminal.
       // No con Actividad/Configuración de un bot encima: taparían la terminal que recibe la tecla.
-      const isTerminalInView = !s.activeProject || (s.botTab[s.activeProject] ?? "work") === "work";
-      if (sendKeyToTerminal(e, s.route === "workspace" && !s.isPaletteOpen && isTerminalInView)) return;
+      const isTerminalInView = s.route === "workspace" && (!s.activeProject || shownTerminal(s) !== null);
+      if (sendKeyToTerminal(e, !s.isPaletteOpen && isTerminalInView)) return;
       if (!e.metaKey || e.altKey || e.ctrlKey) return;
 
       const key = e.key.toLowerCase();
@@ -203,11 +203,11 @@ export function useGlobalHotkeys(): void {
   // Mirar un proyecto (o volver a la ventana sobre él) apaga su aviso de "te necesita".
   useEffect(() => {
     const clear = () => {
-      const { activeProject, route } = useJig.getState();
-      if (activeProject && route === "workspace" && document.hasFocus()) acknowledge(activeProject);
+      const shown = shownTerminal(useJig.getState());
+      if (shown && document.hasFocus()) acknowledge(shown);
     };
     const unsubscribe = useJig.subscribe((s, prev) => {
-      if (s.activeProject !== prev.activeProject || s.route !== prev.route) clear();
+      if (shownTerminal(s) !== shownTerminal(prev)) clear();
     });
     window.addEventListener("focus", clear);
     return () => {

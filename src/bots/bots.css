@@ -19,6 +19,7 @@
   width: 32px;
   height: 32px;
   border-radius: var(--r-md);
+  background: var(--wash-3);
 }
 .bot-header-logo .row-icon.is-bot svg {
   width: 18px;
@@ -27,6 +28,10 @@
 .bot-header-title {
   min-width: 0;
   display: grid;
+}
+/* Debajo del nombre, el estado va contra la izquierda. */
+.bot-header-title .row-detail {
+  justify-content: flex-start;
 }
 .bot-header-title h1 {
   margin: 0;

@@ -3,7 +3,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
-import { useAgentState } from "../agentState";
+import { STATE_LABEL, useAgentState } from "../agentState";
 import { BotIcon, botIconKey } from "../bots/icons";
 import { useGit } from "../gitStore";
 import { useGithub } from "../github";
@@ -106,8 +106,14 @@ function ProjectFact({ project }: { project: Project }) {
   return null;
 }
 
+interface RowDetailProps {
+  project: Project;
+  /** En la página y la vista de un bot: dice también "En reposo" o "Sin abrir". */
+  hasLabel?: boolean;
+}
+
 /** A la derecha del nombre: una palabra sobre el estado o, con el agente libre, un dato del proyecto. */
-export function RowDetail({ project }: { project: Project }) {
+export function RowDetail({ project, hasLabel = false }: RowDetailProps) {
   const state = useAgentState(project.name);
   const reason = useAgent((s) => s.reason[project.name]);
   const queued = usePeers((s) => s.queue[project.name]?.length ?? 0);
@@ -134,7 +140,7 @@ export function RowDetail({ project }: { project: Project }) {
     default:
       return (
         <span className="row-detail">
-          <ProjectFact project={project} />
+          {hasLabel ? STATE_LABEL[state] : <ProjectFact project={project} />}
         </span>
       );
   }
