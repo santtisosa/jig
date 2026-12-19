@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { bindAgentPty, freshLimits, handleBridgeMsg, reconcileAgent, reportActivity, reportScreen, useAgent, type BridgeMsg } from "./agent";
+import { useJig } from "./store";
 
 describe("estado esperando tu respuesta", () => {
   it("un diálogo pone 'waiting' con su título y los redibujos no lo pisan", () => {
@@ -47,6 +48,15 @@ const status = (pty: number): BridgeMsg => ({
 });
 
 describe("estado real de Claude", () => {
+  it("un permiso del proyecto activo avisa si estás en otra vista", () => {
+    bindAgentPty(40, "r0");
+    const before = useJig.getState();
+    useJig.setState({ activeProject: "r0", route: "agents" });
+    handleBridgeMsg({ ...event(40, "notification"), message: "Claude needs your permission to use Bash" } as BridgeMsg);
+    expect(useAgent.getState().status.r0).toBe("attention");
+    useJig.setState({ activeProject: before.activeProject, route: before.route });
+  });
+
   it("un 'stop' repetido al reabrir Jig no avisa ni inventa la hora del fin", () => {
     bindAgentPty(41, "r1");
     handleBridgeMsg(event(41, "stop"), true);

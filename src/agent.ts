@@ -6,6 +6,7 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 
+import { needOf } from "./agentState";
 import { checkpointCreate, errorText } from "./api";
 import { isGitPush, watchCiAfterPush } from "./ciWatch";
 import { useGit } from "./gitStore";
@@ -123,12 +124,21 @@ async function notify(project: string, body = "Claude terminó y está esperando
   }
 }
 
+/** Proyecto cuya terminal está a la vista: en Agentes, Harness o Ajustes no se ve ninguna. */
+const shownProject = (s: ReturnType<typeof useJig.getState>): string | null =>
+  s.route === "workspace" ? s.activeProject : null;
+
+/** ¿Estás mirando la terminal de `project` ahora? Entonces no hace falta avisarte. */
+function isWatched(project: string): boolean {
+  return shownProject(useJig.getState()) === project && document.hasFocus();
+}
+
 function finish(project: string): void {
   quietTimers.delete(project);
   const startedAt = workStarted.get(project) ?? Date.now();
   workStarted.delete(project);
-  const { activeProject, prefs } = useJig.getState();
-  const isWatching = activeProject === project && document.hasFocus();
+  const { prefs } = useJig.getState();
+  const isWatching = isWatched(project);
   const didRealWork = Date.now() - startedAt - QUIET_MS >= MIN_WORK_MS;
   if (didRealWork) {
     useAgent.setState((s) => ({ lastTurnEnd: { ...s.lastTurnEnd, [project]: Date.now() } }));
@@ -275,12 +285,12 @@ export function renameAgent(from: string, to: string): void {
   if (status) useAgent.getState().setStatus(to, status);
 }
 
-/** Dock: cuántos proyectos te están esperando (sin número si ninguno). */
+/** Dock: cuántos agentes están frenados por vos. Un turno terminado avisa, pero no suma. */
 export function syncDockBadge(): () => void {
   if (!("__TAURI_INTERNALS__" in window)) return () => {};
   let last = 0;
   return useAgent.subscribe((s) => {
-    const waiting = Object.values(s.status).filter((st) => st === "attention" || st === "waiting").length;
+    const waiting = Object.entries(s.status).filter(([name, st]) => needOf(st, s.reason[name]) !== null).length;
     if (waiting === last) return;
     last = waiting;
     try {
@@ -374,8 +384,8 @@ const pendingWhileWatching = new Set<string>();
 
 /** Claude avisa "necesita permiso" o "te espera": siempre es para vos. */
 function needsYou(project: string, message: string | null): void {
-  const { activeProject, prefs } = useJig.getState();
-  const isWatching = activeProject === project && document.hasFocus();
+  const { prefs } = useJig.getState();
+  const isWatching = isWatched(project);
   setReason(project, message);
   if (isWatching) {
     // Si te vas sin contestar, el aviso aparece igual (ver watchFocusLoss).
@@ -436,8 +446,8 @@ function onEvent(project: string, event: string, message: string | null, isRepla
     return;
   }
   useAgent.setState((s) => ({ lastTurnEnd: { ...s.lastTurnEnd, [project]: Date.now() } }));
-  const { activeProject, prefs } = useJig.getState();
-  if (activeProject === project && document.hasFocus()) {
+  const { prefs } = useJig.getState();
+  if (isWatched(project)) {
     useAgent.getState().setStatus(project, "idle");
     return;
   }
@@ -519,7 +529,7 @@ export function reconcileAgents(): void {
 
 /**
  * Un permiso pedido mientras mirabas el proyecto no avisa. Si te vas a otro
- * proyecto (o a otra app) sin contestar, se marca como "te espera".
+ * proyecto, a otra vista o a otra app sin contestar, se marca como "te espera".
  */
 export function watchFocusLoss(): () => void {
   const raise = (project: string) => {
@@ -527,7 +537,8 @@ export function watchFocusLoss(): () => void {
     useAgent.getState().setStatus(project, "attention");
   };
   const unsubscribe = useJig.subscribe((s, prev) => {
-    if (prev.activeProject && s.activeProject !== prev.activeProject) raise(prev.activeProject);
+    const before = shownProject(prev);
+    if (before && shownProject(s) !== before) raise(before);
   });
   const onBlur = () => {
     const active = useJig.getState().activeProject;
