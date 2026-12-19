@@ -32,6 +32,7 @@ import { ACCENT_HUE } from "../appearance";
 import { TERMINAL_FONTS, terminalTheme } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
 import { macEditSequence } from "./macKeys";
+import { selectedText } from "./copyText";
 import { keepMouseForSelection } from "./mouseOverride";
 import { detectWaiting } from "./waitingPrompt";
 
@@ -251,6 +252,14 @@ export function TerminalPane({
         });
     };
     host.addEventListener("paste", onPaste, true);
+    // ⌘C: el texto como se ve, no como lo guarda xterm (ver copyText.ts). Captura = antes que él.
+    const onCopy = (e: ClipboardEvent) => {
+      if (!e.clipboardData || !term.hasSelection() || !term.element?.contains(e.target as Node)) return;
+      e.clipboardData.setData("text/plain", selectedText(term, Boolean(agentRef.current)));
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    host.addEventListener("copy", onCopy, true);
     // herdr pide el mouse: sin esto, arrastrar no selecciona texto.
     const mouse = keepMouseForSelection(term, (data) => {
       if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
@@ -423,6 +432,7 @@ export function TerminalPane({
       unregister();
       fileLinks.dispose();
       host.removeEventListener("paste", onPaste, true);
+      host.removeEventListener("copy", onCopy, true);
       host.removeEventListener(DROP_EVENT, onDrop);
       mouse.dispose();
       observer.disconnect();
