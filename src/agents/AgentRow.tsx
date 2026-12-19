@@ -9,7 +9,7 @@ import { relativeTime, shortAgo } from "../lib/time";
 import { usePeers } from "../peers";
 import { ProjectDot } from "../sidebar/ProjectRow";
 import { useJig } from "../store";
-import { StateGlyph } from "../ui/StateGlyph";
+import { AgentGlyph } from "./AgentGlyph";
 
 /** Los mismos umbrales que usa el indicador de contexto del proyecto. */
 const CONTEXT_WARN = 70;
@@ -67,7 +67,7 @@ export function AgentRow({ project, state, now }: AgentRowProps) {
       className={`agent-row ${isBlocked(state) ? "is-blocked" : `is-${state}`}`}
       title={meter?.model ?? undefined}
     >
-      <StateGlyph state={state} />
+      <AgentGlyph state={state} />
       <span className="agent-who">
         <ProjectDot project={project} />
         {/* Botón estirado: toda la fila lleva a la terminal, con un nombre accesible corto. */}

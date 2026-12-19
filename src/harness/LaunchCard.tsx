@@ -5,6 +5,7 @@ import { errorText, harnessStart, type Project } from "../api";
 import { useGit } from "../gitStore";
 import { useJig } from "../store";
 import { AsciiSpinner } from "../ui/Ascii";
+import { MetalRing } from "../ui/MetalRing";
 import { toast } from "../ui/toast";
 import { Card } from "../views/ViewShell";
 import { addAutomation } from "./AutomationsCard";
@@ -156,6 +157,7 @@ export function LaunchCard() {
     }
   };
 
+  const canLaunch = !isBusy && prompt.trim() !== "" && !!project;
   return (
     <Card className={`launch-card ${isOpen ? "is-open" : ""}`}>
       {isOpen && (
@@ -247,17 +249,19 @@ export function LaunchCard() {
             ))}
           </select>
         )}
-        <button type="button" className="btn btn-primary launch-go" onClick={() => void launch()} disabled={isBusy || !prompt.trim() || !project}>
-          {isBusy ? (
-            <AsciiSpinner label="Lanzando" />
-          ) : repeat === "no" ? (
-            <Rocket size={13} strokeWidth={1.75} aria-hidden />
-          ) : (
-            <CalendarClock size={13} strokeWidth={1.75} aria-hidden />
-          )}
-          {repeat === "no" ? "Lanzar" : "Programar"}
-          <kbd className="kbd">⌘↵</kbd>
-        </button>
+        <MetalRing className="launch-go" isOn={canLaunch}>
+          <button type="button" className="btn btn-primary" onClick={() => void launch()} disabled={!canLaunch}>
+            {isBusy ? (
+              <AsciiSpinner label="Lanzando" />
+            ) : repeat === "no" ? (
+              <Rocket size={13} strokeWidth={1.75} aria-hidden />
+            ) : (
+              <CalendarClock size={13} strokeWidth={1.75} aria-hidden />
+            )}
+            {repeat === "no" ? "Lanzar" : "Programar"}
+            <kbd className="kbd">⌘↵</kbd>
+          </button>
+        </MetalRing>
       </div>}
     </Card>
   );

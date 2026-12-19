@@ -119,6 +119,8 @@
 }
 .launch-go {
   margin-left: auto;
+}
+.launch-go .btn {
   height: 30px;
 }
 .launch-go .kbd {

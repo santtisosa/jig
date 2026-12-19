@@ -6,8 +6,9 @@ import { freshLimits, useAgent } from "../agent";
 import { useAgentStates, type AgentState } from "../agentState";
 import { parseInstant, relativeTime, shortAgo, useNow } from "../lib/time";
 import { useJig } from "../store";
-import { StateGlyph, type GlyphState } from "../ui/StateGlyph";
+import type { GlyphState } from "../ui/StateGlyph";
 import { ViewShell } from "../views/ViewShell";
+import { AgentGlyph } from "./AgentGlyph";
 import { AgentRow } from "./AgentRow";
 import "./agents.css";
 
@@ -99,7 +100,7 @@ function BackgroundAgents() {
           const { glyph, label } = BG_STATE[a.state ?? ""] ?? { glyph: "idle", label: a.state ?? "Sin estado" };
           return (
             <li key={a.id} className="agent-row">
-              <StateGlyph state={glyph} isMuted />
+              <AgentGlyph state={glyph} isMuted />
               <span className="agent-who">
                 <button
                   type="button"

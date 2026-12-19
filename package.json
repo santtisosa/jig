@@ -27,11 +27,13 @@
     "@xterm/xterm": "^6.0.0",
     "lucide-react": "^1.90.0",
     "material-icon-theme": "^5.41.0",
+    "metal-fx": "2.0.11",
     "monaco-editor": "^0.58.0",
     "motion": "^15.0.2",
     "ogl": "^1.0.11",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "thinking-orbs": "^0.3.2",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

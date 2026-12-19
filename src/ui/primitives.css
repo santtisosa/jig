@@ -243,6 +243,22 @@ mark.hl {
   pointer-events: none;
 }
 
+/* Aro de metal: metal-fx pinta el fondo y borra los bordes del botón, así que el hover y
+   el foco de teclado se dibujan en el envoltorio. */
+.metal-ring {
+  transition: background var(--t-fast) var(--ease-out);
+}
+.metal-ring.is-off :is(.metal-fx-canvas, .metal-fx-glow-svg) {
+  opacity: 0;
+}
+.metal-ring:has(.btn:hover:not(:disabled)) {
+  background: oklch(0.33 0 0);
+}
+.metal-ring:has(.btn:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .btn.is-small {
   height: 24px;
   padding: 0 var(--s-2);

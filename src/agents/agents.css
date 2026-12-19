@@ -29,7 +29,7 @@
 .agent-row {
   position: relative;
   display: grid;
-  grid-template-columns: 16px 180px minmax(0, 1fr) 150px 44px 76px 60px;
+  grid-template-columns: 20px 180px minmax(0, 1fr) 150px 44px 76px 60px;
   align-items: center;
   column-gap: 12px;
   min-height: 36px;
@@ -38,6 +38,10 @@
   color: var(--text-3);
   font-size: var(--text-sm);
   transition: background var(--t-fast) var(--ease-out);
+}
+/* El orbe llena los 20 px de la columna; los glifos, de 16, van centrados. */
+.agent-row > .state-glyph {
+  justify-self: center;
 }
 .agent-row:hover {
   background: var(--hovered);
@@ -125,7 +129,7 @@
 }
 @container agents (max-width: 900px) {
   .agent-row {
-    grid-template-columns: 16px 160px minmax(0, 1fr) 44px 60px;
+    grid-template-columns: 20px 160px minmax(0, 1fr) 44px 60px;
   }
   .agent-branch,
   .agent-cost {
