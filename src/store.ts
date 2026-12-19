@@ -54,6 +54,8 @@ export interface Layout {
   codeWidth: number;
   /** Fracción del panel de código que ocupa la lista (Cambios/Archivos). */
   listRatio: number;
+  /** Lista plegada: el editor usa todo el alto. Solo vale con un archivo abierto. */
+  isListCollapsed: boolean;
   isSidebarOpen: boolean;
   isCodeOpen: boolean;
 }
@@ -334,7 +336,8 @@ export const useJig = create<JigState>()(
       layout: {
         sidebarWidth: 248,
         codeWidth: 560,
-        listRatio: 0.38,
+        listRatio: 0.42,
+        isListCollapsed: false,
         isSidebarOpen: true,
         isCodeOpen: true,
       },
@@ -413,7 +416,9 @@ export const useJig = create<JigState>()(
             ? s.collapsedGroups.filter((g) => g !== group)
             : [...s.collapsedGroups, group],
         })),
-      setCodeView: (codeView) => set({ codeView }),
+      // Elegir una sección (pestaña, ⌘⇧F, "Mostrar en el árbol") es pedir ver la lista.
+      setCodeView: (codeView) =>
+        set((s) => ({ codeView, layout: { ...s.layout, isListCollapsed: false } })),
       openTab: (project, tab) =>
         set((s) => {
           const current = s.tabs[project] ?? EMPTY_TABS;

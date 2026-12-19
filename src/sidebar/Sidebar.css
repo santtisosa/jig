@@ -548,6 +548,15 @@ li.has-menu .popover-anchor {
   font-size: var(--text-md);
   text-align: left;
 }
+.bot-menu-item.has-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bot-menu-item.has-icon > :last-child:not(:nth-child(2)) {
+  margin-left: auto;
+}
 .bot-menu-item:hover {
   background: var(--wash-3);
   color: var(--text-1);

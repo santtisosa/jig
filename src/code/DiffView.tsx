@@ -81,6 +81,11 @@ export function DiffView({ path, rev }: { path: string; rev?: string }) {
         useInlineViewWhenSpaceIsLimited: true,
         hideUnchangedRegions: { enabled: true, contextLineCount: 4, minimumLineCount: 6 },
         renderOverviewRuler: false,
+        // Una sola columna de números. Sin esto, la vista en línea deja a la izquierda el margen
+        // del archivo original y pinta de rojo el hueco aunque no se haya borrado nada.
+        compactMode: true,
+        lineNumbersMinChars: 3,
+        lineDecorationsWidth: 18,
       }}
     />
   );

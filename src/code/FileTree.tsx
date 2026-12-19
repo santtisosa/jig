@@ -12,8 +12,8 @@ import { EmptyState, Highlight, IconButton, StatusLetter } from "../ui/primitive
 import { FileMenu, type FileMenuMode, type FileMenuState } from "./FileMenu";
 import { useFsChange } from "./useFsChange";
 
-const INDENT = 12;
-const BASE_PAD = 8;
+const INDENT = 14;
+const BASE_PAD = 4;
 /** Con el teclado, el menú sale debajo de la fila, corrido hasta el nombre. */
 const MENU_INDENT = 24;
 
@@ -54,9 +54,8 @@ function DirChildren({ ctx, path, depth }: { ctx: TreeContext; path: string; dep
       <EmptyState icon={FolderX} title="La carpeta está vacía" />
     );
   }
-  const guide = { "--guide-x": `${pad - INDENT + 6}px` } as React.CSSProperties;
   return (
-    <div className={depth > 0 ? "tree-children has-guide" : "tree-children"} style={guide}>
+    <div>
       {entries.map((entry) => (
         <TreeNode key={entry.path} ctx={ctx} entry={entry} depth={depth} />
       ))}
@@ -102,8 +101,11 @@ function TreeNode({ ctx, entry, depth }: { ctx: TreeContext; entry: DirEntry; de
         )}
         <span className={`tree-name truncate ${kind ? `st-${kind}` : ""}`}>{entry.name}</span>
         {fileKind && <StatusLetter kind={fileKind} />}
-        {dirInfo && (
-          <span className={`dir-dot st-${dirInfo.kind}`} title={`${dirInfo.count} cambios adentro`} aria-label={`${dirInfo.count} cambios adentro`} />
+        {/* Abierta, los cambios ya se ven en sus archivos. */}
+        {dirInfo && !isOpen && (
+          <span className="dir-count tabular" title={`${dirInfo.count} cambios adentro`}>
+            {dirInfo.count}
+          </span>
         )}
       </button>
       {isOpen && <DirChildren ctx={ctx} path={entry.path} depth={depth + 1} />}
@@ -241,8 +243,8 @@ export function FileTree({ project }: { project: Project }) {
 
   return (
     <div className="file-tree">
-      <div className="tree-toolbar">
-        <label className="filter-box">
+      <div className="tree-toolbar filter-box">
+        <label className="filter-field">
           <Search size={13} strokeWidth={1.75} aria-hidden />
           <input
             value={query}
