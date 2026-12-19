@@ -1,9 +1,9 @@
 import { useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Bot, ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 
 import type { Project } from "../api";
-import { useAgent } from "../agent";
+import { GroupAlarm } from "../sidebar/GroupAlarm";
 import { ProjectRow } from "../sidebar/ProjectRow";
 import { useJig } from "../store";
 import { BotMenu } from "./BotMenu";
@@ -11,64 +11,46 @@ import { BotMenu } from "./BotMenu";
 /** Clave de «Bots» en collapsedGroups; no choca con un grupo real con ese nombre. */
 const BOTS_GROUP = "__bots__";
 
-/** «Bots» en la nav de vistas: abre la página, cuenta los que trabajan o te necesitan y se despliega. */
+/** Bots, al final de la lista como en los atajos ⌘1…⌘9. El título abre la página. */
 export function BotsNav({ bots, indexOf }: { bots: Project[]; indexOf: (p: Project) => number }) {
   const isActive = useJig((s) => s.route === "bots");
   const openView = useJig((s) => s.openView);
   const setCreatingBot = useJig((s) => s.setCreatingBot);
   const isCollapsed = useJig((s) => s.collapsedGroups.includes(BOTS_GROUP));
   const toggleGroup = useJig((s) => s.toggleGroup);
-  const statuses = useAgent((s) => s.status);
-  const reasons = useAgent((s) => s.reason);
-  const working = bots.filter((b) => statuses[b.name] === "working").length;
-  // Te necesitan = un diálogo o un permiso. Un turno terminado (attention sin motivo) no:
-  // un bot termina pedidos en segundo plano todo el tiempo.
-  const needsYou = bots.filter(
-    (b) => statuses[b.name] === "waiting" || (statuses[b.name] === "attention" && reasons[b.name]),
-  ).length;
 
   return (
-    <section className="bots-nav" aria-label="Bots">
-      <div className={`view-nav-item bots-nav-head ${isActive ? "is-active" : ""}`}>
+    <motion.section layout="position" className="group" aria-label="Bots">
+      <div className={`group-header is-bar ${isActive ? "is-active" : ""}`}>
         <button
           type="button"
-          className="bots-nav-open"
+          className="group-open"
           onClick={() => {
             setCreatingBot(false);
             openView("bots");
           }}
           aria-current={isActive ? "page" : undefined}
         >
-          <Bot size={15} strokeWidth={1.75} aria-hidden />
-          <span>Bots</span>
+          Bots
         </button>
-        {needsYou > 0 && (
-          <span className="view-nav-badge is-attention tabular" title="Te necesitan">
-            {needsYou}
-          </span>
-        )}
-        {working > 0 && (
-          <span className="view-nav-badge tabular" title="Trabajando">
-            {working}
-          </span>
-        )}
+        {isCollapsed && <GroupAlarm members={bots} />}
+        <button type="button" className="group-action" onClick={() => setCreatingBot(true)} aria-label="Nuevo bot">
+          <Plus size={14} strokeWidth={2} aria-hidden />
+        </button>
         <button
           type="button"
-          className="bots-nav-toggle"
+          className="group-action"
           onClick={() => toggleGroup(BOTS_GROUP)}
           aria-expanded={!isCollapsed}
           aria-label={isCollapsed ? "Mostrar bots" : "Ocultar bots"}
         >
           <ChevronRight size={13} strokeWidth={2} className={`chevron ${isCollapsed ? "" : "is-open"}`} aria-hidden />
         </button>
-        <button type="button" className="bots-nav-add" onClick={() => setCreatingBot(true)} aria-label="Nuevo bot">
-          <Plus size={14} strokeWidth={2} aria-hidden />
-        </button>
       </div>
       <AnimatePresence initial={false}>
         {!isCollapsed && (
           <motion.ul
-            className="project-list bots-nav-list"
+            className="project-list"
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
@@ -79,7 +61,7 @@ export function BotsNav({ bots, indexOf }: { bots: Project[]; indexOf: (p: Proje
           </motion.ul>
         )}
       </AnimatePresence>
-    </section>
+    </motion.section>
   );
 }
 

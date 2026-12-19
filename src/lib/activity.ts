@@ -43,21 +43,14 @@ export function elapsed(sinceMs: number, now = Date.now()): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** Claude muestra un diálogo y espera que elijas (título del diálogo si se leyó). */
-export function waitingLabel(title: string | null | undefined): string {
-  return title ? `Esperando tu respuesta · ${title}` : "Esperando tu respuesta";
+/** Qué te pide, en pocas palabras: "Usar Bash" o la pregunta del diálogo. */
+export function needText(reason: string | null | undefined): string {
+  if (!reason) return "Esperando tu respuesta";
+  const permission = /permission to use (.+)$/i.exec(reason);
+  return permission ? `Usar ${permission[1]}` : reason;
 }
 
 /** Turno en curso sin herramienta: con hooks es pensar de verdad; sin hooks solo se ve salida. */
 export function idleWorkLabel(isHooked: boolean): string {
   return isHooked ? "Pensando…" : "Con actividad";
 }
-
-/** "Claude needs your permission to use Bash" → "Pide permiso: Bash". */
-export function shortReason(message: string): string {
-  const permission = /permission to use (.+)$/i.exec(message);
-  if (permission) return `Pide permiso: ${permission[1]}`;
-  if (/waiting for your input/i.test(message)) return "Te está esperando";
-  return message;
-}
-

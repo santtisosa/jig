@@ -1,0 +1,65 @@
+/* Estado de un agente: un glifo de 16 px. La forma lo distingue; el color solo acompaña. */
+.state-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+.state-glyph b {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  background: var(--accent);
+  color: oklch(0.99 0.005 var(--accent-h));
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  /* Aparece con resorte y late dos veces: llama la atención sin cansar. */
+  animation:
+    state-in var(--t-slow) var(--ease-spring),
+    state-ping 1.6s var(--ease-out) var(--t-slow) 2;
+}
+.state-glyph.is-permission b {
+  border-radius: 4px;
+}
+.state-glyph.is-question b {
+  border-radius: 50%;
+}
+/* Fuera de Jig: espera, pero no suma al contador. */
+.state-glyph.is-muted b {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+  color: var(--text-2);
+  animation: none;
+}
+.state-glyph.is-working {
+  color: var(--accent-text);
+}
+.state-glyph.is-done {
+  color: var(--success);
+}
+.state-glyph.is-failed {
+  color: var(--danger);
+}
+@keyframes state-ping {
+  from {
+    box-shadow: 0 0 0 0 oklch(0.7 0.17 var(--accent-h) / 0.5);
+  }
+  to {
+    box-shadow: 0 0 0 8px oklch(0.7 0.17 var(--accent-h) / 0);
+  }
+}
+@keyframes state-in {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state-glyph b {
+    animation: none;
+  }
+}

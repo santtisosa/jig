@@ -1,77 +1,63 @@
-import { AnimatePresence, motion } from "motion/react";
-import { Activity, ChevronRight } from "lucide-react";
+import { Activity } from "lucide-react";
 
 import type { Project } from "../api";
-import { useAgent, type AgentStatus } from "../agent";
-import { ProjectRow } from "../sidebar/ProjectRow";
+import { useAgent } from "../agent";
+import { isBlocked, STATE_LABEL, useAgentStates, type AgentState } from "../agentState";
+import { needText } from "../lib/activity";
 import { useJig } from "../store";
+import { StateGlyph } from "../ui/StateGlyph";
 
-/** Clave de «Agentes» en collapsedGroups; no choca con un grupo real con ese nombre. */
-const AGENTS_GROUP = "__agentes__";
-
-/** Orden de la lista: primero los que te esperan, después los que trabajan. */
-const RANK: Record<AgentStatus, number> = { waiting: 0, attention: 1, working: 2, idle: 3 };
-
-/** «Agentes» en la nav de vistas: abre la página y se despliega con los agentes activos y qué hace cada uno. */
-export function AgentsNav({ projects, indexOf }: { projects: Project[]; indexOf: (p: Project) => number }) {
+/** «Agentes» en la nav: cuántos te frenan (proyectos y bots) y, debajo, cuáles y qué quieren. */
+export function AgentsNav({ projects }: { projects: Project[] }) {
   const isActive = useJig((s) => s.route === "agents");
   const openView = useJig((s) => s.openView);
-  const isCollapsed = useJig((s) => s.collapsedGroups.includes(AGENTS_GROUP));
-  const toggleGroup = useJig((s) => s.toggleGroup);
-  const statuses = useAgent((s) => s.status);
-  const statusOf = (p: Project): AgentStatus => statuses[p.name] ?? "idle";
-  const active = projects
-    .filter((p) => statusOf(p) !== "idle")
-    .sort((a, b) => RANK[statusOf(a)] - RANK[statusOf(b)]);
-  const working = active.filter((p) => statusOf(p) === "working").length;
-  const waiting = active.length - working;
-
+  const stateOf = useAgentStates();
+  const blocked = projects.filter((p) => isBlocked(stateOf(p.name)));
   return (
-    <section className="bots-nav" aria-label="Agentes">
-      <div className={`view-nav-item bots-nav-head ${isActive ? "is-active" : ""}`}>
-        <button
-          type="button"
-          className="bots-nav-open"
-          onClick={() => openView("agents")}
-          aria-current={isActive ? "page" : undefined}
-        >
-          <Activity size={15} strokeWidth={1.75} aria-hidden />
-          <span>Agentes</span>
-        </button>
-        {waiting > 0 && (
-          <span className="view-nav-badge is-attention tabular" title="Te esperan">
-            {waiting}
+    <section aria-label="Agentes">
+      <button
+        type="button"
+        className={`view-nav-item ${isActive ? "is-active" : ""}`}
+        onClick={() => openView("agents")}
+        aria-current={isActive ? "page" : undefined}
+      >
+        <Activity size={15} strokeWidth={1.75} aria-hidden />
+        <span>Agentes</span>
+        {blocked.length > 0 && (
+          <span className="view-nav-badge is-attention tabular" title={`${blocked.length} te esperan`}>
+            {blocked.length}
           </span>
         )}
-        {working > 0 && (
-          <span className="view-nav-badge tabular" title="Trabajando">
-            {working}
-          </span>
-        )}
-        <button
-          type="button"
-          className="bots-nav-toggle"
-          onClick={() => toggleGroup(AGENTS_GROUP)}
-          aria-expanded={!isCollapsed}
-          aria-label={isCollapsed ? "Mostrar agentes activos" : "Ocultar agentes activos"}
-        >
-          <ChevronRight size={13} strokeWidth={2} className={`chevron ${isCollapsed ? "" : "is-open"}`} aria-hidden />
-        </button>
-      </div>
-      <AnimatePresence initial={false}>
-        {!isCollapsed && active.length > 0 && (
-          <motion.ul
-            className="project-list bots-nav-list agents-nav-list"
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
-          >
-            {active.map((p) => (
-              <ProjectRow key={p.name} project={p} index={indexOf(p)} />
-            ))}
-          </motion.ul>
-        )}
-      </AnimatePresence>
+      </button>
+      {blocked.length > 0 && (
+        <ul className="project-list agents-inbox">
+          {blocked.map((p) => (
+            <InboxRow key={p.name} project={p} state={stateOf(p.name)} />
+          ))}
+        </ul>
+      )}
     </section>
+  );
+}
+
+/** Uno que te espera: el glifo va primero porque acá lo que importa es qué quiere. */
+function InboxRow({ project, state }: { project: Project; state: AgentState }) {
+  const activate = useJig((s) => s.activate);
+  const reason = useAgent((s) => s.reason[project.name]);
+  return (
+    <li>
+      <button
+        type="button"
+        className="project-row"
+        onClick={() => activate(project.name)}
+        title={`${STATE_LABEL[state]}${reason ? ` · ${reason}` : ""}`}
+      >
+        <span className="row-icon is-dot">
+          <StateGlyph state={state} />
+        </span>
+        <span className="row-name truncate">{project.name}</span>
+        <span className="inbox-need truncate">{needText(reason)}</span>
+      </button>
+    </li>
   );
 }

@@ -8,7 +8,8 @@ interface ViewShellProps {
   title: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
-  pattern?: "plasma" | "waves" | "rain";
+  /** `null`: sin textura (cuando adentro ya hay cosas que se mueven). */
+  pattern?: "plasma" | "waves" | "rain" | null;
   /** Fija abajo, fuera del scroll (la barra de teclas). */
   footer?: ReactNode;
   children: ReactNode;
@@ -19,7 +20,7 @@ export function ViewShell({ title, subtitle, actions, pattern = "waves", footer,
   return (
     <section className="workspace view" aria-label={title}>
       <header className="view-hero" data-tauri-drag-region>
-        <AsciiGl pattern={pattern} cols={140} rows={5} className="view-hero-art" />
+        {pattern && <AsciiGl pattern={pattern} cols={140} rows={5} className="view-hero-art" />}
         <div className="view-hero-text" data-tauri-drag-region>
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}

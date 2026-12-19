@@ -1,19 +1,20 @@
-import { CircleDashed, CircleX, FileDiff, GitPullRequest } from "lucide-react";
-import { type MouseEvent, type ReactNode } from "react";
+import { CircleDashed, CircleX, GitPullRequest } from "lucide-react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
+import { useAgentState } from "../agentState";
 import { BotIcon, botIconKey } from "../bots/icons";
 import { useGit } from "../gitStore";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
-import { relativeTime, shortAgo } from "../lib/time";
-import { describeActivity, idleWorkLabel, shortReason, waitingLabel } from "../lib/activity";
+import { relativeTime } from "../lib/time";
+import { describeActivity, idleWorkLabel } from "../lib/activity";
 import { usePeers } from "../peers";
 import { portsOf, usePorts } from "../ports";
 import { useJig } from "../store";
-import { AsciiSpinner } from "../ui/Ascii";
+import { StateGlyph } from "../ui/StateGlyph";
 
 /** Fila de la barra lateral (proyecto o bot) y sus piezas. */
 
@@ -36,178 +37,124 @@ function ColorDot({ project }: { project: Project }) {
   const groupColor = useJig(
     (s) => s.config?.groups.find((g) => g.name === project.group)?.color,
   );
+  const isOpened = useJig((s) => s.started.includes(project.name));
   return (
     <span className="row-icon is-dot">
+      {/* Hueco = todavía no lo abriste en esta sesión. */}
       <span
-        className="row-dot"
-        style={{ background: colorOf(project.color ?? groupColor) }}
+        className={`row-dot ${isOpened ? "" : "is-hollow"}`}
+        style={{ "--dot": colorOf(project.color ?? groupColor) } as CSSProperties}
       />
     </span>
   );
-}
-
-/** Estado de la derecha: Claude trabajando / esperándote, o CI fallando/corriendo. */
-function RowStatus({ project }: { project: Project }) {
-  const status = useAgent((s) => s.status[project.name] ?? "idle");
-  const pr = useGithub((s) => s.prs[project.name]?.pr);
-  if (status === "working") return <AsciiSpinner label="Claude trabajando" />;
-  if (status === "attention" || status === "waiting")
-    return (
-      <span
-        className="attention-dot"
-        role="status"
-        aria-label={status === "waiting" ? "Claude espera tu respuesta" : "Claude terminó y te espera"}
-      />
-    );
-  if (pr?.state === "OPEN" && pr.checks === "failing")
-    return (
-      <CircleX
-        size={13}
-        strokeWidth={2.25}
-        className="ci-bad"
-        aria-label={`CI fallando en #${pr.number}`}
-      />
-    );
-  if (pr?.state === "OPEN" && pr.checks === "pending")
-    return (
-      <CircleDashed
-        size={13}
-        strokeWidth={2.25}
-        className="ci-pending"
-        aria-label={`CI corriendo en #${pr.number}`}
-      />
-    );
-  return null;
 }
 
 /** Trabajando: qué hace ahora (herramienta) y cuántos subagentes tiene corriendo. */
 function WorkingDetail({ project }: { project: Project }) {
   const activity = useAgent((s) => s.activity[project.name]);
   const subagents = useAgent((s) => s.subagents[project.name]?.length ?? 0);
+  const servingFor = usePeers((s) => s.servingFor[project.name]);
+  const now = activity ? describeActivity(activity) : idleWorkLabel(isHooked(project.name));
   return (
-    <span
-      className="row-detail is-accent is-working"
-      title={activity ? describeActivity(activity) : undefined}
-    >
-      <span className="truncate">
-        {activity ? describeActivity(activity) : idleWorkLabel(isHooked(project.name))}
-      </span>
-      {subagents > 0 && (
-        <span className="row-subagents tabular">◇ {subagents}</span>
-      )}
+    <span className="row-detail is-accent is-working" title={now}>
+      <span className="truncate">{servingFor ? `Para ${servingFor}` : now}</span>
+      {subagents > 0 && <span className="row-subagents tabular">◇ {subagents}</span>}
     </span>
   );
 }
 
+const DEFAULT_BRANCHES = ["main", "master"];
+
 /**
- * A la derecha del nombre: lo que necesitás saber sin abrir el proyecto. Lo que no entra
- * no se muestra (empezando por el final: el tiempo, el puerto…). Prioridad:
- * Claude trabajando/esperando → rama y cambios → hace cuánto terminó Claude.
+ * Agente libre: un solo dato del proyecto, el que más importa. CI fallando, CI corriendo,
+ * PR abierto, puerto, cambios sin commitear y, si nada de eso, la rama que no es la principal.
  */
-export function RowDetail({ project }: { project: Project }) {
-  const status = useAgent((s) => s.status[project.name] ?? "idle");
-  const reason = useAgent((s) => s.reason[project.name]);
-  const lastTurn = useAgent((s) => s.lastTurnEnd[project.name]);
-  const firstPort = usePorts((s) => portsOf(s.all, project.path)[0]?.port);
+function ProjectFact({ project }: { project: Project }) {
+  const port = usePorts((s) => portsOf(s.all, project.path)[0]?.port);
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const pr = useGithub((s) => s.prs[project.name]?.pr);
-  const isLive = useAgent((s) => s.live[project.name] ?? false);
-  const servingFor = usePeers((s) => s.servingFor[project.name]);
-  const queuedFrom = usePeers((s) => s.queue[project.name]?.[0]?.from);
-  // Pedido de otro agente (jig-send): para quién trabaja, o quién espera turno.
-  if (status === "working" && servingFor) {
-    return (
-      <span className="row-detail is-accent">
-        <span className="truncate">Trabajando para {servingFor}</span>
-      </span>
-    );
-  }
-  // Un diálogo o permiso pendiente se muestra antes: es lo que traba la cola.
-  const isBlockedByYou = status === "waiting" || (status === "attention" && reason);
-  if (queuedFrom && status !== "working" && !isBlockedByYou) {
-    return (
-      <span className="row-detail is-accent">
-        <span className="truncate">Pedido en cola de {queuedFrom}</span>
-      </span>
-    );
-  }
-  if (status === "working") return <WorkingDetail project={project} />;
-  if (status === "waiting") {
-    return (
-      <span className="row-detail is-accent" title={reason}>
-        <span className="truncate">{waitingLabel(reason)}</span>
-      </span>
-    );
-  }
-  if (status === "attention") {
-    return (
-      <span className="row-detail is-accent" title={reason}>
-        <span className="truncate">
-          {reason ? shortReason(reason) : "Terminó · te espera"}
+  if (project.bot) return null;
+  if (pr?.state === "OPEN") {
+    if (pr.checks === "failing")
+      return (
+        <span className="row-fact tabular ci-bad" title={`CI fallando en #${pr.number}`}>
+          <CircleX size={12} strokeWidth={2} aria-hidden /> CI #{pr.number}
         </span>
-      </span>
-    );
-  }
-  const t = repos ? totals(repos) : null;
-  const branch =
-    repos?.length === 1
-      ? repos[0].branch.head
-      : repos && repos.length > 1
-        ? `${repos.length} repos`
-        : null;
-  const parts: React.ReactNode[] = [];
-  // La rama de un bot no dice nada (siempre es la de su carpeta).
-  if (branch && !project.bot)
-    parts.push(
-      <span key="b" className="mono truncate" title={branch}>
-        {branch}
-      </span>,
-    );
-  if (t && t.files > 0) {
-    parts.push(
-      <span key="c" className="tabular row-acc" title={`${t.files} ${t.files === 1 ? "cambio" : "cambios"} sin commitear`}>
-        <FileDiff size={11} strokeWidth={1.75} aria-hidden />
-        {t.files}
-      </span>,
-    );
-  }
-  if (pr?.state === "OPEN")
-    parts.push(
-      <span key="pr" className="tabular row-acc" title={`PR #${pr.number} abierto`}>
-        <GitPullRequest size={11} strokeWidth={1.75} aria-hidden />
-        {pr.number}
-      </span>,
-    );
-  if (firstPort)
-    parts.push(
-      <span key="port" className="mono row-port">
-        :{firstPort}
-      </span>,
-    );
-  // Un bot sin pedido: disponible solo con señal de Claude (hooks o statusline). Sin señal no
-  // se sabe si arranca, se cerró o corre con el puente apagado: se dice eso, no "Arrancando…".
-  if (project.bot) parts.unshift(<span key="free">{isLive ? "Libre" : "Sin señal de Claude"}</span>);
-  if (lastTurn)
-    parts.push(
-      <span key="t" className="tabular" title={`Claude terminó ${relativeTime(lastTurn)}`}>
-        {shortAgo(lastTurn)}
-      </span>,
-    );
-  if (parts.length === 0)
-    return (
-      <span className="row-detail">
-        {repos?.length === 0 && !project.bot ? "sin git" : " "}
-      </span>
-    );
-  return (
-    <span className="row-detail">
-      {parts.map((part, i) => (
-        <span key={i} className="row-detail-part">
-          {part}
+      );
+    if (pr.checks === "pending")
+      return (
+        <span className="row-fact tabular ci-pending" title={`CI corriendo en #${pr.number}`}>
+          <CircleDashed size={12} strokeWidth={2} aria-hidden /> CI #{pr.number}
         </span>
-      ))}
-    </span>
-  );
+      );
+    return (
+      <span className="row-fact tabular" title={`PR #${pr.number} abierto`}>
+        <GitPullRequest size={12} strokeWidth={1.75} aria-hidden /> {pr.number}
+      </span>
+    );
+  }
+  if (port) return <span className="row-fact mono row-port">:{port}</span>;
+  const files = repos ? totals(repos).files : 0;
+  if (files > 0)
+    return (
+      <span className="row-fact tabular" title={`${files} ${files === 1 ? "cambio" : "cambios"} sin commitear`}>
+        ±{files}
+      </span>
+    );
+  const branch = repos?.length === 1 ? repos[0].branch.head : null;
+  if (branch && !DEFAULT_BRANCHES.includes(branch)) return <span className="mono truncate">{branch}</span>;
+  return null;
+}
+
+/** A la derecha del nombre: una palabra sobre el estado o, con el agente libre, un dato del proyecto. */
+export function RowDetail({ project }: { project: Project }) {
+  const state = useAgentState(project.name);
+  const reason = useAgent((s) => s.reason[project.name]);
+  const queued = usePeers((s) => s.queue[project.name]?.length ?? 0);
+  switch (state) {
+    case "working":
+      return <WorkingDetail project={project} />;
+    case "permission":
+    case "question":
+      return (
+        <span className="row-detail is-accent" title={reason}>
+          {state === "permission" ? "Permiso" : "Pregunta"}
+        </span>
+      );
+    case "done":
+      return <span className="row-detail is-done">Terminó</span>;
+    case "queued":
+      return <span className="row-detail">{queued} en cola</span>;
+    case "offline":
+      return (
+        <span className="row-detail" title="La terminal está abierta, pero no llegan avisos de Claude">
+          {queued > 0 ? `${queued} en cola` : "Sin señal"}
+        </span>
+      );
+    default:
+      return (
+        <span className="row-detail">
+          <ProjectFact project={project} />
+        </span>
+      );
+  }
+}
+
+/** Lo que no entra en la fila: ruta, rama, cambios, pedidos en cola y hace cuánto terminó Claude. */
+function useRowTitle(project: Project, shortcut: string | undefined): string {
+  const repos = useGit((s) => s.byProject[project.name]?.repos);
+  const lastTurn = useAgent((s) => s.lastTurnEnd[project.name]);
+  const queued = usePeers((s) => s.queue[project.name]?.length ?? 0);
+  const files = repos ? totals(repos).files : 0;
+  return [
+    shortcut ? `${project.path}  ·  ${shortcut}` : project.path,
+    !project.bot && repos?.length === 1 && `Rama ${repos[0].branch.head}`,
+    files > 0 && `${files} sin commitear`,
+    queued > 0 && `${queued} en cola`,
+    lastTurn && `Claude terminó ${relativeTime(lastTurn)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 interface ProjectRowProps {
@@ -223,24 +170,23 @@ export function ProjectRow({ project, index, children, onContextMenu }: ProjectR
     (s) => s.activeProject === project.name && s.route === "workspace",
   );
   const activate = useJig((s) => s.activate);
-  const shortcut = index < 9 ? `⌘${index + 1}` : undefined;
+  const title = useRowTitle(project, index < 9 ? `⌘${index + 1}` : undefined);
+  const state = useAgentState(project.name);
   return (
     <li className={children ? "has-menu" : undefined} onContextMenu={onContextMenu}>
       <button
         type="button"
-        className={`project-row ${isActive ? "is-active" : ""}`}
+        className={`project-row is-${state} ${isActive ? "is-active" : ""}`}
         onClick={() => activate(project.name)}
         aria-current={isActive ? "page" : undefined}
-        title={shortcut ? `${project.path}  ·  ${shortcut}` : project.path}
+        title={title}
       >
         <ProjectDot project={project} />
         <span className="row-text">
           <span className="row-name truncate">{project.name}</span>
           <RowDetail project={project} />
         </span>
-        <span className="row-meta">
-          <RowStatus project={project} />
-        </span>
+        <StateGlyph state={state} />
       </button>
       {children}
     </li>
