@@ -1,23 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { AVATARS, avatarOf } from "./avatars";
-
-const bots = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Bot ${i}`, bot: true }));
-const all = (list: ReturnType<typeof bots>) => list.map((b) => avatarOf(list, b.name));
+import { avatarOf } from "./avatars";
 
 describe("avatarOf", () => {
-  it("no repite mientras haya personajes libres", () => {
-    const list = bots(AVATARS.length);
-    expect(new Set(all(list)).size).toBe(AVATARS.length);
+  it("las plantillas tienen la suya, sin importar mayúsculas", () => {
+    expect(avatarOf({ name: "Builder" })).toMatchObject({ shape: "hexagon", color: "clay" });
   });
-  it("sumar un bot al final no cambia a los demás", () => {
-    expect(all(bots(12)).slice(0, 11)).toEqual(all(bots(11)));
+  it("sin plantilla sale del nombre, siempre igual", () => {
+    expect(avatarOf({ name: "Ventas" })).toEqual(avatarOf({ name: "Ventas" }));
   });
-  it("con más bots que personajes, repite en vez de trabarse", () => {
-    expect(all(bots(AVATARS.length + 3))).toHaveLength(AVATARS.length + 3);
+  it("lo elegido gana, y un valor desconocido vuelve al de por defecto", () => {
+    const look = avatarOf({ name: "Builder", avatar: { color: "moss", shape: "estrella" } });
+    expect(look.color).toBe("moss");
+    expect(look.shape).toBe("squircle");
   });
-  it("las plantillas tienen el suyo y los proyectos comunes no ocupan lugar", () => {
-    const list = [{ name: "builder" }, ...bots(3), { name: "Revisor", bot: true }, { name: "Builder", bot: true }];
-    expect(avatarOf(list, "Builder")).toBe("mech");
+  it("no devuelve opciones de comportamiento", () => {
+    expect(Object.keys(avatarOf({ name: "x" })).sort()).toEqual(["color", "eyeColor", "eyes", "fill", "shape"]);
   });
 });

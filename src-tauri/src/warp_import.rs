@@ -102,6 +102,7 @@ fn tab_to_project(tab: &WarpTab, groups: &[WarpGroup]) -> Result<Project, String
         extra_panes,
         bot: false,
         icon: None,
+        avatar: None,
     })
 }
 

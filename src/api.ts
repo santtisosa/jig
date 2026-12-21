@@ -17,6 +17,8 @@ export interface Project {
   bot?: boolean;
   /** Ícono del bot: clave de `BOT_ICONS` (src/bots/icons.tsx). */
   icon?: string;
+  /** Cara del bot: lo que se eligió en Ajustes → Bots (ver `src/bots/avatars.ts`). */
+  avatar?: Record<string, string>;
 }
 
 export interface Config {

@@ -1,47 +1,34 @@
-import type { BotAvatarType } from "bot-avatars";
+import { avatarFromSeed, resolveConfig, type AvatarConfig } from "@jamesalmeida/agent-avatars";
 
 import type { Project } from "../api";
 
-/** Personaje de cada plantilla. */
-const TEMPLATE_AVATARS: Record<string, BotAvatarType> = {
-  builder: "mech",
-  designer: "flower",
-  researcher: "alien",
-  content: "cat",
-  officer: "hexagon",
-  reviewer: "droid",
+/** Lo que se guarda y se elige en Ajustes → Bots. El resto (pokes, dormirse) no aplica en Jig. */
+export const LOOK_KEYS = ["shape", "color", "fill", "eyes", "eyeColor"] as const;
+
+export type BotLook = Pick<AvatarConfig, (typeof LOOK_KEYS)[number]>;
+
+/** Cara de cada plantilla, hasta que el usuario elija otra. */
+const TEMPLATE_LOOKS: Record<string, Partial<BotLook>> = {
+  builder: { shape: "hexagon", color: "clay", eyes: "tall" },
+  designer: { shape: "blob", color: "plum", eyes: "curious" },
+  researcher: { shape: "drop", color: "ocean", eyes: "round" },
+  content: { shape: "pill", color: "moss", eyes: "calm" },
+  officer: { shape: "squircle", color: "slate", eyes: "calm" },
+  reviewer: { shape: "circle", color: "teal", eyes: "round" },
 };
 
-/** Para los demás bots. El orden no se toca: de él sale cuál le toca a cada uno. */
-const FREE_AVATARS: readonly BotAvatarType[] = [
-  "clover", "triangle", "square", "blob", "ghost", "circle",
-  "drop", "star", "cloud", "pill", "pebble", "puddle",
-];
-
-/** Los libres primero: los de plantilla se reparten recién cuando aquellos se acaban. */
-export const AVATARS: readonly BotAvatarType[] = [...FREE_AVATARS, ...Object.values(TEMPLATE_AVATARS)];
-
-const hash = (text: string): number => [...text].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 0);
-
-function preferred(name: string): number {
-  const key = name.trim().toLowerCase();
-  const own = TEMPLATE_AVATARS[key];
-  return own ? AVATARS.indexOf(own) : hash(key) % FREE_AVATARS.length;
+/** Solo el aspecto de una config de la librería (lo que se guarda en `proyectos.toml`). */
+export function lookOf(config: AvatarConfig): BotLook {
+  // `fromEntries` no sabe qué claves salen: el test de avatarOf lo comprueba.
+  return Object.fromEntries(LOOK_KEYS.map((k) => [k, config[k]])) as BotLook;
 }
 
 /**
- * Un personaje distinto por bot. Sale del nombre; si otro bot anterior ya lo tiene, toma el
- * siguiente libre. Los nuevos van al final de la lista, así que sumar uno no cambia a los demás.
- * Con más bots que personajes, se repiten.
+ * La cara del bot: la que se eligió; si no, la de su plantilla; si no, una que sale del nombre
+ * (siempre la misma). Un valor guardado que la librería no conoce vuelve al de por defecto.
  */
-export function avatarOf(projects: readonly Pick<Project, "name" | "bot">[], name: string): BotAvatarType {
-  const taken = new Set<number>();
-  for (const bot of projects.filter((p) => p.bot)) {
-    if (taken.size === AVATARS.length) taken.clear();
-    let i = preferred(bot.name);
-    while (taken.has(i)) i = (i + 1) % AVATARS.length;
-    if (bot.name === name) return AVATARS[i];
-    taken.add(i);
-  }
-  return AVATARS[preferred(name)];
+export function avatarOf(bot: Pick<Project, "name" | "avatar">): BotLook {
+  const template = TEMPLATE_LOOKS[bot.name.trim().toLowerCase()];
+  const base = template ? resolveConfig(template) : avatarFromSeed(bot.name);
+  return lookOf(resolveConfig({ ...base, ...bot.avatar }));
 }

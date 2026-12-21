@@ -184,10 +184,9 @@
 .row-icon.is-bot {
   color: var(--text-3);
 }
+/* La cara mide 24 px en un lugar de 20: crece hacia los costados sin mover la fila. */
 .row-icon.is-bot .bot-face {
   margin: -2px;
-  /* bot-avatars deja aire abajo para los saltos: sin esto la cara queda alta. */
-  transform: translateY(3px);
 }
 /* Te necesita o terminó: el nombre sube de tono. */
 .project-row:is(.is-permission, .is-question, .is-done) {

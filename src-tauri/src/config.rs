@@ -44,6 +44,10 @@ pub struct Project {
     /// Ícono del bot (clave de `src/bots/icons.tsx`, p. ej. "hammer"). Sin él, el de su plantilla.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// Cara del bot (shape, color, fill, eyes, eyeColor de agent-avatars). Sin ella sale del nombre.
+    /// El front descarta los valores que no conoce. Va última: en TOML las tablas van después.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<std::collections::BTreeMap<String, String>>,
 }
 
 pub(crate) fn home() -> Result<PathBuf, String> {
@@ -206,6 +210,17 @@ path = "/tmp"
         let config: Config = toml::from_str(text).unwrap();
         assert_eq!(config.projects[0].extra_panes, vec!["./run"]);
         assert!(validate(&config).unwrap_err().contains("repetido"));
+    }
+
+    #[test]
+    fn bot_avatar_survives_a_save() {
+        let text = "[[projects]]\nname = \"Builder\"\npath = \"/b\"\nbot = true\n\n[projects.avatar]\nshape = \"hexagon\"\neyeColor = \"mint\"\n\n[[projects]]\nname = \"Api\"\npath = \"/a\"\n";
+        let config: Config = toml::from_str(text).unwrap();
+        let again: Config = toml::from_str(&toml::to_string_pretty(&config).unwrap()).unwrap();
+        let avatar = again.projects[0].avatar.as_ref().unwrap();
+        assert_eq!(avatar["shape"], "hexagon");
+        assert_eq!(avatar["eyeColor"], "mint");
+        assert!(again.projects[1].avatar.is_none(), "la tabla no se pega al proyecto siguiente");
     }
 
     #[test]

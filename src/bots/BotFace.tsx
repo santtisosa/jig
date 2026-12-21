@@ -1,16 +1,20 @@
-import { BotAvatar, type BotAvatarState } from "bot-avatars";
+import { AgentAvatar, type AvatarMood } from "@jamesalmeida/agent-avatars";
 import { useReducedMotionConfig } from "motion/react";
 
 import type { Project } from "../api";
 import { useAgentState, type AgentState } from "../agentState";
-import { useJig } from "../store";
 import { avatarOf } from "./avatars";
 
-/** Salta mientras trabaja y duerme si su Claude no está; en el resto mira alrededor. */
-const FACE: Partial<Record<AgentState, BotAvatarState>> = {
+/** La cara que pone en cada estado. */
+const MOOD: Record<AgentState, AvatarMood> = {
   working: "working",
-  closed: "sleeping",
-  offline: "sleeping",
+  permission: "listening",
+  question: "listening",
+  done: "happy",
+  queued: "thinking",
+  idle: "idle",
+  closed: "asleep",
+  offline: "asleep",
 };
 
 interface BotFaceProps {
@@ -20,17 +24,16 @@ interface BotFaceProps {
   isStillUnlessWorking?: boolean;
 }
 
-/** El personaje del bot, con la pose de su estado. */
+/** La cara del bot, con el gesto de su estado. */
 export function BotFace({ bot, size = 48, isStillUnlessWorking = false }: BotFaceProps) {
-  const type = useJig((s) => avatarOf(s.config?.projects ?? [], bot.name));
   const state = useAgentState(bot.name);
-  // Respeta el ajuste de macOS por su cuenta, pero no conoce el de Jig.
+  // La librería respeta el ajuste de macOS por su cuenta, pero no conoce el de Jig.
   const isReduced = useReducedMotionConfig() ?? false;
-  const isPaused = isReduced || (isStillUnlessWorking && state !== "working");
+  const isStill = isReduced || (isStillUnlessWorking && state !== "working");
   return (
     // Sin nombre accesible: al lado ya están el nombre y el estado en texto.
     <span className="bot-face" style={{ width: size, height: size }} aria-hidden>
-      <BotAvatar type={type} state={FACE[state] ?? "default"} size={size} theme="dark" paused={isPaused} />
+      <AgentAvatar {...avatarOf(bot)} mood={MOOD[state]} size={size} animated={!isStill} outline />
     </span>
   );
 }

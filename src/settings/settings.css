@@ -1,6 +1,54 @@
 .settings .project-header {
   gap: var(--s-3);
 }
+
+/* Ajustes → Bots: la lista a la izquierda, el editor de la cara a la derecha. */
+.bot-looks {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--s-6);
+  align-items: start;
+}
+.bot-looks-list {
+  display: grid;
+  gap: 2px;
+}
+.bot-looks-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 40px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  text-align: left;
+}
+.bot-looks-item:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.bot-looks-item.is-active {
+  background: var(--selected);
+  color: var(--text-1);
+  font-weight: 500;
+}
+/* El editor trae su propio estilo: se le pasan los colores de Jig. */
+.bot-look-editor {
+  --aa-editor-accent: var(--accent);
+  --aa-editor-text: var(--text-1);
+  --aa-editor-muted: var(--text-3);
+  --aa-editor-border: var(--line);
+  --aa-editor-control: var(--surface-2);
+  --aa-editor-selected: var(--selected);
+  --aa-editor-ring: var(--surface-1);
+  max-width: 520px;
+}
+.bot-look-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-5);
+}
 .back-btn {
   display: inline-flex;
   align-items: center;
