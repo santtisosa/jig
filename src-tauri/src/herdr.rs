@@ -128,6 +128,8 @@ pub fn ensure_server(bin: &Path) -> Result<(), String> {
         .env_remove("CLAUDE_CONFIG_DIR")
         .env_remove("JIG_PTY")
         .env_remove("JIG_BRIDGE_DIR")
+        // Heredado de un claude con puente (ej. reiniciaste herdr desde ahí): apagaría los hooks globales.
+        .env_remove("JIG_BRIDGE")
         // Sin SHELL (Jig abierto desde Finder) herdr abre /bin/sh: mismo shell que la PTY directa.
         .env("SHELL", std::env::var("SHELL").unwrap_or_else(|_| crate::pty::FALLBACK_SHELL.to_string()))
         .stdin(Stdio::null())

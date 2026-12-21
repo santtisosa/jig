@@ -198,6 +198,20 @@ fn shell_quote(path: &Path) -> String {
 }
 
 fn settings_json(dir: &Path) -> Value {
+    serde_json::json!({
+        // jig-send corre sin preguntar; el resto de los permisos no cambia.
+        "permissions": { "allow": [format!("Bash({}:*)", dir.join("jig-send").to_string_lossy())] },
+        "statusLine": {
+            "type": "command",
+            "command": format!("/bin/sh {}", shell_quote(&dir.join("statusline.sh")))
+        },
+        "hooks": hook_entries(dir)
+    })
+}
+
+/// Los hooks de Jig por evento. Los usan el `--settings` de Jig y los hooks globales
+/// (global_hooks.rs), así la lista vive en un solo lugar.
+pub fn hook_entries(dir: &Path) -> Value {
     let tool = |kind: &str| {
         serde_json::json!([{ "hooks": [{
             "type": "command",
@@ -212,7 +226,6 @@ fn settings_json(dir: &Path) -> Value {
             "timeout": 5
         }]}])
     };
-    let send = dir.join("jig-send");
     // Segundo hook de SessionStart: imprime el contexto (hook.sh queda mudo).
     let context = serde_json::json!({ "hooks": [{
         "type": "command",
@@ -224,26 +237,18 @@ fn settings_json(dir: &Path) -> Value {
         list.push(context);
     }
     serde_json::json!({
-        // jig-send corre sin preguntar; el resto de los permisos no cambia.
-        "permissions": { "allow": [format!("Bash({}:*)", send.to_string_lossy())] },
-        "statusLine": {
-            "type": "command",
-            "command": format!("/bin/sh {}", shell_quote(&dir.join("statusline.sh")))
-        },
-        "hooks": {
-            "SessionStart": session_start,
-            "UserPromptSubmit": hook("prompt"),
-            "Stop": hook("stop"),
-            // Turno cortado por un error de la API: también terminó.
-            "StopFailure": hook("stop"),
-            "Notification": hook("notification"),
-            "SessionEnd": hook("end"),
-            "PreToolUse": tool("pre"),
-            "PostToolUse": tool("post"),
-            "PostToolUseFailure": tool("post"),
-            "SubagentStart": tool("substart"),
-            "SubagentStop": tool("substop")
-        }
+        "SessionStart": session_start,
+        "UserPromptSubmit": hook("prompt"),
+        "Stop": hook("stop"),
+        // Turno cortado por un error de la API: también terminó.
+        "StopFailure": hook("stop"),
+        "Notification": hook("notification"),
+        "SessionEnd": hook("end"),
+        "PreToolUse": tool("pre"),
+        "PostToolUse": tool("post"),
+        "PostToolUseFailure": tool("post"),
+        "SubagentStart": tool("substart"),
+        "SubagentStop": tool("substop")
     })
 }
 

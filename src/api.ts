@@ -241,6 +241,10 @@ export const duplicateBotFiles = (from: string, taken: string[]) =>
   invoke<{ name: string; path: string }>("bot_duplicate", { from, taken });
 /** Quiénes pueden recibir pedidos de `jig-send`: [nombre, carpeta]. */
 export const bridgeRoster = (entries: Array<[string, string]>) => invoke<void>("bridge_roster", { entries });
+/** Hooks de Jig en el settings.json de Claude (global_hooks.rs): avisos de los Claude que restaura herdr. */
+export const globalHooksStatus = () => invoke<boolean>("global_hooks_status");
+export const globalHooksInstall = () => invoke<void>("global_hooks_install");
+export const globalHooksUninstall = () => invoke<void>("global_hooks_uninstall");
 /** Corta todo lo que corre en herdr (sesión `jig`). Sin herdr instalado no hace nada. */
 export const herdrStopAll = () => invoke<void>("herdr_stop_all");
 /** Último estado guardado de una terminal de herdr (al reabrir Jig, para no esperar al próximo hook). */

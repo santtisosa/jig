@@ -158,6 +158,16 @@ pub fn active_config_dir() -> Option<PathBuf> {
     dirs::home_dir().and_then(|home| active_dir_in(&home))
 }
 
+/// Carpeta de Claude de Principal (primero) y de cada cuenta. Un `cuentas.json` roto
+/// deja solo Principal.
+pub fn config_dirs() -> Vec<PathBuf> {
+    let Some(home) = dirs::home_dir() else { return Vec::new() };
+    let accounts = load(&home).map(|s| s.accounts).unwrap_or_default();
+    std::iter::once(home.join(".claude"))
+        .chain(accounts.iter().map(|a| account_dir(&home, &a.slug)))
+        .collect()
+}
+
 /// Para los `claude` que lanza el backend. Principal *quita* la variable: si jig
 /// heredó una (ej. `tauri dev` corrido desde una terminal de otra cuenta), no se cuela.
 pub fn apply_env(cmd: &mut std::process::Command) {
@@ -230,7 +240,15 @@ pub fn accounts_list() -> Result<AccountsState, String> {
 
 #[tauri::command]
 pub fn accounts_add(name: String) -> Result<AccountsState, String> {
-    add(&home()?, &name)
+    let state = add(&home()?, &name)?;
+    // Hooks globales prendidos: la cuenta nueva también los recibe (si su settings.json
+    // es un enlace al de Principal, ya los tiene y no se escribe nada).
+    if crate::global_hooks::is_on().unwrap_or(false)
+        && let Err(e) = crate::global_hooks::install_into(&config_dirs())
+    {
+        eprintln!("[accounts] hooks de Jig en la cuenta nueva: {e}");
+    }
+    Ok(state)
 }
 
 #[tauri::command]

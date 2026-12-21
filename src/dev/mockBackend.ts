@@ -218,6 +218,7 @@ function listFilesUnder(root: string): string[] {
 }
 
 let harnessChannel: Channel<unknown> | null = null;
+let mockGlobalHooks = false;
 let mockAccounts: AccountsState = {
   active: null,
   principal_email: "alex@example.com",
@@ -768,6 +769,12 @@ export function installMockBackend(): void {
         return 0;
       case "bridge_replay":
         return [];
+      case "global_hooks_status":
+        return mockGlobalHooks;
+      case "global_hooks_install":
+      case "global_hooks_uninstall":
+        mockGlobalHooks = cmd === "global_hooks_install";
+        return null;
       default:
         // pty_write, pty_resize, pty_kill, herdr_stop_all, watch_start, log_frontend, opener, notify: sin efecto.
         return null;
