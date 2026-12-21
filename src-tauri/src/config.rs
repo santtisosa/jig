@@ -115,12 +115,11 @@ fn read_or_import(home: &Path) -> Result<Config, String> {
         return toml::from_str(&text).map_err(|e| format!("{}: {e}", toml_path.display()));
     }
     let yaml_path = home.join(".warp/launch_configurations/proyectos.yaml");
-    let yaml = fs::read_to_string(&yaml_path).map_err(|_| {
-        format!(
-            "creá {} (o el YAML de Warp para importar)",
-            toml_path.display()
-        )
-    })?;
+    // Primer arranque: sin TOML ni YAML de Warp, la lista empieza vacía (no es un error).
+    // No se escribe nada: el TOML lo crea el primer guardado desde Ajustes.
+    let Ok(yaml) = fs::read_to_string(&yaml_path) else {
+        return Ok(Config::default());
+    };
     let config = warp_import::import(&yaml)?;
     // Validar antes de persistir: un TOML inválido escrito fallaría en cada arranque.
     validate(&config)?;
@@ -221,6 +220,16 @@ path = "/tmp"
         assert_eq!(avatar["shape"], "hexagon");
         assert_eq!(avatar["eyeColor"], "mint");
         assert!(again.projects[1].avatar.is_none(), "la tabla no se pega al proyecto siguiente");
+    }
+
+    #[test]
+    fn first_run_without_files_is_an_empty_config() {
+        let home = std::env::temp_dir().join(format!("jig-config-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let config = read_or_import(&home).unwrap();
+        assert!(config.projects.is_empty());
+        assert!(!config_path(&home).exists(), "no escribe el TOML hasta el primer guardado");
+        fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]
