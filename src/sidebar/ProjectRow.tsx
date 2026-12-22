@@ -10,7 +10,7 @@ import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
 import { relativeTime } from "../lib/time";
-import { describeActivity, idleWorkLabel } from "../lib/activity";
+import { describeActivity, idleWorkLabel, needText } from "../lib/activity";
 import { usePeers } from "../peers";
 import { portsOf, usePorts } from "../ports";
 import { useJig } from "../store";
@@ -56,7 +56,7 @@ function WorkingDetail({ project }: { project: Project }) {
   const servingFor = usePeers((s) => s.servingFor[project.name]);
   const now = activity ? describeActivity(activity) : idleWorkLabel(isHooked(project.name));
   return (
-    <span className="row-detail is-accent is-working" title={now}>
+    <span className="row-detail is-working" title={now}>
       <span className="truncate">{servingFor ? `Para ${servingFor}` : now}</span>
       {subagents > 0 && <span className="row-subagents tabular">◇ {subagents}</span>}
     </span>
@@ -116,6 +116,7 @@ interface RowDetailProps {
 export function RowDetail({ project, hasLabel = false }: RowDetailProps) {
   const state = useAgentState(project.name);
   const reason = useAgent((s) => s.reason[project.name]);
+  const failure = useAgent((s) => s.failure[project.name]);
   const queued = usePeers((s) => s.queue[project.name]?.length ?? 0);
   switch (state) {
     case "working":
@@ -123,8 +124,14 @@ export function RowDetail({ project, hasLabel = false }: RowDetailProps) {
     case "permission":
     case "question":
       return (
-        <span className="row-detail is-accent" title={reason}>
-          {state === "permission" ? "Permiso" : "Pregunta"}
+        <span className="row-detail is-accent" title={`${STATE_LABEL[state]} · ${needText(reason)}`}>
+          <span className="truncate">{needText(reason)}</span>
+        </span>
+      );
+    case "failed":
+      return (
+        <span className="row-detail is-failed" title={`El último turno se cortó: ${failure}`}>
+          <span className="truncate">{failure}</span>
         </span>
       );
     case "done":

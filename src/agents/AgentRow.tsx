@@ -23,9 +23,11 @@ function useHeadline(name: string, state: AgentState, now: number): string {
   const activity = useAgent((s) => s.activity[name]);
   const reason = useAgent((s) => s.reason[name]);
   const lastTurn = useAgent((s) => s.lastTurnEnd[name]);
+  const failure = useAgent((s) => s.failure[name]);
   const servingFor = usePeers((s) => s.servingFor[name]);
   const queued = usePeers((s) => s.queue[name]?.length ?? 0);
   if (isBlocked(state)) return `${STATE_LABEL[state]} · ${needText(reason)}`;
+  if (state === "failed") return `El último turno se cortó · ${failure}`;
   if (state === "working") {
     const doing = activity ? describeActivity(activity) : idleWorkLabel(isHooked(name));
     return servingFor ? `Para ${servingFor} · ${doing}` : doing;
@@ -47,6 +49,7 @@ export function AgentRow({ project, state, now }: AgentRowProps) {
   const subagents = useAgent((s) => s.subagents[name]);
   const turnStart = useAgent((s) => s.turnStart[name]);
   const lastTurn = useAgent((s) => s.lastTurnEnd[name]);
+  const since = useAgent((s) => s.since[name]);
   const meter = useAgent((s) => s.meter[name]);
   const branch = useGit((s) => {
     const repos = s.byProject[name]?.repos;
@@ -54,7 +57,13 @@ export function AgentRow({ project, state, now }: AgentRowProps) {
   });
   const headline = useHeadline(name, state, now);
   const context = meter?.contextPct ?? null;
-  const time = state === "working" ? turnStart && elapsed(turnStart, now) : lastTurn && shortAgo(lastTurn, now);
+  // Trabajando: cuánto lleva el turno. Frenado: cuánto hace que te espera. Libre: hace cuánto terminó.
+  const time =
+    state === "working"
+      ? turnStart && elapsed(turnStart, now)
+      : isBlocked(state)
+        ? since && elapsed(since, now)
+        : lastTurn && shortAgo(lastTurn, now);
 
   return (
     // layoutId: cuando un agente cambia de estado, su fila viaja al otro grupo.

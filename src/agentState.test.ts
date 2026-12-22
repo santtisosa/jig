@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { agentStateOf, needOf, type AgentSignals } from "./agentState";
+import { useAgent } from "./agent";
+import { agentStateOf, needOf, nextNeedy, type AgentSignals } from "./agentState";
 
 const signals = (over: Partial<AgentSignals>): AgentSignals => ({
   isStarted: true,
@@ -30,6 +31,27 @@ describe("agentStateOf", () => {
     expect(agentStateOf(signals({ queued: 2 }))).toBe("queued");
     expect(agentStateOf(signals({ queued: 2, status: "working" }))).toBe("working");
     expect(agentStateOf(signals({ queued: 2, isLive: false }))).toBe("offline");
+  });
+
+  it("un turno que falló no figura como terminado", () => {
+    expect(agentStateOf(signals({ status: "attention", failure: "Límite de uso" }))).toBe("failed");
+    expect(agentStateOf(signals({ status: "working", failure: "Límite de uso" }))).toBe("working");
+  });
+
+  it("⌘⇧J recorre a todos: frenados (el que espera hace más, primero), fallados y terminados", () => {
+    useAgent.setState({
+      status: { a: "attention", b: "attention", c: "attention", d: "attention", e: "working" },
+      reason: { b: "Permiso: $ x", c: "¿Cuál?" },
+      failure: { d: "Límite de uso" },
+      since: { a: 1, b: 20, c: 10, d: 5, e: 1 },
+      live: {},
+    });
+    const names = ["a", "b", "c", "d", "e"];
+    const walk = [nextNeedy(names, "e")];
+    for (let i = 0; i < 4; i++) walk.push(nextNeedy(names, walk[i]));
+    expect(walk).toEqual(["c", "b", "d", "a", "c"]);
+    expect(nextNeedy(["a"], "a")).toBeNull();
+    expect(nextNeedy(["e"], null)).toBeNull();
   });
 
   it("un turno terminado no cuenta como algo que te frena", () => {

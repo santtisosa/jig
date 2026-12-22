@@ -10,6 +10,7 @@ const MOOD: Record<AgentState, AvatarMood> = {
   working: "working",
   permission: "listening",
   question: "listening",
+  failed: "dizzy",
   done: "happy",
   queued: "thinking",
   idle: "idle",

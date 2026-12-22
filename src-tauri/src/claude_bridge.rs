@@ -22,8 +22,9 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 const DEBOUNCE: Duration = Duration::from_millis(120);
-/// Un archivo de estado más grande que esto no es de Claude: se ignora.
-const MAX_FILE_BYTES: u64 = 256 * 1024;
+/// Un archivo de estado más grande que esto no es de Claude: se ignora. El evento trae el pedido
+/// completo (un log pegado, un archivo entero en un permiso de Write): con 256 KB se perdía el aviso.
+const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 const HOOK_SH: &str = r#"#!/bin/sh
 # Jig: avisa a la app qué hace Claude en esta terminal. Nunca bloquea ni imprime.
@@ -31,6 +32,10 @@ input=$(cat)
 #JIG_ENV
 case "$JIG_PTY" in ''|*[!0-9]*) exit 0 ;; esac
 [ -n "$JIG_BRIDGE_DIR" ] || exit 0
+# Compactar también dispara SessionStart, pero en medio del turno: no empieza nada.
+case "$1:$input" in start:*'"source":"compact"'*) exit 0 ;; esac
+# Turno terminado sin nada en segundo plano: un subagente que siga anotado es un resto.
+case "$1:$input" in stop:*'"background_tasks":[]'*) rm -f "$JIG_BRIDGE_DIR/sub/$JIG_PTY-"*.json 2>/dev/null ;; esac
 # Sesión que empieza o termina: no quedan herramientas ni subagentes de la anterior.
 case "$1" in start|end) rm -f "$JIG_BRIDGE_DIR/sub/$JIG_PTY-"*.json "$JIG_BRIDGE_DIR/tool/$JIG_PTY.json" 2>/dev/null ;; esac
 tmp="$JIG_BRIDGE_DIR/events/.$JIG_PTY.$$"
@@ -66,7 +71,7 @@ d="$JIG_BRIDGE_DIR"
 now=$(date +%s)
 case "$1" in
   pre)
-    out=$(printf '%s' "$input" | jq -c --argjson ts "$now" '{id: (.tool_use_id // ""), tool: (.tool_name // "?"), target: (if .tool_input.file_path then (.tool_input.file_path | tostring | .[0:1024]) else ((.tool_input.command // .tool_input.pattern // .tool_input.url // .tool_input.skill // .tool_input.description // "") | tostring | gsub("[\\n\\r\\t]"; " ") | .[0:1024]) end), agent: (.agent_type // null), ts: $ts}' 2>/dev/null) || exit 0
+    out=$(printf '%s' "$input" | jq -c --argjson ts "$now" '{id: (.tool_use_id // ""), tool: (.tool_name // "?"), target: (if .tool_input.file_path then (.tool_input.file_path | tostring | .[0:1024]) else ((.tool_input.command // .tool_input.pattern // .tool_input.url // .tool_input.skill // .tool_input.description // "") | tostring | gsub("[\\n\\r\\t]"; " ") | .[0:1024]) end), agent: (if .agent_id then (.agent_type // "agente") else null end), ts: $ts}' 2>/dev/null) || exit 0
     tmp="$d/tool/.$JIG_PTY.$$"
     printf '%s' "$out" > "$tmp" 2>/dev/null && mv -f "$tmp" "$d/tool/$JIG_PTY.json" 2>/dev/null ;;
   post)
@@ -240,8 +245,12 @@ pub fn hook_entries(dir: &Path) -> Value {
         "SessionStart": session_start,
         "UserPromptSubmit": hook("prompt"),
         "Stop": hook("stop"),
-        // Turno cortado por un error de la API: también terminó.
-        "StopFailure": hook("stop"),
+        // Turno cortado por un error de la API: terminó, pero no hizo lo que le pediste.
+        "StopFailure": hook("failure"),
+        // Esc, o un permiso rechazado (Claude Code 2.1.335+; uno más viejo ignora el evento).
+        "Interrupt": hook("interrupt"),
+        // Avisa en el momento y dice qué quiere hacer; Notification llega recién a los ~6 s.
+        "PermissionRequest": hook("permission"),
         "Notification": hook("notification"),
         "SessionEnd": hook("end"),
         "PreToolUse": tool("pre"),
@@ -349,8 +358,17 @@ pub enum BridgeMsg {
     Tool { pty: u32, tool: Option<String>, target: Option<String>, agent: Option<String>, since: u64 },
     /// Subagentes corriendo ahora en esa terminal.
     Subagents { pty: u32, list: Vec<Subagent> },
-    /// start | prompt | stop | notification | end
-    Event { pty: u32, event: String, ts: u64, message: Option<String> },
+    /// start | prompt | stop | failure | interrupt | permission | notification | end
+    Event {
+        pty: u32,
+        event: String,
+        ts: u64,
+        message: Option<String>,
+        /// Con `permission`: la herramienta que pide permiso (`message` dice qué quiere hacer).
+        tool: Option<String>,
+        /// Con `stop`: tareas que Claude dejó corriendo en segundo plano.
+        background: usize,
+    },
     /// Pedido de otro agente (`jig-send`): `pty` es quien lo manda; `reply` = es una respuesta.
     Peer { pty: u32, to: String, reply: bool, body: String, cwd: Option<String> },
     #[serde(rename_all = "camelCase")]
@@ -394,19 +412,44 @@ fn parse_status(pty: u32, v: &Value) -> BridgeMsg {
 
 fn parse_event(pty: u32, v: &Value) -> Option<BridgeMsg> {
     let event = v["event"].as_str()?;
-    if !matches!(event, "start" | "prompt" | "stop" | "notification" | "end") {
+    if !matches!(event, "start" | "prompt" | "stop" | "failure" | "interrupt" | "permission" | "notification" | "end") {
         return None;
     }
-    // "Claude te espera" a los 60 s de terminar: ya avisó el Stop, no se repite.
-    if event == "notification" && v["payload"]["notification_type"] == "idle_prompt" {
+    let payload = &v["payload"];
+    // Solo los avisos que te frenan. El resto informa ("inició sesión", "terminó un agente") o
+    // repite: "Claude te espera" llega 60 s después del Stop. Sin tipo (versión vieja) se acepta.
+    if event == "notification"
+        && payload["notification_type"].as_str().is_some_and(|kind| !BLOCKING_NOTIFICATIONS.contains(&kind))
+    {
         return None;
     }
+    let message = match event {
+        "permission" => permission_target(payload),
+        // El tipo de error (`rate_limit`…): el front lo traduce.
+        "failure" => payload["error"].as_str(),
+        _ => payload["message"].as_str(),
+    };
     Some(BridgeMsg::Event {
         pty,
         event: event.to_string(),
         ts: v["ts"].as_u64().unwrap_or(0),
-        message: v["payload"]["message"].as_str().map(|m| m.chars().take(300).collect()),
+        message: message.map(|m| m.chars().take(300).collect()),
+        tool: payload["tool_name"].as_str().map(|t| t.chars().take(80).collect()),
+        background: payload["background_tasks"].as_array().map_or(0, Vec::len),
     })
+}
+
+/// Avisos de Claude que esperan una respuesta tuya.
+const BLOCKING_NOTIFICATIONS: [&str; 4] =
+    ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input"];
+
+/// Sobre qué pide permiso: el comando, el archivo, la dirección o la pregunta que te hace.
+fn permission_target(payload: &Value) -> Option<&str> {
+    let input = &payload["tool_input"];
+    ["command", "file_path", "notebook_path", "url", "pattern", "description"]
+        .iter()
+        .find_map(|key| input[*key].as_str())
+        .or_else(|| input["questions"][0]["question"].as_str())
 }
 
 /// `tool/12.json`: si no existe, la herramienta terminó.
@@ -742,6 +785,37 @@ mod tests {
     }
 
     #[test]
+    fn hook_script_skips_compaction_and_drops_ghost_subagents() {
+        let dir = std::env::temp_dir().join(format!("jig-hook-{}", std::process::id()));
+        let run = dir.join("run").join(std::process::id().to_string());
+        install_at(&dir, &run).unwrap();
+        let hook = |event: &str, input: &str| {
+            let mut child = std::process::Command::new("/bin/sh")
+                .arg(dir.join("hook.sh"))
+                .arg(event)
+                .env("JIG_PTY", "3")
+                .env("JIG_BRIDGE_DIR", &run)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            use std::io::Write;
+            child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+            assert!(child.wait().unwrap().success());
+            fs::read_to_string(run.join("events/3.json")).unwrap_or_default()
+        };
+        let ghost = run.join("sub/3-agent-x.json");
+        fs::write(&ghost, r#"{"type":"Explore","ts":1}"#).unwrap();
+        assert!(hook("prompt", r#"{"prompt":"hola"}"#).contains(r#""event":"prompt""#));
+        // Compactar a mitad de turno no borra el turno ni sus subagentes.
+        assert!(hook("start", r#"{"source":"compact"}"#).contains(r#""event":"prompt""#));
+        hook("stop", r#"{"background_tasks":[{"id":"x"}]}"#);
+        assert!(ghost.exists(), "sigue corriendo en segundo plano");
+        hook("stop", r#"{"background_tasks":[]}"#);
+        assert!(!ghost.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn quotes_paths_with_spaces_and_quotes() {
         assert_eq!(shell_quote(Path::new("/a b/it's")), r"'/a b/it'\''s'");
     }
@@ -759,9 +833,20 @@ mod tests {
                 pty: 4,
                 event: "notification".into(),
                 ts: 5,
-                message: Some("Claude needs your permission".into())
+                message: Some("Claude needs your permission".into()),
+                tool: None,
+                background: 0,
             })
         );
+        // Permiso: qué herramienta y sobre qué. Una pregunta trae su texto.
+        fs::write(&ev, r#"{"event":"permission","ts":6,"payload":{"tool_name":"Bash","tool_input":{"command":"rm -rf dist"}}}"#).unwrap();
+        assert!(matches!(read_msg(&ev), Some(BridgeMsg::Event { message: Some(ref m), tool: Some(ref t), .. }) if m == "rm -rf dist" && t == "Bash"));
+        fs::write(&ev, r#"{"event":"permission","ts":6,"payload":{"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"¿Qué base?"}]}}}"#).unwrap();
+        assert!(matches!(read_msg(&ev), Some(BridgeMsg::Event { message: Some(ref m), .. }) if m == "¿Qué base?"));
+        fs::write(&ev, r#"{"event":"stop","ts":7,"payload":{"background_tasks":[{"id":"a"},{"id":"b"}]}}"#).unwrap();
+        assert!(matches!(read_msg(&ev), Some(BridgeMsg::Event { background: 2, .. })));
+        fs::write(&ev, r#"{"event":"notification","ts":5,"payload":{"notification_type":"auth_success","message":"ok"}}"#).unwrap();
+        assert_eq!(read_msg(&ev), None, "un aviso informativo no te frena");
         fs::write(&ev, r#"{"event":"rm -rf","ts":5,"payload":null}"#).unwrap();
         assert_eq!(read_msg(&ev), None, "eventos desconocidos se ignoran");
         fs::write(&ev, r#"{"event":"notification","ts":5,"payload":{"notification_type":"idle_prompt","message":"waiting"}}"#).unwrap();

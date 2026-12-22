@@ -6,7 +6,6 @@ import { freshLimits, useAgent } from "../agent";
 import { useAgentStates, type AgentState } from "../agentState";
 import { parseInstant, relativeTime, shortAgo, useNow } from "../lib/time";
 import { useJig } from "../store";
-import type { GlyphState } from "../ui/StateGlyph";
 import { ViewShell } from "../views/ViewShell";
 import { AgentGlyph } from "./AgentGlyph";
 import { AgentRow } from "./AgentRow";
@@ -17,7 +16,7 @@ const BACKGROUND_POLL_MS = 10_000;
 const MAX_BACKGROUND = 40;
 /** Referencia fija: un `[]` nuevo en el selector redibujaría sin parar. */
 const NO_PROJECTS: Project[] = [];
-const BG_STATE: Record<string, { glyph: GlyphState; label: string }> = {
+const BG_STATE: Record<string, { glyph: AgentState; label: string }> = {
   running: { glyph: "working", label: "Trabajando" },
   blocked: { glyph: "question", label: "Te espera" },
   idle: { glyph: "idle", label: "En reposo" },
@@ -28,6 +27,7 @@ const BG_STATE: Record<string, { glyph: GlyphState; label: string }> = {
 /** De lo que te frena a lo que no necesita nada. */
 const GROUPS: Array<{ title: string; states: AgentState[] }> = [
   { title: "Te esperan", states: ["permission", "question"] },
+  { title: "Fallaron", states: ["failed"] },
   { title: "Terminaron", states: ["done"] },
   { title: "Trabajando", states: ["working"] },
   { title: "En reposo", states: ["idle", "queued"] },

@@ -4,19 +4,16 @@ import { STATE_LABEL, type AgentState } from "../agentState";
 import { AsciiSpinner } from "./Ascii";
 import "./stateGlyph.css";
 
-/** Las sesiones fuera de Jig además pueden fallar. */
-export type GlyphState = AgentState | "failed";
-
 const ICONS = { done: Check, queued: Clock, offline: Unplug, failed: X } as const;
 
 /**
  * El estado de un agente en 16 px, siempre con forma propia: cuadrado con ! (permiso),
- * círculo con ? (pregunta), tilde, reloj, enchufe suelto. En reposo o sin abrir no dibuja
+ * círculo con ? (pregunta), tilde, cruz (falló), reloj, enchufe suelto. En reposo o sin abrir no dibuja
  * nada, pero guarda el lugar para que la columna quede derecha.
  */
-export function StateGlyph({ state, isMuted = false }: { state: GlyphState; isMuted?: boolean }) {
+export function StateGlyph({ state, isMuted = false }: { state: AgentState; isMuted?: boolean }) {
   if (state === "idle" || state === "closed") return <span className="state-glyph" aria-hidden />;
-  const label = state === "failed" ? "Falló" : STATE_LABEL[state];
+  const label = STATE_LABEL[state];
   if (state === "working")
     return (
       <span className="state-glyph is-working">

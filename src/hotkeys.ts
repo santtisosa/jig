@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge, watchFocusLoss } from "./agent";
+import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge } from "./agent";
+import { nextNeedy } from "./agentState";
 import { claudeBridgeStart, errorText } from "./api";
 import { startBots } from "./bots/start";
+import { goToChange } from "./code/DiffNav";
 import { startFileDrop } from "./terminal/fileDrop";
 import { startHerdrPrune } from "./terminal/herdr";
 import { sendKeyToTerminal, trackTerminalFocus } from "./terminal/keyFallback";
@@ -16,6 +18,7 @@ import { startPrWatcher } from "./github";
 import { togglePaletteActions } from "./palette/actionsBridge";
 import { orderedProjects } from "./sidebar/Sidebar";
 import { clamp, DEFAULT_FONT_SIZE, LIMITS, shownTerminal, tabsOf, useJig } from "./store";
+import { toast } from "./ui/toast";
 
 /** Mismo nombre que `menu::MENU_EVENT` en Rust. */
 const MENU_EVENT = "jig://menu";
@@ -55,6 +58,15 @@ export function useGlobalHotkeys(): void {
         const current = projects.findIndex((p) => p.name === s.activeProject);
         go(current + (e.shiftKey ? -1 : 1));
         return handled();
+      }
+      // F7 / ⇧F7 recorre los cambios del diff abierto (como VS Code), con el foco donde esté.
+      if (e.key === "F7" && !e.metaKey && !e.altKey && !e.ctrlKey && s.route === "workspace" && s.activeProject && s.layout.isCodeOpen) {
+        const { tabs, active } = tabsOf(s, s.activeProject);
+        const tab = tabs.find((t) => t.path === active);
+        if (tab?.mode === "diff") {
+          goToChange(s.activeProject, tab, e.shiftKey ? -1 : 1);
+          return handled();
+        }
       }
       // Nadie tiene el foco (clic en un botón, paleta cerrada, vuelta de otra vista): a la terminal.
       // No con Actividad/Configuración de un bot encima: taparían la terminal que recibe la tecla.
@@ -104,6 +116,14 @@ export function useGlobalHotkeys(): void {
         s.setLayout({ isSidebarOpen: !s.layout.isSidebarOpen });
         return handled();
       }
+      if (key === "j" && e.shiftKey) {
+        // El que estás mirando no cuenta; desde otra vista, sí.
+        const shown = shownTerminal(s);
+        const next = nextNeedy(projects.map((p) => p.name), shown);
+        if (next) s.activate(next);
+        else toast.ok(shown ? "Ningún otro agente te necesita" : "Ningún agente te necesita");
+        return handled();
+      }
       if (key === "j") {
         s.setLayout({ isCodeOpen: !s.layout.isCodeOpen });
         return handled();
@@ -146,7 +166,6 @@ export function useGlobalHotkeys(): void {
   useEffect(trackTerminalFocus, []);
   useEffect(startFileDrop, []);
   useEffect(syncDockBadge, []);
-  useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);
   // Al volver a la ventana se reconcilia con la realidad: git y si Claude sigue vivo.
   useEffect(
@@ -200,7 +219,7 @@ export function useGlobalHotkeys(): void {
     return () => void unlisten.then((stop) => stop()).catch(() => undefined);
   }, []);
 
-  // Mirar un proyecto (o volver a la ventana sobre él) apaga su aviso de "te necesita".
+  // Mirar un proyecto (o volver a la ventana sobre él) apaga su aviso de "terminó".
   useEffect(() => {
     const clear = () => {
       const shown = shownTerminal(useJig.getState());

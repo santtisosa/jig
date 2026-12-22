@@ -30,6 +30,11 @@ describe("detectWaiting", () => {
     expect(detectWaiting(screen)).toBe("Do you want to proceed?");
   });
 
+  it("una pregunta en la respuesta de Claude no es un diálogo", () => {
+    expect(detectWaiting(["● Listo. Do you want to commit this now?", "──────────────", "❯ ", "──────────────"])).toBeNull();
+    expect(detectWaiting(["● Would you like to:", "  1. Add tests", "  2. Ship it", "> "])).toBeNull();
+  });
+
   it("sin diálogo: null (trabajando o input normal)", () => {
     expect(detectWaiting(["● Leyendo archivos…", "✻ Thinking… (esc to interrupt)", "> "])).toBeNull();
   });

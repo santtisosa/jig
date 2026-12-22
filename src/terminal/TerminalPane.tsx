@@ -400,10 +400,10 @@ export function TerminalPane({
     const input = term.onData((data) => {
       if (hasExited && data === "\r") return spawn();
       if (agentRef.current) {
-        reportInput(agentRef.current);
         // Enter en la terminal de Claude = empieza un turno: checkpoint antes.
         // (Shift+Enter manda ESC+CR: es un salto de línea, no un turno.)
         if (data.includes("\r") && data !== SHIFT_ENTER) snapshotBeforeTurn(agentRef.current);
+        reportInput(agentRef.current, data);
       }
       if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
     });

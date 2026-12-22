@@ -4,16 +4,14 @@ import { AtSign, CornerDownLeft, X } from "lucide-react";
 import { errorText, listFiles, type Project } from "../api";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
+import { sendPrompt } from "../lib/askClaude";
+import { useDraftText } from "../lib/useDraftText";
 import { useJig } from "../store";
 import { Highlight, Kbd } from "../ui/primitives";
-import { toast } from "../ui/toast";
-import { snapshotBeforeTurn } from "../agent";
-import { isClaudeReady, sendRawToClaude } from "./registry";
 
 /** Historial de prompts enviados desde el compositor, por proyecto (↑ / ↓). */
 const history = new Map<string, string[]>();
 const MAX_HISTORY = 50;
-
 /** El @ abierto en la posición del cursor: `@src/for` → "src/for". */
 function mentionAt(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret);
@@ -29,7 +27,9 @@ function mentionAt(text: string, caret: number): { start: number; query: string 
  * (bracketed paste: los saltos de línea no se envían como Enter).
  */
 export function Composer({ project, onClose }: { project: Project; onClose: () => void }) {
-  const [text, setText] = useState("");
+  // Cerrar con Esc o cambiar de proyecto no pierde lo escrito.
+  const [text, setText] = useDraftText(`composer:${project.path}`);
+  const isSending = useRef(false);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
   const [selected, setSelected] = useState(0);
@@ -65,17 +65,12 @@ export function Composer({ project, onClose }: { project: Project; onClose: () =
 
   const send = async () => {
     const prompt = text.trim();
-    if (!prompt) return;
-    if (!(await isClaudeReady(project.path))) {
-      toast.error(
-        "Claude no está corriendo en este proyecto",
-        "El mensaje sigue acá: esperá a que arranque (o relanzá la terminal) y mandalo de nuevo.",
-      );
-      return;
-    }
-    // La foto va antes del mensaje: es el estado previo al turno.
-    snapshotBeforeTurn(project.name);
-    if (!(await sendRawToClaude(project.path, prompt))) return;
+    // Por ref: dos ⌘↵ seguidos llegan antes de que el estado se actualice y mandarían dos veces.
+    if (!prompt || isSending.current) return;
+    isSending.current = true;
+    // Si no sale (Claude cerrado, un permiso en pantalla), el mensaje sigue acá.
+    const isSent = await sendPrompt(project, prompt).finally(() => (isSending.current = false));
+    if (!isSent) return;
     const list = history.get(project.path) ?? [];
     history.set(project.path, [prompt, ...list.filter((p) => p !== prompt)].slice(0, MAX_HISTORY));
     setText("");

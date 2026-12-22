@@ -83,10 +83,13 @@
 .agent-open:focus-visible::after {
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
-.agent-row.is-blocked .agent-headline,
-.agent-row.is-working .agent-headline {
+.agent-row.is-blocked .agent-headline {
   color: var(--accent-text);
 }
+.agent-row.is-working .agent-headline {
+  color: var(--text-2);
+}
+.agent-row.is-failed .agent-headline,
 .agent-headline.is-failed {
   color: var(--danger);
 }

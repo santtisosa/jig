@@ -50,12 +50,12 @@ export function parseInstant(value: string | null | undefined): number | null {
 
 const TICK_MS = 1000;
 
-/** La hora actual, refrescada cada segundo (contadores de «hace cuánto»). */
-export function useNow(): number {
+/** La hora actual, refrescada cada segundo o cada `tickMs` (contadores de «hace cuánto»). */
+export function useNow(tickMs = TICK_MS): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
+    const timer = setInterval(() => setNow(Date.now()), tickMs);
     return () => clearInterval(timer);
-  }, []);
+  }, [tickMs]);
   return now;
 }

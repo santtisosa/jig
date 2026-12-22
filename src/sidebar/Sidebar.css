@@ -17,11 +17,11 @@
 [data-glass="solid"] .sidebar {
   background: var(--surface-1);
 }
-/* Compacta: una línea por proyecto, sin el detalle (rama, cambios…). */
-[data-density="compact"] .project-row {
+/* Compacta: una línea por proyecto, sin los datos (rama, cambios…). Lo que te frena o falló se ve igual. */
+[data-density="compact"] .project-row:not(.inbox-row) {
   height: 24px;
 }
-[data-density="compact"] .project-row .row-detail {
+[data-density="compact"] .project-row .row-detail:not(.is-accent, .is-failed) {
   display: none;
 }
 
@@ -188,9 +188,12 @@
 .row-icon.is-bot .bot-face {
   margin: -2px;
 }
-/* Te necesita o terminó: el nombre sube de tono. */
-.project-row:is(.is-permission, .is-question, .is-done) {
+/* Te necesita, falló o terminó sin que lo vieras: el nombre va más fuerte, como un mail sin leer. */
+.project-row:is(.is-permission, .is-question, .is-failed, .is-done) {
   color: var(--text-1);
+}
+.project-row:is(.is-permission, .is-question, .is-failed, .is-done) .row-name {
+  font-weight: 600;
 }
 /* Una línea (Raycast): nombre a la izquierda, detalle chico y gris a la derecha. */
 .row-text {
@@ -233,10 +236,18 @@
   margin-right: -1px;
 }
 /* El texto del estado se acorta, pero siempre le quedan 56px. */
-.row-detail.is-accent {
+.row-detail:is(.is-accent, .is-failed, .is-working) {
   flex-wrap: nowrap;
   min-width: 56px;
+}
+.row-detail.is-accent {
   color: var(--accent-text);
+}
+.row-detail.is-failed {
+  color: var(--danger);
+}
+.row-detail.is-working {
+  color: var(--text-3);
 }
 .row-detail.is-done {
   color: var(--success);
@@ -253,29 +264,51 @@
   align-items: center;
   gap: 3px;
 }
-.project-row.is-active .row-detail:not(.is-accent, .is-done) {
+.project-row.is-active .row-detail:not(.is-accent, .is-done, .is-failed) {
   color: var(--text-3);
 }
 .project-row.is-active .row-name {
   font-weight: 500;
 }
-/* Los que te esperan, bajo Agentes: glifo, nombre y qué quieren. */
+/* Los que te esperan, bajo Agentes: quién y hace cuánto; abajo, qué quieren. */
 .agents-inbox {
-  margin: 1px 0 var(--s-1);
+  gap: 2px;
+  margin: 2px 0 var(--s-1);
 }
-.agents-inbox .project-row {
+.inbox-row {
+  height: 40px;
+  align-items: flex-start;
+  padding-block: 4px;
+  background: var(--accent-softer);
   color: var(--text-1);
 }
-.agents-inbox .row-name {
-  flex: 0 1 auto;
-  max-width: 55%;
+.inbox-row:hover {
+  background: var(--accent-soft);
+}
+.inbox-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 16px;
+}
+.inbox-who {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.inbox-who .row-name {
+  flex: 1;
+  font-weight: 500;
+}
+.inbox-since {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--text-xs);
 }
 .inbox-need {
-  flex: 1 1 0;
-  min-width: 0;
   color: var(--accent-text);
   font-size: var(--text-xs);
-  text-align: left;
 }
 
 .sidebar-footer {
@@ -476,28 +509,6 @@
   color: oklch(0.99 0.005 var(--accent-h));
 }
 
-/* Trabajando: un brillo que recorre el texto (se apaga con "Reducir animaciones"). */
-.row-detail.is-working .truncate {
-  background: linear-gradient(90deg, var(--accent-text) 0%, var(--accent-text) 40%, oklch(0.95 0.05 var(--accent-h)) 50%, var(--accent-text) 60%, var(--accent-text) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: row-shimmer 2.4s linear infinite;
-}
-@keyframes row-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .row-detail.is-working .truncate {
-    animation: none;
-  }
-}
 .row-subagents {
   flex: none;
   margin-left: 6px;

@@ -35,8 +35,9 @@
   color: var(--text-2);
   animation: none;
 }
+/* Trabajando no te pide nada: gris. El color de acento queda para lo que espera una respuesta. */
 .state-glyph.is-working {
-  color: var(--accent-text);
+  color: var(--text-2);
 }
 .state-glyph.is-done {
   color: var(--success);

@@ -43,9 +43,13 @@ export function elapsed(sinceMs: number, now = Date.now()): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** Qué te pide, en pocas palabras: "Usar Bash" o la pregunta del diálogo. */
+/** Así empieza el motivo de un permiso (lo arma `requestText` en agent.ts). */
+export const PERMISSION_PREFIX = "Permiso: ";
+
+/** Qué te pide, en pocas palabras: "$ npm publish", "Usar Bash" o la pregunta del diálogo. */
 export function needText(reason: string | null | undefined): string {
   if (!reason) return "Esperando tu respuesta";
+  if (reason.startsWith(PERMISSION_PREFIX)) return reason.slice(PERMISSION_PREFIX.length);
   const permission = /permission to use (.+)$/i.exec(reason);
   return permission ? `Usar ${permission[1]}` : reason;
 }
