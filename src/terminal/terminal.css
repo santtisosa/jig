@@ -197,11 +197,26 @@
   cursor: grab;
   user-select: none;
 }
+/* Con varios paneles, cuál recibe el teclado: escribir en la terminal equivocada sale caro. */
+.split-area.is-split .split-pane::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: transparent;
+  transition: background var(--t-fast) var(--ease-out);
+}
+.split-area.is-split .split-pane:focus-within::before {
+  background: var(--accent);
+}
+.split-pane:focus-within .split-pane-bar {
+  color: var(--text-1);
+}
 .split-pane-close {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   margin-left: auto;
   border-radius: var(--r-sm);
   color: var(--text-3);

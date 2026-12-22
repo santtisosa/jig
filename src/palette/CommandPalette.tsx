@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
+  BellRing,
   Columns2,
   CornerDownLeft,
   FilePen,
@@ -34,6 +35,10 @@ import {
   type MemoryFile,
   type Project,
 } from "../api";
+import { useAgent } from "../agent";
+import { isBlocked, nextNeedy, STATE_LABEL, useAgentState } from "../agentState";
+import { needText } from "../lib/activity";
+import { StateGlyph } from "../ui/StateGlyph";
 import { useDrafts } from "../code/drafts";
 import { saveAllDrafts } from "../code/saveAll";
 import { BotIcon, botIconKey } from "../bots/icons";
@@ -70,6 +75,8 @@ interface Item {
   hint?: string;
   shortcut?: string;
   leading: ReactNode;
+  /** Estado del agente, a la derecha: se elige a dónde ir sabiendo quién te espera. */
+  trailing?: ReactNode;
   run: () => void;
   /** Qué hace ↵, para el pie («Abrir proyecto»). */
   primaryLabel?: string;
@@ -239,6 +246,17 @@ function buildActions(active: Project | undefined): Item[] {
       },
     );
   }
+  const needy = nextNeedy(s.config?.projects.map((p) => p.name) ?? [], active?.name ?? null);
+  if (needy) {
+    actions.unshift({
+      id: "a:next-needy",
+      label: "Ir al próximo agente que te necesita",
+      hint: needy,
+      shortcut: "⌘⇧J",
+      icon: BellRing,
+      run: () => s.activate(needy),
+    });
+  }
   if (active) {
     actions.push({
       id: "a:worktree",
@@ -314,6 +332,19 @@ function buildDrafts(projects: Project[], active: Project | undefined): Item[] {
   ];
 }
 
+/** En vivo aunque la lista ya esté armada: cada fila mira su propio agente. */
+function PaletteState({ name }: { name: string }) {
+  const state = useAgentState(name);
+  const reason = useAgent((s) => s.reason[name]);
+  if (state === "idle" || state === "closed" || state === "offline") return null;
+  return (
+    <span className={`palette-state is-${state}`}>
+      <span className="truncate">{isBlocked(state) ? needText(reason) : STATE_LABEL[state]}</span>
+      <StateGlyph state={state} />
+    </span>
+  );
+}
+
 export function CommandPalette() {
   const isOpen = useJig((s) => s.isPaletteOpen);
   return isOpen ? <PaletteDialog /> : null;
@@ -362,6 +393,7 @@ function PaletteDialog() {
           style={{ background: colorOf(p.color ?? config.groups.find((g) => g.name === p.group)?.color) }}
         />
       ),
+      trailing: <PaletteState name={p.name} />,
       run: () => s.activate(p.name),
       primaryLabel: p.bot ? "Abrir bot" : "Abrir proyecto",
       actions: projectActions(p),
@@ -682,6 +714,7 @@ function PaletteDialog() {
                     <Highlight text={item.label} indices={indices} offset={labelOffset} />
                   </span>
                   {item.hint && <span className="palette-hint truncate">{item.hint}</span>}
+                  {item.trailing}
                   {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
                   {index === selected && !item.shortcut && (
                     <CornerDownLeft size={13} strokeWidth={1.75} className="palette-enter" aria-hidden />
