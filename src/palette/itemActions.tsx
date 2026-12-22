@@ -16,6 +16,7 @@ import {
 import type { Project } from "../api";
 import { duplicateBot, removeBot } from "../bots/actions";
 import { mentionInClaude } from "../code/mention";
+import { guardRestart } from "../lib/guardRestart";
 import { useJig } from "../store";
 import { toast } from "../ui/toast";
 import { isJigWorktree, removeWorktreeAgent } from "../workspace/worktrees";
@@ -78,7 +79,7 @@ export function projectActions(project: Project): ItemAction[] {
       label: "Relanzar terminales",
       icon: RotateCw,
       shortcut: ACTION_KEYS.refresh,
-      run: () => s.restartProject(project.name),
+      run: () => guardRestart(project.name, () => s.restartProject(project.name)),
     },
     { id: "edit", label: "Editar proyectos", icon: Settings2, shortcut: ACTION_KEYS.edit, run: () => s.openSettings("projects") },
   ];
@@ -104,7 +105,7 @@ function botActions(bot: Project): ItemAction[] {
       icon: MessageSquarePlus,
       run: () => {
         s.activate(bot.name);
-        s.restartClaude(bot.name);
+        guardRestart(bot.name, () => s.restartClaude(bot.name));
       },
     },
     { id: "edit", label: "Configurar bot", icon: SquarePen, shortcut: ACTION_KEYS.edit, run: () => s.openBot(bot.name, "config") },

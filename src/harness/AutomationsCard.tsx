@@ -4,6 +4,7 @@ import { CalendarClock, Pause, Play, Trash2 } from "lucide-react";
 import { errorText, harnessStart, type RunSpec } from "../api";
 import { useJig } from "../store";
 import { toast } from "../ui/toast";
+import { useConfirm } from "../ui/useConfirm";
 import { Card } from "../views/ViewShell";
 import {
   cadenceLabel,
@@ -96,6 +97,23 @@ export function startAutomations(): () => void {
   };
 }
 
+/** Está al lado de «Pausar» y no tiene vuelta atrás: pide un segundo clic. */
+function RemoveButton({ onRemove }: { onRemove: () => void }) {
+  const { isConfirming, onClick } = useConfirm(onRemove);
+  if (isConfirming) {
+    return (
+      <button type="button" className="btn btn-danger is-small" onClick={onClick}>
+        ¿Borrar?
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="icon-btn" onClick={onClick} aria-label="Borrar" title="Borrar">
+      <Trash2 size={13} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
 /** Lista de automatizaciones con pausar y borrar. No aparece si no hay ninguna. */
 export function AutomationsCard() {
   const list = useAutomations((s) => s.list);
@@ -123,9 +141,7 @@ export function AutomationsCard() {
             >
               {a.isEnabled ? <Pause size={13} strokeWidth={1.75} /> : <Play size={13} strokeWidth={1.75} />}
             </button>
-            <button type="button" className="icon-btn" onClick={() => remove(a.id)} aria-label="Borrar" title="Borrar">
-              <Trash2 size={13} strokeWidth={1.75} />
-            </button>
+            <RemoveButton onRemove={() => remove(a.id)} />
           </li>
         ))}
       </ul>

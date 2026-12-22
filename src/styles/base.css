@@ -167,7 +167,6 @@ select {
 /* Las listas se desvanecen en los bordes en lugar de cortarse en seco. */
 .projects,
 .project-view,
-.code-list,
 .palette-results,
 .view-body {
   mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);

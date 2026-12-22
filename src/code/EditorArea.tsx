@@ -1,69 +1,57 @@
-import { AtSign, ChevronRight, FileDiff, FilePen, History, LocateFixed, MousePointerClick, X } from "lucide-react";
+import { AtSign, ChevronsDown, ChevronsUp, History, LocateFixed, MoreHorizontal, MousePointerClick } from "lucide-react";
 import { useState } from "react";
 
 import type { Project } from "../api";
 import { useGit } from "../gitStore";
-import { FileIcon } from "../lib/fileIcons";
-import { basename, relative } from "../lib/paths";
-import { tabsOf, useJig, type OpenTab } from "../store";
+import { tabsOf, useJig } from "../store";
+import { Popover } from "../ui/Popover";
 import { EmptyState, IconButton, Kbd } from "../ui/primitives";
+import { DiffNav } from "./DiffNav";
 import { DiffView } from "./DiffView";
 import { ReviewBar } from "./ReviewBar";
-import { useDrafts } from "./drafts";
+import { EditorTabs } from "./EditorTabs";
 import { FileEditor } from "./FileEditor";
 import { mentionInClaude } from "./mention";
 import { Timeline } from "./Timeline";
 
-function Tab({ project, tab, isActive }: { project: Project; tab: OpenTab; isActive: boolean }) {
-  const isDirty = useDrafts((s) => tab.path in s.drafts);
-  const focusTab = useJig((s) => s.focusTab);
-  const closeTab = useJig((s) => s.closeTab);
-  const name = basename(tab.path);
+/** Lo que se usa de a ratos con el archivo abierto. La ruta completa está en el tooltip de la pestaña. */
+function FileActions({ path, onHistory }: { path: string; onHistory: () => void }) {
+  const setCodeView = useJig((s) => s.setCodeView);
+  const actions = [
+    { label: "Historial del archivo", icon: History, run: onHistory },
+    { label: "Mencionar en Claude", icon: AtSign, shortcut: "⌘I", run: () => mentionInClaude(path) },
+    { label: "Mostrar en el árbol", icon: LocateFixed, run: () => setCodeView("files") },
+  ];
   return (
-    <div
-      role="presentation"
-      className={`editor-tab ${isActive ? "is-active" : ""} ${isDirty ? "is-dirty" : ""}`}
-      title={relative(tab.path, project.path)}
-      onMouseDown={(e) => {
-        // Clic del medio cierra, como en cualquier editor.
-        if (e.button === 1) closeTab(project.name, tab.path);
-      }}
+    <Popover
+      label="Acciones del archivo"
+      width={230}
+      align="right"
+      trigger={({ isOpen, toggle }) => (
+        <IconButton icon={MoreHorizontal} label="Más acciones del archivo" size={14} isActive={isOpen} onClick={toggle} />
+      )}
     >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={isActive}
-        className="editor-tab-main"
-        onClick={() => focusTab(project.name, tab.path)}
-      >
-        <FileIcon name={name} size={14} />
-        <span className="truncate">{name}</span>
-        {tab.mode === "diff" && <span className="tab-mode">{tab.revLabel ?? "diff"}</span>}
-      </button>
-      <button
-        type="button"
-        className="editor-tab-close"
-        aria-label={isDirty ? `Cerrar ${name} (los cambios sin guardar se conservan)` : `Cerrar ${name}`}
-        onClick={() => closeTab(project.name, tab.path)}
-      >
-        <span className="dirty-dot" aria-hidden />
-        <X size={13} strokeWidth={2} aria-hidden />
-      </button>
-    </div>
-  );
-}
-
-function Breadcrumb({ project, path }: { project: Project; path: string }) {
-  const parts = relative(path, project.path).split("/");
-  return (
-    <nav className="breadcrumb truncate" aria-label="Ruta del archivo">
-      {parts.map((part, i) => (
-        <span key={`${i}-${part}`} className={i === parts.length - 1 ? "crumb is-last" : "crumb"}>
-          {i > 0 && <ChevronRight size={11} strokeWidth={2} aria-hidden />}
-          {part}
-        </span>
-      ))}
-    </nav>
+      {(close) => (
+        <div className="bot-menu" role="menu">
+          {actions.map(({ label, icon: Icon, shortcut, run }) => (
+            <button
+              key={label}
+              type="button"
+              role="menuitem"
+              className="bot-menu-item has-icon"
+              onClick={() => {
+                close();
+                run();
+              }}
+            >
+              <Icon size={14} strokeWidth={1.75} aria-hidden />
+              <span>{label}</span>
+              {shortcut && <Kbd>{shortcut}</Kbd>}
+            </button>
+          ))}
+        </div>
+      )}
+    </Popover>
   );
 }
 
@@ -71,10 +59,10 @@ export function EditorArea({ project }: { project: Project }) {
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const { tabs, active } = useJig((s) => tabsOf(s, project.name));
   const openTab = useJig((s) => s.openTab);
-  const setCodeView = useJig((s) => s.setCodeView);
-  const hasChange = useGit((s) =>
-    (s.byProject[project.name]?.repos ?? []).some((r) => r.files.some((f) => f.path === active)),
-  );
+  const isListCollapsed = useJig((s) => s.layout.isListCollapsed);
+  const setLayout = useJig((s) => s.setLayout);
+  const change = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files).find((f) => f.path === active));
+  const hasChange = change !== undefined;
   const current = tabs.find((t) => t.path === active) ?? null;
 
   if (!current) {
@@ -83,19 +71,17 @@ export function EditorArea({ project }: { project: Project }) {
         <EmptyState icon={MousePointerClick} title="Ningún archivo abierto">
           Elegí uno en Cambios o Archivos, o buscalo con <Kbd>⌘P</Kbd>.
         </EmptyState>
+        {/* Cerrar la última pestaña no pierde los comentarios que todavía no mandaste. */}
+        <ReviewBar project={project} />
       </div>
     );
   }
 
   return (
     <div className="editor-area">
-      <div className="editor-tabs" role="tablist" aria-label="Archivos abiertos">
-        {tabs.map((t) => (
-          <Tab key={t.path} project={project} tab={t} isActive={t.path === current.path} />
-        ))}
-      </div>
-      <div className="editor-toolbar">
-        <Breadcrumb project={project} path={current.path} />
+      <div className="editor-bar">
+        <EditorTabs project={project} tabs={tabs} active={current.path} />
+        {current.mode === "diff" && <DiffNav project={project} tab={current} />}
         <div className="segmented" role="group" aria-label="Modo">
           <button
             type="button"
@@ -105,8 +91,7 @@ export function EditorArea({ project }: { project: Project }) {
             title={hasChange ? "Ver qué cambió respecto del último commit" : "Este archivo no tiene cambios"}
             onClick={() => openTab(project.name, { path: current.path, mode: "diff" })}
           >
-            <FileDiff size={13} strokeWidth={1.75} aria-hidden />
-            Cambios
+            Diff
           </button>
           <button
             type="button"
@@ -114,39 +99,39 @@ export function EditorArea({ project }: { project: Project }) {
             aria-pressed={current.mode === "edit"}
             onClick={() => openTab(project.name, { path: current.path, mode: "edit" })}
           >
-            <FilePen size={13} strokeWidth={1.75} aria-hidden />
             Editar
           </button>
         </div>
         <span className="timeline-anchor">
-          <IconButton
-            icon={History}
-            label="Historial del archivo"
-            size={14}
-            isActive={isTimelineOpen}
-            onClick={() => setIsTimelineOpen(!isTimelineOpen)}
-          />
+          <FileActions path={current.path} onHistory={() => setIsTimelineOpen(true)} />
           {isTimelineOpen && (
             <Timeline project={project} path={current.path} onClose={() => setIsTimelineOpen(false)} />
           )}
         </span>
         <IconButton
-          icon={AtSign}
-          label="Mencionar en Claude (seleccioná líneas para citarlas)"
-          shortcut="⌘I"
+          icon={isListCollapsed ? ChevronsDown : ChevronsUp}
+          label={isListCollapsed ? "Mostrar la lista" : "Plegar la lista"}
           size={14}
-          onClick={() => mentionInClaude(current.path)}
-        />
-        <IconButton
-          icon={LocateFixed}
-          label="Mostrar en el árbol"
-          size={14}
-          onClick={() => setCodeView("files")}
+          onClick={() => setLayout({ isListCollapsed: !isListCollapsed })}
         />
       </div>
+      {current.mode === "diff" && current.side && (
+        <p className="diff-scope">
+          {current.side === "staged" ? "Solo lo que está en stage: lo que entra en el próximo commit." : "Solo lo que todavía no está en stage."}
+          <button type="button" onClick={() => openTab(project.name, { path: current.path, mode: "diff" })}>
+            Ver todo
+          </button>
+        </p>
+      )}
       <div className="editor-body">
         {current.mode === "diff" ? (
-          <DiffView key={`${current.path}@${current.rev ?? "HEAD"}`} path={current.path} rev={current.rev} />
+          <DiffView
+            key={`${current.path}@${current.rev ?? "HEAD"}@${current.side ?? "all"}`}
+            path={current.path}
+            rev={current.rev}
+            side={current.side}
+            origPath={change?.orig_path}
+          />
         ) : (
           // key: archivo nuevo = editor nuevo; el estado del anterior no se mezcla.
           <FileEditor key={current.path} path={current.path} line={current.line} />

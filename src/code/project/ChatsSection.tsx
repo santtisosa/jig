@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, History, RefreshCw, Search } from "lucide-react";
 
 import { claudeChats, errorText, type ClaudeSession, type Project } from "../../api";
+import { guardRestart } from "../../lib/guardRestart";
 import { relativeTime } from "../../lib/time";
 import { useJig } from "../../store";
 import { toast } from "../../ui/toast";
@@ -41,8 +42,10 @@ export function ChatsSection({ project }: { project: Project }) {
 
   const resume = (chat: ClaudeSession) => {
     const base = project.command?.trim() || "claude";
-    setSessionStartup(project.name, `${base} --resume ${chat.id}`);
-    toast.ok("Retomando la conversación", chat.title);
+    guardRestart(project.name, () => {
+      setSessionStartup(project.name, `${base} --resume ${chat.id}`);
+      toast.ok("Retomando la conversación", chat.title);
+    });
   };
 
   return (

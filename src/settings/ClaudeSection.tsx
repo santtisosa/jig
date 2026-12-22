@@ -15,6 +15,7 @@ import { useJig } from "../store";
 import { Spinner } from "../ui/primitives";
 import { toast } from "../ui/toast";
 import { ChoiceGroup, SettingRow, Toggle } from "./controls";
+import { GlobalHooksRow } from "./GlobalHooksRow";
 
 const SCOPE_LABEL: Record<McpScope, string> = {
   local: "Solo vos, este proyecto",
@@ -269,10 +270,11 @@ export function ClaudeSection() {
       <div className="setting-list">
         <SettingRow
           title="Estado exacto, contexto y costo"
-          help="Jig lanza claude con hooks y un statusLine propios (en ~/.config/jig/claude). Tu ~/.claude/settings.json no se toca y tu statusLine se sigue viendo. Aplica a las terminales que se abran desde ahora."
+          help="Jig lanza claude con hooks y un statusLine propios (en ~/.config/jig/claude). Tu ~/.claude/settings.json no se toca (salvo con «Avisos de cualquier Claude») y tu statusLine se sigue viendo. Aplica a las terminales que se abran desde ahora."
         >
           <Toggle label="Puente con Claude" isOn={prefs.claudeBridge} onChange={(v) => setPrefs({ claudeBridge: v })} />
         </SettingRow>
+        <GlobalHooksRow />
         <SettingRow
           title="Terminales que sobreviven a cerrar Jig"
           help="Con herdr instalado, cada terminal vive en herdr y Claude sigue trabajando aunque cierres Jig. Apagado, las terminales son directas: no sobreviven a cerrar o reiniciar Jig (lo que esté corriendo se corta), pero el teclado va sin intermediarios. Aplica a las terminales que se abran desde ahora. Lo que ya corre en herdr sigue ahí: volvé a prenderlo para verlo, o usá «Detener todos los agentes»."

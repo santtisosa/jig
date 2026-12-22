@@ -458,10 +458,7 @@ impl Harness {
     /// Carga lo guardado. Al cerrar, Jig mata sus corridas; si se cayó, alguna puede seguir
     /// viva: esa queda «corriendo» (la sigue `watch_orphans`) y el resto, interrumpida.
     pub fn load() -> Harness {
-        let mut runs: Vec<HarnessRun> = store_path()
-            .and_then(|p| fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let mut runs: Vec<HarnessRun> = store_path().map(|p| read_runs(&p)).unwrap_or_default();
         for run in &mut runs {
             let was_active = run.status == "running" || run.status == "queued";
             if was_active && !survives(&run.status, run.pid, is_harness_run) {
@@ -500,6 +497,18 @@ impl Harness {
             }
         }
     }
+}
+
+/// Las tareas guardadas. Un archivo que no se entiende se aparta en `harness.json.bak` en vez de
+/// tomarlo por vacío: el próximo guardado lo pisaría y se perdería el historial.
+fn read_runs(path: &Path) -> Vec<HarnessRun> {
+    let Ok(text) = fs::read_to_string(path) else { return Vec::new() };
+    serde_json::from_str(&text).unwrap_or_else(|e| {
+        let backup = path.with_extension("json.bak");
+        eprintln!("[harness] no entiendo {} ({e}): lo aparto en {}", path.display(), backup.display());
+        let _ = fs::rename(path, backup);
+        Vec::new()
+    })
 }
 
 /// Lanza `claude` para la corrida y lee su salida en un hilo.
@@ -575,7 +584,9 @@ fn finish(state: &HarnessState, id: &str, stderr: &str) {
         r.activity = None;
         r.pid = None;
         r.diff_stat = stat;
-        let got_result = r.events.iter().any(|e| e.kind == "result");
+        // Solo cuenta un resultado posterior al último pedido: el de una corrida anterior no
+        // convierte en "Para revisar" a un «Seguir» que se cayó.
+        let got_result = r.events.iter().rev().take_while(|e| e.kind != "user").any(|e| e.kind == "result");
         // Este intento cortó sin resultado (detenido o se cayó): igual queda en el historial.
         let start = attempt_start(r);
         let has_attempt = r.attempts.last().is_some_and(|a| a.started_ms == start);
@@ -683,7 +694,7 @@ pub fn harness_watch(state: State<'_, HarnessState>, on_update: Channel<HarnessR
 #[tauri::command]
 pub async fn harness_start(state: State<'_, HarnessState>, roots: State<'_, Roots>, spec: RunSpec) -> Result<HarnessRun, String> {
     let project = roots.check(&spec.project_path)?;
-    let repo = roots.check(&spec.repo_root)?;
+    let repo = roots.check_repo(&spec.repo_root)?;
     let prompt = spec.prompt.trim().to_string();
     if prompt.is_empty() {
         return Err("Escribí qué tiene que hacer el agente.".into());

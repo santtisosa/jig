@@ -31,7 +31,11 @@ export const useGit = create<GitState>()((set, get) => ({
     const run = gitStatus(project.path)
       .then((repos) => set((s) => ({ byProject: { ...s.byProject, [key]: { repos, error: null } } })))
       .catch((e: unknown) =>
-        set((s) => ({ byProject: { ...s.byProject, [key]: { repos: null, error: errorText(e) } } })),
+        // Un fallo pasajero (index.lock mientras Claude commitea) no borra lo último que se supo:
+        // sin `repos`, la fila pierde rama y PR, y no se vigila el CI después de un push.
+        set((s) => ({
+          byProject: { ...s.byProject, [key]: { repos: s.byProject[key]?.repos ?? null, error: errorText(e) } },
+        })),
       )
       .finally(() => {
         inFlight.delete(key);

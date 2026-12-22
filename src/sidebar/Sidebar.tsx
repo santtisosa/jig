@@ -14,13 +14,14 @@ import { useJig, type Route } from "../store";
 import { IconButton, Kbd } from "../ui/primitives";
 import { REVIEW_STATUSES, useHarness } from "../harness/store";
 import { ProfileButton } from "./ProfileButton";
+import { GroupAlarm } from "./GroupAlarm";
 import { ProjectRow } from "./ProjectRow";
 import { BotsNav } from "../bots/BotsNav";
 import { AgentsNav } from "../agents/AgentsNav";
 import "./Sidebar.css";
 
 /** Vistas de toda la app: en qué está cada agente, el harness y tu Claude. */
-function ViewNav({ projects, indexOf }: { projects: Project[]; indexOf: (p: Project) => number }) {
+function ViewNav({ projects }: { projects: Project[] }) {
   const route = useJig((s) => s.route);
   const openView = useJig((s) => s.openView);
   const harnessRunning = useHarness(
@@ -37,12 +38,12 @@ function ViewNav({ projects, indexOf }: { projects: Project[]; indexOf: (p: Proj
   }> = [
     {
       id: "harness",
-      label: "Harness",
+      label: "Tareas",
       icon: Workflow,
       badge:
         harnessReview > 0 ? (
           <span
-            className="view-nav-badge is-attention tabular"
+            className="view-nav-badge tabular"
             title="Para revisar"
           >
             {harnessReview}
@@ -57,7 +58,7 @@ function ViewNav({ projects, indexOf }: { projects: Project[]; indexOf: (p: Proj
   ];
   return (
     <nav className="view-nav" aria-label="Vistas">
-      <AgentsNav projects={projects} indexOf={indexOf} />
+      <AgentsNav projects={projects} />
       {items.map(({ id, label, icon: Icon, badge }) => (
         <button
           key={id}
@@ -113,14 +114,14 @@ function GroupSection({
         onClick={() => toggleGroup(id)}
         aria-expanded={!isCollapsed}
       >
+        <span className="truncate">{label}</span>
         <ChevronRight
-          size={13}
+          size={12}
           strokeWidth={2}
           className={`chevron ${isCollapsed ? "" : "is-open"}`}
           aria-hidden
         />
-        <span className="truncate">{label}</span>
-        <span className="group-count tabular">{members.length}</span>
+        {isCollapsed && <GroupAlarm members={members} />}
       </button>
       <AnimatePresence initial={false}>
         {!isCollapsed && (
@@ -141,7 +142,7 @@ function GroupSection({
 }
 
 /** Filas que se recorren con ↑↓ (vistas, bots y proyectos), en el orden en que se ven. */
-const ROW_SELECTOR = ".view-nav-item, .project-row";
+const ROW_SELECTOR = ".view-nav-item, .project-row, .group-open";
 
 /** Con el foco en una fila: ↑↓ pasa a la anterior/siguiente (↵ ya la abre, es un botón). */
 function moveRowFocus(e: KeyboardEvent<HTMLElement>): void {
@@ -183,8 +184,7 @@ export function Sidebar({ config }: { config: Config }) {
         <Kbd>⌘K</Kbd>
       </button>
 
-      <ViewNav projects={config.projects.filter((p) => !p.bot)} indexOf={indexOf} />
-      {bots.length > 0 && <BotsNav bots={bots} indexOf={indexOf} />}
+      <ViewNav projects={config.projects} />
 
       <motion.nav layoutScroll className="projects" aria-label="Proyectos">
         {/* Al plegar un grupo, los de abajo suben deslizándose (layout) en vez de saltar. */}
@@ -215,6 +215,7 @@ export function Sidebar({ config }: { config: Config }) {
                 </ul>
               </motion.section>
             ))}
+          {bots.length > 0 && <BotsNav bots={bots} indexOf={indexOf} />}
         </LayoutGroup>
       </motion.nav>
 

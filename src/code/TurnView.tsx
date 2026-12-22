@@ -18,11 +18,13 @@ export function TurnView({ project }: { project: Project }) {
   const { repos, repo, choose } = useRepoChoice(project);
   // Turno nuevo sin archivos cambiados igual tiene que refrescar.
   const lastTurn = useAgent((s) => s.lastTurnEnd[project.name] ?? 0);
+  // Mandaste otro mensaje: ya hay una foto nueva, y lo de antes es del turno anterior.
+  const turnStart = useAgent((s) => s.turnStart[project.name] ?? 0);
   // Cada vez que git avisa un cambio, se recalcula (el turno sigue en curso).
-  const files = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files.map((f) => `${f.path}:${f.status}:${f.added}:${f.removed}`)).join("|") ?? "");
+  const files = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files.map((f) => `${f.path}:${f.status}:${f.version}`)).join("|") ?? "");
   const openTab = useJig((s) => s.openTab);
   const root = repo?.root ?? null;
-  const key = root ? `${root}:${project.path}:${files}:${lastTurn}` : null;
+  const key = root ? `${root}:${project.path}:${files}:${turnStart}:${lastTurn}` : null;
   // Se envuelve para distinguir "cargando" de "no hay turnos" (null).
   const { data: loaded, error } = useKeyedLoad(key, root ? () => checkpointTurn(root, project.path).then((t) => ({ t })) : null);
   const tabs = <RepoTabs repos={repos} current={root ?? undefined} onChoose={choose} />;

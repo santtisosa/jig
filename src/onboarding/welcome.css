@@ -1,0 +1,59 @@
+/* Primer arranque: una sola columna y una sola acción. */
+.welcome {
+  align-items: center;
+  justify-content: center;
+}
+.welcome-body {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: var(--s-3);
+  max-width: 460px;
+  padding: var(--s-8);
+  text-align: center;
+}
+.welcome-body h1 {
+  margin: var(--s-4) 0 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.welcome-body p {
+  margin: 0;
+}
+.welcome-lead {
+  color: var(--text-2);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.welcome-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.welcome-check .is-ok {
+  color: var(--success);
+}
+.welcome-check .is-missing {
+  color: var(--warning);
+}
+.welcome-check button {
+  color: var(--accent-text);
+}
+.welcome-check button:hover {
+  text-decoration: underline;
+}
+.welcome-add {
+  height: 34px;
+  margin-top: var(--s-2);
+  padding: 0 var(--s-5);
+  font-size: var(--text-md);
+}
+.welcome-hint {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}

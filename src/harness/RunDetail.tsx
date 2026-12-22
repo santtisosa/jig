@@ -38,6 +38,8 @@ import { RISE } from "../ui/motion";
 import { toast } from "../ui/toast";
 import { openRunInJig } from "./open";
 import { elapsed } from "../lib/activity";
+import { useDraftText } from "../lib/useDraftText";
+import { useConfirm } from "../ui/useConfirm";
 import { StatusGlyph, statusLabel } from "./RunCard";
 import { ReviewButton, ReviewFindings } from "./ReviewFindings";
 import { discardRun } from "./store";
@@ -50,9 +52,6 @@ const KIND_MARK: Record<HarnessRun["events"][number]["kind"], string> = {
   result: "◆",
   info: "·",
 };
-/** Doble clic para descartar (borra rama y worktree). */
-const CONFIRM_MS = 3000;
-
 function Timeline({ run }: { run: HarnessRun }) {
   const listRef = useRef<HTMLOListElement>(null);
   // Se baja dentro de la lista, sin mover el resto de la vista.
@@ -97,7 +96,6 @@ function usePrState(run: HarnessRun): PullRequest["state"] | null {
  * solo commitear. Mergear toca tu rama: pide un segundo clic, como descartar.
  */
 function ShipActions({ run, onSelect }: { run: HarnessRun; onSelect: (id: string) => void }) {
-  const [isConfirmingMerge, setIsConfirmingMerge] = useState(false);
   const [busy, setBusy] = useState<"merge" | "pr" | "commit" | null>(null);
   const prState = usePrState(run);
   if (!run.worktree || !run.branch || (run.status !== "review" && run.status !== "done")) return null;
@@ -126,15 +124,7 @@ function ShipActions({ run, onSelect }: { run: HarnessRun; onSelect: (id: string
     }
   };
 
-  const merge = () => {
-    if (!isConfirmingMerge) {
-      setIsConfirmingMerge(true);
-      setTimeout(() => setIsConfirmingMerge(false), CONFIRM_MS);
-      return;
-    }
-    setIsConfirmingMerge(false);
-    void work("merge");
-  };
+  const { isConfirming: isConfirmingMerge, onClick: merge } = useConfirm(() => void work("merge"));
 
   return (
     <div className="run-actions">
@@ -165,17 +155,11 @@ function ShipActions({ run, onSelect }: { run: HarnessRun; onSelect: (id: string
 }
 
 function Actions({ run }: { run: HarnessRun }) {
-  const [isConfirming, setIsConfirming] = useState(false);
   const [needsForce, setNeedsForce] = useState(false);
   const isActive = run.status === "running" || run.status === "queued";
-  const discard = () => {
-    if (!isConfirming) {
-      setIsConfirming(true);
-      setTimeout(() => setIsConfirming(false), CONFIRM_MS);
-      return;
-    }
-    void discardRun(run, needsForce).then((r) => setNeedsForce(r === "unmerged"));
-  };
+  const { isConfirming, onClick: discard } = useConfirm(
+    () => void discardRun(run, needsForce).then((r) => setNeedsForce(r === "unmerged")),
+  );
   return (
     <div className="run-actions">
       {isActive && (
@@ -191,7 +175,7 @@ function Actions({ run }: { run: HarnessRun }) {
         </button>
       )}
       {run.status === "review" && (
-        <button type="button" className="btn btn-ghost" onClick={() => void harnessDone(run.id)}>
+        <button type="button" className="btn btn-ghost" onClick={() => void harnessDone(run.id).catch((e: unknown) => toast.error("No pude marcarla como lista", errorText(e)))}>
           <Check size={13} strokeWidth={1.75} aria-hidden />
           Lista
         </button>
@@ -207,7 +191,7 @@ function Actions({ run }: { run: HarnessRun }) {
 }
 
 function FollowUp({ run }: { run: HarnessRun }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useDraftText(`follow:${run.id}`);
   const isActive = run.status === "running" || run.status === "queued";
   const send = () => {
     if (!text.trim()) return;

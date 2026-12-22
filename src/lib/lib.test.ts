@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { PullRequest, RepoChanges } from "../api";
+import type { FileChange, PullRequest, RepoChanges } from "../api";
 import { parseFileRefs } from "../terminal/fileLinks";
 import { gutterMarks } from "./lineDiff";
 import { prGroups, prTransition, useGithub, withSiblings } from "../github";
 import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
-import { buildStatusIndex, totals } from "./gitStatus";
+import { buildStatusIndex, pickCommitRepo, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
 import { portsOf } from "../ports";
 import { reviewPrompt } from "../code/review";
 import { describeActivity, elapsed } from "./activity";
 import { compact, dailyTotals, modelName, money, streak, weekGrid } from "../claude/aggregate";
 import { branchForIssue } from "../code/project/IssuesSection";
-import { isClaudeProcess, sanitizeForPaste } from "../terminal/registry";
-import { parseInstant } from "./time";
+import { isClaudeProcess, isShellProcess, sanitizeForPaste } from "../terminal/registry";
+import { parseInstant, shortAgo } from "./time";
 
 describe("fuzzy", () => {
   it("exige las letras en orden", () => {
@@ -36,17 +36,37 @@ describe("fuzzy", () => {
 });
 
 describe("gitStatus", () => {
+  const file = (rel: string, status: string, added: number | null, removed: number | null): FileChange => ({
+    path: `/p/api/${rel}`,
+    rel,
+    status,
+    added,
+    removed,
+    orig_path: null,
+    staged: { added: null, removed: null },
+    unstaged: { added, removed },
+    is_binary: added === null,
+    is_staged: false,
+    is_unstaged: true,
+    version: "1",
+  });
   const repos: RepoChanges[] = [
     {
       root: "/p/api",
       branch: { head: "main", upstream: null, ahead: 0, behind: 0 },
-      files: [
-        { path: "/p/api/src/a.rs", rel: "src/a.rs", status: "M", added: 3, removed: 1, is_staged: false, is_unstaged: true },
-        { path: "/p/api/src/new.rs", rel: "src/new.rs", status: "?", added: 10, removed: 0, is_staged: false, is_unstaged: true },
-        { path: "/p/api/x.png", rel: "x.png", status: "A", added: null, removed: null, is_staged: true, is_unstaged: false },
-      ],
+      files: [file("src/a.rs", "M", 3, 1), file("src/new.rs", "?", 10, 0), file("x.png", "A", null, null)],
     },
   ];
+
+  it("el commit va al repo elegido, y si ese falla no salta a otro", () => {
+    const [b] = repos;
+    const a: RepoChanges = { ...b, root: "/p/web", files: [] };
+    expect(pickCommitRepo([a, b], null)).toBe(b); // el primero con cambios
+    const dirtyA = { ...a, files: b.files };
+    expect(pickCommitRepo([dirtyA, b], b.root)).toBe(b); // cambió otro repo: no se mueve
+    expect(pickCommitRepo([dirtyA, { ...b, error: "index.lock" }], b.root)).toBeUndefined();
+    expect(pickCommitRepo([dirtyA], b.root)).toBe(dirtyA); // el elegido quedó limpio
+  });
 
   it("propaga el estado más importante a las carpetas", () => {
     const index = buildStatusIndex(repos, "/p");
@@ -132,6 +152,15 @@ describe("vigía de PRs", () => {
 });
 
 describe("time", () => {
+  it("hace cuánto, corto", () => {
+    const now = 1_000_000_000_000;
+    expect(shortAgo(now - 20_000, now)).toBe("ahora");
+    expect(shortAgo(now - 59 * 60_000, now)).toBe("59 min");
+    expect(shortAgo(now - 2.6 * 3_600_000, now)).toBe("2 h");
+    expect(shortAgo(now - 8 * 86_400_000, now)).toBe("1 sem");
+    expect(shortAgo(now + 5_000, now)).toBe("ahora");
+  });
+
   it("parsea resets_at en segundos, ms o ISO", () => {
     expect(parseInstant("1796519993")).toBe(1796519993000);
     expect(parseInstant("1796519993000")).toBe(1796519993000);
@@ -171,6 +200,10 @@ describe("issues y paste", () => {
     expect(isClaudeProcess("claude")).toBe(true);
     expect(isClaudeProcess("node")).toBe(true);
     expect(isClaudeProcess("zsh")).toBe(false);
+    expect(isShellProcess("-zsh")).toBe(true);
+    expect(isShellProcess("/bin/zsh")).toBe(true);
+    expect(isShellProcess("vim")).toBe(false);
+    expect(isShellProcess(null)).toBe(false);
     expect(isClaudeProcess(null)).toBe(false);
   });
 });
@@ -204,7 +237,7 @@ describe("uso de Claude", () => {
 describe("actividad del agente", () => {
   it("describe la herramienta en curso", () => {
     expect(describeActivity({ tool: "Bash", target: "npm test" })).toBe("$ npm test");
-    expect(describeActivity({ tool: "Edit", target: "/a/src/api.ts" })).toBe("✎ api.ts");
+    expect(describeActivity({ tool: "Edit", target: "/a/src/api.ts" })).toBe("Editando api.ts");
     expect(describeActivity({ tool: "mcp__context7__query_docs", target: null })).toBe("context7 · query docs");
     expect(describeActivity({ tool: "Raro", target: null })).toBe("Raro");
   });

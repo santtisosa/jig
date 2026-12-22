@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, ChevronsDownUp, FolderX, Search, X } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, FilePlus, FolderX, Search, X } from "lucide-react";
 
 import { errorText, listDir, listFiles, type DirEntry, type Project } from "../api";
 import { useGit } from "../gitStore";
@@ -9,10 +9,13 @@ import { buildStatusIndex, type StatusIndex } from "../lib/gitStatus";
 import { dirname, isInside } from "../lib/paths";
 import { tabsOf, touches, useJig } from "../store";
 import { EmptyState, Highlight, IconButton, StatusLetter } from "../ui/primitives";
+import { FileMenu, type FileMenuMode, type FileMenuState } from "./FileMenu";
 import { useFsChange } from "./useFsChange";
 
-const INDENT = 12;
-const BASE_PAD = 8;
+const INDENT = 14;
+const BASE_PAD = 4;
+/** Con el teclado, el menú sale debajo de la fila, corrido hasta el nombre. */
+const MENU_INDENT = 24;
 
 interface TreeContext {
   project: Project;
@@ -51,9 +54,8 @@ function DirChildren({ ctx, path, depth }: { ctx: TreeContext; path: string; dep
       <EmptyState icon={FolderX} title="La carpeta está vacía" />
     );
   }
-  const guide = { "--guide-x": `${pad - INDENT + 6}px` } as React.CSSProperties;
   return (
-    <div className={depth > 0 ? "tree-children has-guide" : "tree-children"} style={guide}>
+    <div>
       {entries.map((entry) => (
         <TreeNode key={entry.path} ctx={ctx} entry={entry} depth={depth} />
       ))}
@@ -99,8 +101,11 @@ function TreeNode({ ctx, entry, depth }: { ctx: TreeContext; entry: DirEntry; de
         )}
         <span className={`tree-name truncate ${kind ? `st-${kind}` : ""}`}>{entry.name}</span>
         {fileKind && <StatusLetter kind={fileKind} />}
-        {dirInfo && (
-          <span className={`dir-dot st-${dirInfo.kind}`} title={`${dirInfo.count} cambios adentro`} aria-label={`${dirInfo.count} cambios adentro`} />
+        {/* Abierta, los cambios ya se ven en sus archivos. */}
+        {dirInfo && !isOpen && (
+          <span className="dir-count tabular" title={`${dirInfo.count} cambios adentro`}>
+            {dirInfo.count}
+          </span>
         )}
       </button>
       {isOpen && <DirChildren ctx={ctx} path={entry.path} depth={depth + 1} />}
@@ -147,6 +152,7 @@ function FilterResults({ project, query }: { project: Project; query: string }) 
             className="row tree-row"
             style={{ paddingLeft: BASE_PAD + 6 }}
             onClick={() => openTab(project.name, { path: `${project.path}/${item}`, mode: "edit" })}
+            data-path={`${project.path}/${item}`}
             title={item}
           >
             <FileIcon name={item} />
@@ -186,6 +192,30 @@ export function FileTree({ project }: { project: Project }) {
   const toggleDir = useJig((s) => s.toggleDir);
   const [query, setQuery] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<FileMenuState | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  /** Abre el menú sobre la fila del evento; fuera de una fila, sobre la raíz del proyecto. */
+  const openMenu = (target: EventTarget, mode: FileMenuMode, at: { x: number; y: number }) => {
+    const row = (target as Element).closest<HTMLElement>("[data-path]");
+    setMenu({
+      ...at,
+      mode,
+      path: row?.dataset.path ?? project.path,
+      // Solo las carpetas se expanden.
+      isDir: !row || row.hasAttribute("aria-expanded"),
+    });
+  };
+  // Para quien recorre el árbol con Tab. No se anuncian: en WebKit un clic no enfoca la fila, y
+  // enfocarla a mano le sacaría a la terminal lo que escribas después (ver keyFallback.ts).
+  const onTreeKey = (e: React.KeyboardEvent) => {
+    const mode = e.key === "F2" ? "rename" : e.key === "Backspace" && e.metaKey ? "trash" : null;
+    const row = (e.target as Element).closest("[data-path]");
+    if (!mode || !row) return;
+    e.preventDefault();
+    const box = row.getBoundingClientRect();
+    openMenu(row, mode, { x: box.left + MENU_INDENT, y: box.bottom });
+  };
 
   const ctx = useMemo<TreeContext>(
     () => ({
@@ -213,8 +243,8 @@ export function FileTree({ project }: { project: Project }) {
 
   return (
     <div className="file-tree">
-      <div className="tree-toolbar">
-        <label className="filter-box">
+      <div className="filter-box">
+        <label className="filter-field">
           <Search size={13} strokeWidth={1.75} aria-hidden />
           <input
             value={query}
@@ -231,15 +261,34 @@ export function FileTree({ project }: { project: Project }) {
           )}
         </label>
         <IconButton
+          icon={FilePlus}
+          label="Nuevo archivo"
+          size={14}
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: box.left, y: box.bottom + 4, path: project.path, isDir: true, mode: "new-file" });
+          }}
+        />
+        <IconButton
           icon={ChevronsDownUp}
           label="Contraer todas las carpetas"
           size={14}
           onClick={() => useJig.setState((s) => ({ expandedDirs: { ...s.expandedDirs, [project.name]: [] } }))}
         />
       </div>
-      <div ref={scrollRef} className="tree-scroll">
+      <div
+        ref={scrollRef}
+        className="tree-scroll"
+        onKeyDown={onTreeKey}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          openMenu(e.target, "menu", { x: e.clientX, y: e.clientY });
+        }}
+      >
         {query.trim() ? <FilterResults project={project} query={query} /> : <ProjectRoot ctx={ctx} />}
       </div>
+      {/* key: otro clic derecho con el menú abierto arranca uno nuevo. */}
+      {menu && <FileMenu key={`${menu.path}:${menu.x}:${menu.y}`} project={project} menu={menu} onClose={closeMenu} />}
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { bootConfig } from "./boot";
 import "./code/monaco";
 import { useGlobalHotkeys } from "./hotkeys";
 import { CommandPalette } from "./palette/CommandPalette";
+import { Welcome } from "./onboarding/Welcome";
 import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
 import { clamp, LIMITS, useJig } from "./store";
@@ -94,9 +95,11 @@ function App() {
         >
           <p>{configError}</p>
           <p>
-            Revisá <code>~/.config/jig/proyectos.toml</code> y volvé a abrir
-            Jig.
+            Revisá <code>~/.config/jig/proyectos.toml</code>.
           </p>
+          <button type="button" className="btn btn-primary" onClick={() => void bootConfig()}>
+            Reintentar
+          </button>
         </EmptyState>
       </main>
     );
@@ -117,11 +120,7 @@ function App() {
           {active ? (
             <Workspace config={config} active={active} />
           ) : (
-            <section className="workspace">
-              <EmptyState icon={FolderX} title="Todavía no hay proyectos">
-                Agregá el primero en Ajustes → Proyectos.
-              </EmptyState>
-            </section>
+            <Welcome />
           )}
         </div>
         {route === "settings" && <Settings />}

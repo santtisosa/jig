@@ -2,7 +2,8 @@
 //! de las raíces de la config.
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 
 use ignore::WalkBuilder;
 use serde::Serialize;
@@ -155,9 +156,115 @@ pub async fn write_file(roots: State<'_, Roots>, path: String, text: String) -> 
     blocking(move || write_atomic(&file, &text)).await
 }
 
+/// Renombrar o borrar la carpeta de un proyecto (o una que contiene otro) lo dejaría roto en
+/// Jig. Un symlink sí se puede: se toca el link, no su destino.
+fn ensure_movable(path: &Path, protected: &[PathBuf]) -> Result<(), String> {
+    let meta = path.symlink_metadata().map_err(|_| "ya no existe".to_string())?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    let canonical = path.canonicalize().map_err(|e| format!("no pude leer: {e}"))?;
+    if protected.iter().any(|root| root.starts_with(&canonical)) {
+        return Err("es la carpeta de un proyecto, o contiene una".into());
+    }
+    Ok(())
+}
+
+fn create_entry(path: &Path, is_dir: bool) -> Result<(), String> {
+    let parent = path.parent().ok_or("ruta inválida")?;
+    let result = fs::create_dir_all(parent).and_then(|()| {
+        if is_dir {
+            fs::create_dir(path)
+        } else {
+            // create_new: si ya existe falla, nunca lo vacía.
+            fs::OpenOptions::new().write(true).create_new(true).open(path).map(drop)
+        }
+    });
+    result.map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => "ya existe algo con ese nombre".into(),
+        _ => format!("no pude crear: {e}"),
+    })
+}
+
+fn rename_entry(from: &Path, to: &Path) -> Result<(), String> {
+    let source = from.symlink_metadata().map_err(|_| "ya no existe".to_string())?;
+    // `rename` pisa el destino sin avisar. El mismo inodo es `foo` → `Foo`: en macOS el disco
+    // no distingue mayúsculas y el "destino" es el propio archivo.
+    if let Ok(target) = to.symlink_metadata()
+        && (target.dev(), target.ino()) != (source.dev(), source.ino())
+    {
+        return Err("ya existe algo con ese nombre".into());
+    }
+    fs::rename(from, to).map_err(|e| format!("no pude renombrar: {e}"))
+}
+
+/// Crea un archivo vacío o una carpeta, con las carpetas intermedias que falten.
+#[tauri::command]
+pub async fn create_path(roots: State<'_, Roots>, path: String, is_dir: bool) -> Result<(), String> {
+    let path = roots.check(&path)?;
+    blocking(move || create_entry(&path, is_dir)).await
+}
+
+#[tauri::command]
+pub async fn rename_path(roots: State<'_, Roots>, from: String, to: String) -> Result<(), String> {
+    let (from, to) = (roots.check(&from)?, roots.check(&to)?);
+    let protected = roots.snapshot()?.roots;
+    blocking(move || {
+        ensure_movable(&from, &protected)?;
+        rename_entry(&from, &to)
+    })
+    .await
+}
+
+/// A la Papelera: nunca se borra del todo.
+#[tauri::command]
+pub async fn trash_path(roots: State<'_, Roots>, path: String) -> Result<(), String> {
+    let path = roots.check(&path)?;
+    let protected = roots.snapshot()?.roots;
+    blocking(move || {
+        ensure_movable(&path, &protected)?;
+        crate::macos::move_to_trash(&path).map(drop)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn create_and_rename_never_overwrite() {
+        let base = std::env::temp_dir().join(format!("jig-entries-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (a, b) = (base.join("sub/a.txt"), base.join("sub/b.txt"));
+        super::create_entry(&a, false).unwrap();
+        std::fs::write(&a, "a").unwrap();
+        assert!(super::create_entry(&a, false).is_err());
+        assert!(super::create_entry(&base.join("sub"), true).is_err());
+        std::fs::write(&b, "b").unwrap();
+        assert!(super::rename_entry(&a, &b).is_err());
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b");
+        // Solo mayúsculas: se puede aunque el disco no las distinga.
+        super::rename_entry(&a, &base.join("sub/A.txt")).unwrap();
+        let names: Vec<_> = std::fs::read_dir(base.join("sub")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert!(names.contains(&"A.txt".into()) && !names.contains(&"a.txt".into()));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn project_folders_cannot_be_moved() {
+        let base = std::env::temp_dir().canonicalize().unwrap().join(format!("jig-movable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let project = base.join("mono/app");
+        std::fs::create_dir_all(project.join("src")).unwrap();
+        symlink(&project, base.join("link")).unwrap();
+        let protected = [project.clone()];
+        assert!(super::ensure_movable(&project, &protected).is_err());
+        assert!(super::ensure_movable(&base.join("mono"), &protected).is_err());
+        assert!(super::ensure_movable(&project.join("src"), &protected).is_ok());
+        assert!(super::ensure_movable(&base.join("link"), &protected).is_ok());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn atomic_write_keeps_symlink_and_permissions() {

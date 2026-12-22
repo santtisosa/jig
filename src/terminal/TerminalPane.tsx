@@ -23,13 +23,16 @@ import {
 } from "../agent";
 import { bridgeReplay } from "../api";
 import { useJig, type Prefs } from "../store";
+import { toast } from "../ui/toast";
 import { fileLinkProvider } from "./fileLinks";
 import { createFlow } from "./flow";
-import { claudeForeground, mentionText, registerMainTerminal, sanitizeForPaste } from "./registry";
+import { DROP_EVENT } from "./fileDrop";
+import { claudeForeground, isShellProcess, mentionText, registerMainTerminal, sanitizeForPaste } from "./registry";
 import { ACCENT_HUE } from "../appearance";
 import { TERMINAL_FONTS, terminalTheme } from "./theme";
 import { TerminalSearch } from "./TerminalSearch";
 import { macEditSequence } from "./macKeys";
+import { selectedText } from "./copyText";
 import { keepMouseForSelection } from "./mouseOverride";
 import { detectWaiting } from "./waitingPrompt";
 
@@ -69,6 +72,8 @@ interface SpawnedPty {
 
 /** Lo que Claude Code entiende como salto de línea (ver `/terminal-setup`). */
 const SHIFT_ENTER = "\x1b\r";
+/** El shell borra la pantalla y vuelve a dibujar su prompt. */
+const CTRL_L = "\x0c";
 /** Cuánto esperar después de una ráfaga de salida antes de leer la pantalla. */
 const SCREEN_CHECK_MS = 250;
 /** Filas del fondo de la pantalla donde viven los diálogos de Claude. */
@@ -184,6 +189,11 @@ export function TerminalPane({
         setSearchFocusSeq((n) => n + 1);
         return false;
       }
+      // ⌘⇧K limpia la pantalla (⌘K es la paleta).
+      if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "k") {
+        if (e.type === "keydown" && !e.repeat) void clearScreen();
+        return false;
+      }
       // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ ⌥⌫: edición de línea como en iTerm/Warp (ver macKeys.ts).
       const edit = macEditSequence(e);
       if (edit !== null) {
@@ -197,6 +207,27 @@ export function TerminalPane({
       }
       return true;
     });
+    /** Solo con un shell libre: borrarle la pantalla a Claude o a vim los deja a medio dibujar. */
+    const clearScreen = async () => {
+      const id = ptyId;
+      if (id === null) return;
+      const name = await invoke<string | null>("pty_foreground", { id }).catch(() => null);
+      if (ptyId !== id) return;
+      if (!isShellProcess(name)) {
+        toast.error("No limpié la terminal: hay un programa corriendo. En Claude, usá /clear.");
+        return;
+      }
+      // Fuera de herdr el historial es de xterm; en herdr la pantalla la dibuja él.
+      if (agentPtyId === id) term.clear();
+      invoke("pty_write", { id, data: CTRL_L }).catch(console.error);
+    };
+    const pathsText = (paths: string[]) => sanitizeForPaste(paths.map((p) => mentionText(p)).join(""));
+    // Archivos soltados desde Finder: igual que pegarlos (ver fileDrop.ts).
+    const onDrop = (e: Event) => {
+      term.paste(pathsText((e as CustomEvent<string[]>).detail));
+      term.focus();
+    };
+    host.addEventListener(DROP_EVENT, onDrop);
     // ⌘V de archivos copiados en Finder: pega sus rutas (xterm solo pega texto y el
     // WebView no expone la ruta, así que la lee el backend). Captura = antes que xterm.
     const onPaste = (e: ClipboardEvent) => {
@@ -208,7 +239,7 @@ export function TerminalPane({
       e.stopPropagation();
       invoke<string[]>("clipboard_file_paths")
         .then((paths) =>
-          paths.length > 0 ? sanitizeForPaste(paths.map((p) => mentionText(p)).join("")) : text,
+          paths.length > 0 ? pathsText(paths) : text,
         )
         .catch((err) => {
           console.error(err);
@@ -221,6 +252,14 @@ export function TerminalPane({
         });
     };
     host.addEventListener("paste", onPaste, true);
+    // ⌘C: el texto como se ve, no como lo guarda xterm (ver copyText.ts). Captura = antes que él.
+    const onCopy = (e: ClipboardEvent) => {
+      if (!e.clipboardData || !term.hasSelection() || !term.element?.contains(e.target as Node)) return;
+      e.clipboardData.setData("text/plain", selectedText(term, Boolean(agentRef.current)));
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    host.addEventListener("copy", onCopy, true);
     // herdr pide el mouse: sin esto, arrastrar no selecciona texto.
     const mouse = keepMouseForSelection(term, (data) => {
       if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
@@ -361,10 +400,10 @@ export function TerminalPane({
     const input = term.onData((data) => {
       if (hasExited && data === "\r") return spawn();
       if (agentRef.current) {
-        reportInput(agentRef.current);
         // Enter en la terminal de Claude = empieza un turno: checkpoint antes.
         // (Shift+Enter manda ESC+CR: es un salto de línea, no un turno.)
         if (data.includes("\r") && data !== SHIFT_ENTER) snapshotBeforeTurn(agentRef.current);
+        reportInput(agentRef.current, data);
       }
       if (ptyId !== null) invoke("pty_write", { id: ptyId, data }).catch(console.error);
     });
@@ -393,6 +432,8 @@ export function TerminalPane({
       unregister();
       fileLinks.dispose();
       host.removeEventListener("paste", onPaste, true);
+      host.removeEventListener("copy", onCopy, true);
+      host.removeEventListener(DROP_EVENT, onDrop);
       mouse.dispose();
       observer.disconnect();
       input.dispose();

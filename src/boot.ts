@@ -54,6 +54,10 @@ function migrateProjectState(before: Config | null, after: Config): void {
     mainRestarts: remapKeys(s.mainRestarts, renames, keep),
     taskPanes: remapKeys(s.taskPanes, renames, keep),
     activeExtra: remapKeys(s.activeExtra, renames, keep),
+    // Los splits también: perderlos al renombrar cerraba sus terminales con lo que corrían.
+    splits: remapKeys(s.splits, renames, keep),
+    focusedSplit: remapKeys(s.focusedSplit, renames, keep),
+    botTab: remapKeys(s.botTab, renames, keep),
   }));
   useGithub.setState((s) => ({ prs: remapKeys(s.prs, renames, keep) }));
   for (const [from, to] of renames) renameAgent(from, to);

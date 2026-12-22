@@ -25,3 +25,9 @@ export function tildify(path: string, home: string | null): string {
   if (!home) return path;
   return isInside(path, home) ? `~${path.slice(home.length)}` : path;
 }
+
+/** Carpeta de `path` si otro archivo de la lista se llama igual; si no, `null`. */
+export function folderHint(path: string, paths: string[]): string | null {
+  const name = basename(path);
+  return paths.some((p) => p !== path && basename(p) === name) ? basename(dirname(path)) : null;
+}

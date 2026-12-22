@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import { botGrantDir, bridgeRoster, errorText, type Config, type Project } from "./api";
-import { isHooked, projectOfPty, useAgent, type BridgeMsg } from "./agent";
+import { hasDraft, isHooked, projectOfPty, snapshotBeforeTurn, useAgent, type BridgeMsg } from "./agent";
 import { useJig } from "./store";
 import { sendRawToClaude } from "./terminal/registry";
 import { toast } from "./ui/toast";
@@ -115,7 +115,14 @@ function isFree(name: string): boolean {
   // Terminal recién abierta: todavía sin estado = idle.
   const current = status[name] ?? "idle";
   const isResting = current === "idle" || current === "attention";
-  return isHooked(name) && isResting && !reason[name] && Date.now() - last > SETTLE_MS;
+  return isHooked(name) && isResting && !reason[name] && !hasDraft(name) && Date.now() - last > SETTLE_MS;
+}
+
+/** El turno del pedido, ¿llegó al final? Cortarlo (Esc) o que falle la API no lo deja hecho. */
+function endedWell(name: string, since: number): boolean {
+  const { lastTurnEnd, failure } = useAgent.getState();
+  // Estricto: un pedido se entrega en el mismo instante en que termina el turno anterior.
+  return (lastTurnEnd[name] ?? 0) > since && !failure[name];
 }
 
 /** Pasar el tope frena al destino hasta que lo abras: un bucle no se reanuda solo. */
@@ -201,6 +208,8 @@ async function deliver(name: string, item: Pending): Promise<void> {
       await botGrantDir(name, workdir.path);
       await new Promise((r) => setTimeout(r, GRANT_SETTLE_MS));
     }
+    // Como cualquier mensaje: sin la foto, "Último turno" mezclaría este trabajo con el anterior.
+    snapshotBeforeTurn(name);
     const isSent = await sendRawToClaude(target.path, messageFor(item, workdir?.path), false);
     if (!isSent) throw new Error(`${name} no tiene Claude abierto en su terminal.`);
   } catch (e) {
@@ -216,8 +225,11 @@ function settleInFlight(): void {
   for (const [name, current] of inFlight) {
     if (status[name] === "working") current.sawWorking = true;
     if (!isFree(name)) continue;
-    if (current.sawWorking) finish(name, "done");
-    else if (Date.now() - current.deliveredAt > START_TIMEOUT_MS) {
+    if (current.sawWorking) {
+      const isDone = endedWell(name, current.deliveredAt);
+      finish(name, isDone ? "done" : "failed");
+      if (!isDone) toast.error(`${name} no terminó el pedido`, "Su turno se cortó antes del final.");
+    } else if (Date.now() - current.deliveredAt > START_TIMEOUT_MS) {
       finish(name, "failed");
       toast.error(`${name} no empezó el pedido`, "Mirá su terminal: puede haber quedado un diálogo abierto.");
     }

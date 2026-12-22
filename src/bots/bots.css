@@ -15,18 +15,18 @@
   gap: var(--s-3);
   min-height: 36px;
 }
-.bot-header-logo .row-icon.is-bot {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-md);
-}
-.bot-header-logo .row-icon.is-bot svg {
-  width: 18px;
-  height: 18px;
+/* Decorativa: no tapa los clics de la fila o la tarjeta donde está. */
+.bot-face {
+  flex: none;
+  pointer-events: none;
 }
 .bot-header-title {
   min-width: 0;
   display: grid;
+}
+/* Debajo del nombre, el estado va contra la izquierda. */
+.bot-header-title .row-detail {
+  justify-content: flex-start;
 }
 .bot-header-title h1 {
   margin: 0;

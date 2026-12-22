@@ -206,12 +206,12 @@ mod tests {
 
     #[test]
     fn reads_targets_from_cloudbuild() {
-        let text = "steps:\n  - name: x\nsubstitutions:\n  _AR_PROJECT_ID: tixbeat-prod\n  _SERVICE_NAME: tixbeat-backend # el servicio\n  _DEPLOY_REGION: us-east1\n  _IMAGE: ${_REGION}-x\noptions:\n  logging: CLOUD_LOGGING_ONLY\n";
+        let text = "steps:\n  - name: x\nsubstitutions:\n  _AR_PROJECT_ID: acme-prod\n  _SERVICE_NAME: acme-backend # el servicio\n  _DEPLOY_REGION: us-east1\n  _IMAGE: ${_REGION}-x\noptions:\n  logging: CLOUD_LOGGING_ONLY\n";
         let t = target_of(text, "cloudbuild.yaml".into()).unwrap();
-        assert_eq!((t.service.as_str(), t.region.as_str(), t.project.as_deref()), ("tixbeat-backend", "us-east1", Some("tixbeat-prod")));
-        let es = "substitutions:\n  _REGION: southamerica-east1\n  _SERVICIO: cirene\n  _PROYECTO: ${PROJECT_ID}\n";
+        assert_eq!((t.service.as_str(), t.region.as_str(), t.project.as_deref()), ("acme-backend", "us-east1", Some("acme-prod")));
+        let es = "substitutions:\n  _REGION: southamerica-east1\n  _SERVICIO: tienda\n  _PROYECTO: ${PROJECT_ID}\n";
         let t = target_of(es, "x".into()).unwrap();
-        assert_eq!((t.service.as_str(), t.project), ("cirene", None));
+        assert_eq!((t.service.as_str(), t.project), ("tienda", None));
         assert!(target_of("substitutions:\n  _REGION: us-east1\n", "x".into()).is_none());
         assert!(!is_gcp_name("a;rm"));
         assert!(!is_gcp_name("--help"));

@@ -44,6 +44,10 @@ pub struct Project {
     /// Ícono del bot (clave de `src/bots/icons.tsx`, p. ej. "hammer"). Sin él, el de su plantilla.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// Cara del bot (shape, color, fill, eyes, eyeColor de agent-avatars). Sin ella sale del nombre.
+    /// El front descarta los valores que no conoce. Va última: en TOML las tablas van después.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<std::collections::BTreeMap<String, String>>,
 }
 
 pub(crate) fn home() -> Result<PathBuf, String> {
@@ -111,12 +115,11 @@ fn read_or_import(home: &Path) -> Result<Config, String> {
         return toml::from_str(&text).map_err(|e| format!("{}: {e}", toml_path.display()));
     }
     let yaml_path = home.join(".warp/launch_configurations/proyectos.yaml");
-    let yaml = fs::read_to_string(&yaml_path).map_err(|_| {
-        format!(
-            "creá {} (o el YAML de Warp para importar)",
-            toml_path.display()
-        )
-    })?;
+    // Primer arranque: sin TOML ni YAML de Warp, la lista empieza vacía (no es un error).
+    // No se escribe nada: el TOML lo crea el primer guardado desde Ajustes.
+    let Ok(yaml) = fs::read_to_string(&yaml_path) else {
+        return Ok(Config::default());
+    };
     let config = warp_import::import(&yaml)?;
     // Validar antes de persistir: un TOML inválido escrito fallaría en cada arranque.
     validate(&config)?;
@@ -172,9 +175,7 @@ pub async fn save_config(roots: State<'_, Roots>, config: Config) -> Result<Conf
         fs::copy(&path, path.with_extension("toml.bak"))
             .map_err(|e| format!("no pude hacer la copia de seguridad: {e}"))?;
     }
-    let tmp = path.with_extension("toml.tmp");
-    fs::write(&tmp, text).map_err(|e| format!("no pude escribir la config: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("no pude reemplazar la config: {e}"))?;
+    crate::fs::write_atomic(&path, &text)?;
     activate(config, &home, &roots)
 }
 
@@ -208,6 +209,27 @@ path = "/tmp"
         let config: Config = toml::from_str(text).unwrap();
         assert_eq!(config.projects[0].extra_panes, vec!["./run"]);
         assert!(validate(&config).unwrap_err().contains("repetido"));
+    }
+
+    #[test]
+    fn bot_avatar_survives_a_save() {
+        let text = "[[projects]]\nname = \"Builder\"\npath = \"/b\"\nbot = true\n\n[projects.avatar]\nshape = \"hexagon\"\neyeColor = \"mint\"\n\n[[projects]]\nname = \"Api\"\npath = \"/a\"\n";
+        let config: Config = toml::from_str(text).unwrap();
+        let again: Config = toml::from_str(&toml::to_string_pretty(&config).unwrap()).unwrap();
+        let avatar = again.projects[0].avatar.as_ref().unwrap();
+        assert_eq!(avatar["shape"], "hexagon");
+        assert_eq!(avatar["eyeColor"], "mint");
+        assert!(again.projects[1].avatar.is_none(), "la tabla no se pega al proyecto siguiente");
+    }
+
+    #[test]
+    fn first_run_without_files_is_an_empty_config() {
+        let home = std::env::temp_dir().join(format!("jig-config-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let config = read_or_import(&home).unwrap();
+        assert!(config.projects.is_empty());
+        assert!(!config_path(&home).exists(), "no escribe el TOML hasta el primer guardado");
+        fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

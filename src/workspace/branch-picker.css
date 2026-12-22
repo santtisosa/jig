@@ -14,7 +14,7 @@
   cursor: default;
 }
 .branch-anchor > .header-pill:hover {
-  background: var(--surface-3);
+  background: var(--wash-3);
   color: var(--text-1);
 }
 .branch-picker {

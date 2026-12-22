@@ -79,6 +79,22 @@
   overflow: hidden;
   animation: palette-in var(--t-base) var(--ease-out);
 }
+/* Confirmación corta (ej. instalar los hooks globales): ancho de diálogo, alto del contenido. */
+.sheet.is-compact {
+  width: min(520px, 100%);
+  height: auto;
+}
+.sheet.is-compact .sheet-body {
+  white-space: normal;
+}
+.sheet-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-5);
+  border-top: 1px solid var(--line);
+}
 .sheet-header {
   flex: none;
   display: flex;

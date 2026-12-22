@@ -63,7 +63,7 @@ function ProjectEditor({ project, groups, onChange, onRemove, error }: ProjectEd
     <li className={`project-editor ${isOpen ? "is-open" : ""} ${error ? "has-error" : ""}`}>
       <button type="button" className="project-editor-head" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
         <ChevronRight size={14} strokeWidth={2} className={`chevron ${isOpen ? "is-open" : ""}`} aria-hidden />
-        <span className="row-dot" style={{ background: colorOf(project.color ?? groupColor) }} />
+        <span className="row-dot" style={{ "--dot": colorOf(project.color ?? groupColor) } as React.CSSProperties} />
         <span className="pe-name truncate">{project.name || "Proyecto sin nombre"}</span>
         <span className="pe-path mono truncate">{project.path || "Sin carpeta"}</span>
       </button>

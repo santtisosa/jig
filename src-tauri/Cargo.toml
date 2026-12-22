@@ -21,7 +21,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: al editar el settings.json del usuario (global_hooks.rs) no se reordena su archivo.
+serde_json = { version = "1", features = ["preserve_order"] }
 portable-pty = "0.9.0"
 toml = "1.2.3"
 serde_yaml = "0.9"
@@ -32,10 +33,10 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 regex = "1.13.2"
 
-# Ya vienen con Tauri (mismas versiones en Cargo.lock): acá solo para NSUserDefaults.
+# Ya vienen con Tauri (mismas versiones en Cargo.lock): acá para NSUserDefaults y la Papelera.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSUserDefaults", "NSDictionary", "NSString", "NSValue"] }
+objc2-foundation = { version = "0.3", features = ["NSUserDefaults", "NSDictionary", "NSString", "NSValue", "NSFileManager", "NSURL", "NSError"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

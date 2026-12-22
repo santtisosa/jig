@@ -2,7 +2,7 @@ import type { Activity } from "../agent";
 
 const base = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
 
-/** "Bash · npm test" → "$ npm test", "Edit · /a/b/api.ts" → "✎ api.ts", etc. */
+/** "Bash · npm test" → "$ npm test", "Edit · /a/b/api.ts" → "Editando api.ts", etc. */
 export function describeActivity(a: Pick<Activity, "tool" | "target">): string {
   const target = a.target?.trim() ?? "";
   switch (a.tool) {
@@ -12,7 +12,7 @@ export function describeActivity(a: Pick<Activity, "tool" | "target">): string {
     case "MultiEdit":
     case "Write":
     case "NotebookEdit":
-      return target ? `✎ ${base(target)}` : "Editando";
+      return target ? `Editando ${base(target)}` : "Editando";
     case "Read":
       return target ? `Leyendo ${base(target)}` : "Leyendo";
     case "Grep":
@@ -43,21 +43,18 @@ export function elapsed(sinceMs: number, now = Date.now()): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** Claude muestra un diálogo y espera que elijas (título del diálogo si se leyó). */
-export function waitingLabel(title: string | null | undefined): string {
-  return title ? `Esperando tu respuesta · ${title}` : "Esperando tu respuesta";
+/** Así empieza el motivo de un permiso (lo arma `requestText` en agent.ts). */
+export const PERMISSION_PREFIX = "Permiso: ";
+
+/** Qué te pide, en pocas palabras: "$ npm publish", "Usar Bash" o la pregunta del diálogo. */
+export function needText(reason: string | null | undefined): string {
+  if (!reason) return "Esperando tu respuesta";
+  if (reason.startsWith(PERMISSION_PREFIX)) return reason.slice(PERMISSION_PREFIX.length);
+  const permission = /permission to use (.+)$/i.exec(reason);
+  return permission ? `Usar ${permission[1]}` : reason;
 }
 
 /** Turno en curso sin herramienta: con hooks es pensar de verdad; sin hooks solo se ve salida. */
 export function idleWorkLabel(isHooked: boolean): string {
   return isHooked ? "Pensando…" : "Con actividad";
 }
-
-/** "Claude needs your permission to use Bash" → "Pide permiso: Bash". */
-export function shortReason(message: string): string {
-  const permission = /permission to use (.+)$/i.exec(message);
-  if (permission) return `Pide permiso: ${permission[1]}`;
-  if (/waiting for your input/i.test(message)) return "Te está esperando";
-  return message;
-}
-

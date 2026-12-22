@@ -13,7 +13,7 @@ use crate::roots::Roots;
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(90);
 /// Los hooks de pre-commit (lint, tests) pueden tardar: tope amplio para no cortarlos.
-const COMMIT_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const COMMIT_TIMEOUT: Duration = Duration::from_secs(600);
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 const AI_TIMEOUT: Duration = Duration::from_secs(60);
 /// El diff que se le pasa a Claude para el mensaje de commit (los gigantes se cortan).
@@ -52,8 +52,11 @@ fn rel_paths(roots: &Roots, repo: &Path, files: &[String]) -> Result<Vec<String>
         .collect()
 }
 
+/// Las rutas van literales: en Next.js `app/[id]/page.tsx` es un archivo, no un patrón que
+/// también alcanza a `app/i/page.tsx`.
 fn with_paths<'a>(base: &[&'a str], rels: &'a [String]) -> Vec<&'a str> {
-    let mut args = base.to_vec();
+    let mut args = vec!["--literal-pathspecs"];
+    args.extend(base);
     args.push("--");
     args.extend(rels.iter().map(String::as_str));
     args
@@ -61,14 +64,14 @@ fn with_paths<'a>(base: &[&'a str], rels: &'a [String]) -> Vec<&'a str> {
 
 #[tauri::command]
 pub async fn git_stage(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     let rels = rel_paths(&roots, &repo, &files)?;
     blocking(move || run(git_cmd(&repo, &with_paths(&["add", "-A"], &rels)), None, LOCAL_TIMEOUT).map(|_| ())).await
 }
 
 #[tauri::command]
 pub async fn git_unstage(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     let rels = rel_paths(&roots, &repo, &files)?;
     blocking(move || {
         // `restore --staged` necesita HEAD; en un repo sin commits se usa `rm --cached`.
@@ -81,15 +84,15 @@ pub async fn git_unstage(roots: State<'_, Roots>, repo: String, files: Vec<Strin
 
 /// Descarta los cambios SIN stagear (como VS Code): el disco vuelve a lo que hay
 /// en el index, así lo que ya estaba en stage se conserva. Los archivos nuevos
-/// sin trackear se borran. La UI pide confirmación antes.
+/// sin trackear van a la Papelera. La UI pide confirmación antes.
 #[tauri::command]
 pub async fn git_discard(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     let rels = rel_paths(&roots, &repo, &files)?;
-    blocking(move || discard(&repo, &rels)).await
+    blocking(move || discard(&repo, &rels, |path| crate::macos::move_to_trash(path).map(drop))).await
 }
 
-fn discard(repo: &Path, rels: &[String]) -> Result<(), String> {
+fn discard(repo: &Path, rels: &[String], remove: impl Fn(&Path) -> Result<(), String>) -> Result<(), String> {
     let tracked_out = run(git_cmd(repo, &with_paths(&["ls-files", "-z"], rels)), None, LOCAL_TIMEOUT)?;
     let tracked: Vec<String> = tracked_out.split('\0').filter(|s| !s.is_empty()).map(str::to_string).collect();
     let untracked: Vec<&String> = rels.iter().filter(|r| !tracked.contains(r)).collect();
@@ -101,7 +104,7 @@ fn discard(repo: &Path, rels: &[String]) -> Result<(), String> {
         let path = repo.join(rel);
         // Solo archivos: nunca se borra una carpeta entera desde acá.
         if path.is_file() {
-            std::fs::remove_file(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;
+            remove(&path).map_err(|e| format!("no pude borrar {rel}: {e}"))?;
         }
     }
     Ok(())
@@ -116,9 +119,7 @@ fn staged_outside(repo: &Path, scope: &str) -> Result<Vec<String>, String> {
 
 /// Carpeta del proyecto relativa al repo, si es una subcarpeta (None = el repo entero).
 fn scope_of(roots: &Roots, repo: &Path, scope: Option<String>) -> Result<Option<String>, String> {
-    let Some(dir) = scope else { return Ok(None) };
-    let dir = roots.check(&dir)?;
-    Ok(dir.strip_prefix(repo).ok().map(|r| r.to_string_lossy().into_owned()).filter(|r| !r.is_empty()))
+    Ok(Some(roots.scope(repo, scope.as_deref())?).filter(|rel| !rel.is_empty()))
 }
 
 /// `scope`: carpeta del proyecto cuando es una subcarpeta del repo (billing dentro
@@ -131,7 +132,7 @@ pub async fn git_commit(
     amend: bool,
     scope: Option<String>,
 ) -> Result<(), String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     if message.trim().is_empty() {
         return Err("escribí un mensaje de commit".into());
     }
@@ -158,7 +159,7 @@ pub async fn git_commit(
 
 #[tauri::command]
 pub async fn git_push(roots: State<'_, Roots>, repo: String) -> Result<String, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     blocking(move || {
         // Primer push de una rama nueva: crea el upstream en origin.
         let has_upstream = run(
@@ -175,7 +176,7 @@ pub async fn git_push(roots: State<'_, Roots>, repo: String) -> Result<String, S
 
 #[tauri::command]
 pub async fn git_pull(roots: State<'_, Roots>, repo: String) -> Result<String, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     // --ff-only: nunca crea merges ni conflictos sin que lo pidas.
     blocking(move || run(git_cmd(&repo, &["pull", "--ff-only"]), None, NETWORK_TIMEOUT)).await
 }
@@ -213,7 +214,7 @@ fn parse_branches(raw: &str) -> Vec<BranchInfo> {
 
 #[tauri::command]
 pub async fn git_branches(roots: State<'_, Roots>, repo: String) -> Result<Vec<BranchInfo>, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     blocking(move || {
         let raw = run(
             git_cmd(
@@ -245,7 +246,7 @@ pub(crate) fn is_valid_branch(name: &str) -> bool {
 
 #[tauri::command]
 pub async fn git_switch(roots: State<'_, Roots>, repo: String, branch: String, create: bool) -> Result<(), String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     if !is_valid_branch(&branch) {
         return Err(format!("\"{branch}\" no es un nombre de rama válido"));
     }
@@ -259,6 +260,23 @@ pub async fn git_switch(roots: State<'_, Roots>, repo: String, branch: String, c
         run(git_cmd(&repo, &args), None, LOCAL_TIMEOUT).map(|_| ())
     })
     .await
+}
+
+/// Ignora `pattern` solo en tu copia: `info/exclude` no se commitea (y lo comparten los worktrees).
+pub(crate) fn exclude_locally(repo: &Path, pattern: &str) {
+    let Ok(raw) = run(git_cmd(repo, &["rev-parse", "--git-path", "info/exclude"]), None, LOCAL_TIMEOUT) else {
+        return;
+    };
+    let path = repo.join(raw.trim());
+    let current = std::fs::read_to_string(&path).unwrap_or_default();
+    if current.lines().any(|l| l.trim() == pattern) {
+        return;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let sep = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
+    let _ = std::fs::write(&path, format!("{current}{sep}{pattern}\n"));
 }
 
 /// Carpeta neutral para los worktrees de Jig: `~/.jig-worktrees/<repo>/<rama>`.
@@ -309,6 +327,11 @@ pub(crate) fn prepare_worktree(repo: &Path, dir: &Path) -> String {
     for line in include.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         copy(line);
     }
+    // `node_modules/` en un .gitignore no cubre un symlink: aparecía como archivo nuevo y se
+    // podía commitear un link a tu disco.
+    if linked > 0 {
+        exclude_locally(dir, "node_modules");
+    }
     match (copied, linked) {
         (0, 0) => String::new(),
         _ => format!("copié {copied} y enlacé {linked} (.env, node_modules)"),
@@ -319,7 +342,7 @@ pub(crate) fn prepare_worktree(repo: &Path, dir: &Path) -> String {
 /// pisarse con el principal. Devuelve la carpeta creada.
 #[tauri::command]
 pub async fn git_worktree_add(roots: State<'_, Roots>, repo: String, branch: String) -> Result<String, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     if !is_valid_branch(&branch) {
         return Err(format!("\"{branch}\" no es un nombre de rama válido"));
     }
@@ -428,7 +451,7 @@ pub async fn git_file_at(roots: State<'_, Roots>, path: String, rev: String) -> 
 /// diff staged y los últimos mensajes del repo (para copiar su estilo e idioma).
 #[tauri::command]
 pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String, scope: Option<String>) -> Result<String, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     let scope_rel = scope_of(&roots, &repo, scope)?;
     blocking(move || {
         // Proyecto que es subcarpeta del repo: solo se describe lo de esa carpeta.
@@ -465,15 +488,11 @@ pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String, scope: Opt
              un cuerpo corto con viñetas. Respondé SOLO con el mensaje, sin comillas, sin bloques de \
              código y sin explicación.\n\n{diff}"
         );
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        let mut cmd = Command::new(shell);
-        // Login shell: `claude` vive en el PATH del usuario. El prompt va por stdin.
-        // Sin persistir sesión y fuera del repo: no aparece en "Conversaciones" ni lo
-        // retoma el próximo `claude --continue` del proyecto.
-        cmd.args(["-l", "-c", "claude -p --model haiku --no-session-persistence"])
-            .current_dir(std::env::temp_dir());
-        // El `claude` del string usa la cuenta activa (no pasa por `tools::tool`).
-        crate::accounts::apply_env(&mut cmd);
+        // `tool` lo encuentra aunque el PATH se arme en .zshrc (nvm, mise) y usa la cuenta activa.
+        // El prompt va por stdin. Sin persistir sesión y fuera del repo: no aparece en
+        // "Conversaciones" ni lo retoma el próximo `claude --continue` del proyecto.
+        let mut cmd = crate::tools::tool("claude", "Instalá Claude Code y volvé a intentar.")?;
+        cmd.args(["-p", "--model", "haiku", "--no-session-persistence"]).current_dir(std::env::temp_dir());
         let message = run(cmd, Some(&prompt), AI_TIMEOUT)?;
         let message = message.trim().trim_matches('`').trim().to_string();
         if message.is_empty() {
@@ -559,7 +578,8 @@ mod tests {
         std::fs::write(repo.join("a.txt"), "staged\nsin stagear\n").unwrap();
         std::fs::write(repo.join("ñandú.txt"), "cambio\n").unwrap();
         std::fs::write(repo.join("nuevo.txt"), "x").unwrap();
-        discard(&repo, &["a.txt".into(), "ñandú.txt".into(), "nuevo.txt".into()]).unwrap();
+        let delete = |path: &Path| std::fs::remove_file(path).map_err(|e| e.to_string());
+        discard(&repo, &["a.txt".into(), "ñandú.txt".into(), "nuevo.txt".into()], delete).unwrap();
         assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "staged\n", "lo stageado se conserva");
         assert_eq!(std::fs::read_to_string(repo.join("ñandú.txt")).unwrap(), "base\n");
         assert!(!repo.join("nuevo.txt").exists());

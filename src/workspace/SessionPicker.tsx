@@ -3,6 +3,7 @@ import { MessageSquarePlus, MessagesSquare } from "lucide-react";
 
 import { claudeSessions, errorText, type ClaudeSession, type Project } from "../api";
 import { useJig } from "../store";
+import { guardRestart } from "../lib/guardRestart";
 import { relativeTime } from "../lib/time";
 import { toast } from "../ui/toast";
 
@@ -47,7 +48,7 @@ export function SessionPicker({ project, onClose }: { project: Project; onClose:
 
   const start = (startup: string) => {
     // Siempre relanza la terminal de Claude (elegir la misma o "Nueva" dos veces también).
-    setSessionStartup(project.name, startup);
+    guardRestart(project.name, () => setSessionStartup(project.name, startup));
     onClose();
   };
 

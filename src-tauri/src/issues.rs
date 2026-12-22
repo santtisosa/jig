@@ -46,7 +46,7 @@ fn parse(raw: &str) -> Result<Vec<Issue>, String> {
 /// `mine`: asignados a vos; si no, todos los abiertos.
 #[tauri::command]
 pub async fn github_issues(roots: State<'_, Roots>, repo: String, mine: bool) -> Result<Vec<Issue>, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     blocking(move || {
         let mut cmd = tool("gh", GH_HINT)?;
         cmd.current_dir(&repo).args([

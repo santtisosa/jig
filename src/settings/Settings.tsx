@@ -1,6 +1,7 @@
-import { ArrowLeft, Bot, FolderGit2, Info, Keyboard, Paintbrush, User, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bot, FolderGit2, Info, Keyboard, Paintbrush, Smile, User, type LucideIcon } from "lucide-react";
 
 import { useJig, type SettingsSection } from "../store";
+import { BotsSection } from "./BotsSection";
 import { AboutSection, AppearanceSection, ShortcutsSection } from "./GeneralSections";
 import { ClaudeSection } from "./ClaudeSection";
 import { ProfileSection } from "./ProfileSection";
@@ -10,6 +11,7 @@ import "./settings.css";
 const SECTIONS: Array<{ id: SettingsSection; label: string; icon: LucideIcon }> = [
   { id: "profile", label: "Perfil", icon: User },
   { id: "projects", label: "Proyectos", icon: FolderGit2 },
+  { id: "bots", label: "Bots", icon: Smile },
   { id: "claude", label: "Claude y MCP", icon: Bot },
   { id: "appearance", label: "Apariencia", icon: Paintbrush },
   { id: "shortcuts", label: "Atajos", icon: Keyboard },
@@ -48,6 +50,7 @@ export function Settings() {
         <div className="settings-content">
           {section === "profile" && <ProfileSection />}
           {section === "projects" && <ProjectsSection />}
+          {section === "bots" && <BotsSection />}
           {section === "claude" && <ClaudeSection />}
           {section === "appearance" && <AppearanceSection />}
           {section === "shortcuts" && <ShortcutsSection />}

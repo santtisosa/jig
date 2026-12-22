@@ -89,12 +89,23 @@ describe("pedidos entre agentes", () => {
     expect(last()).toMatchObject({ from: "Atlas", to: "Scribe", status: "working" });
     await vi.advanceTimersByTimeAsync(1600); // acceso a la carpeta de Atlas
     expect(sent[sent.length - 1]?.text).toBe("[pedido de Atlas] (carpeta de Atlas: /p/atlas) escribí el README");
-    useAgent.getState().setStatus("Scribe", "working");
-    handlePeerMsg({ kind: "event", pty: 5, event: "prompt", ts: 0, message: null }); // empezó el turno
-    useAgent.getState().setStatus("Scribe", "attention"); // terminó el turno
+    /** El camino real: primero el estado, después la cola (hotkeys.ts). */
+    const arrive = (event: "prompt" | "stop" | "interrupt") => {
+      const msg = { kind: "event", pty: 5, event, ts: 0, message: null } as const;
+      handleBridgeMsg(msg);
+      handlePeerMsg(msg);
+    };
+    arrive("prompt");
     await vi.advanceTimersByTimeAsync(6000);
-    handlePeerMsg({ kind: "event", pty: 5, event: "stop", ts: 0, message: null });
+    arrive("stop");
     expect(last().status).toBe("done");
+
+    ask("Scribe", "ahora el changelog");
+    await vi.advanceTimersByTimeAsync(1600);
+    arrive("prompt");
+    await vi.advanceTimersByTimeAsync(6000);
+    arrive("interrupt"); // lo cortaste con Esc: no quedó hecho
+    expect(last().status).toBe("failed");
     vi.useRealTimers();
   });
 

@@ -17,16 +17,12 @@
 [data-glass="solid"] .sidebar {
   background: var(--surface-1);
 }
-/* Compacta: una línea por proyecto, sin el detalle (rama, cambios…). */
-[data-density="compact"] .project-row {
-  height: 30px;
+/* Compacta: una línea por proyecto, sin los datos (rama, cambios…). Lo que te frena o falló se ve igual. */
+[data-density="compact"] .project-row:not(.inbox-row) {
+  height: 24px;
 }
-[data-density="compact"] .row-detail {
+[data-density="compact"] .project-row .row-detail:not(.is-accent, .is-failed) {
   display: none;
-}
-[data-density="compact"] .row-icon {
-  width: 18px;
-  height: 18px;
 }
 
 .sidebar-top {
@@ -78,30 +74,73 @@
 .group-header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
-  height: 26px;
-  padding: 0 var(--s-2);
+  height: 24px;
+  padding: 0 6px 0 10px;
   border-radius: var(--r-sm);
   color: var(--text-3);
-  font-size: var(--text-sm);
-  font-weight: 500;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-transform: lowercase;
 }
-.group-header:hover {
+/* La misma línea que SectionTitle: el título de sección de toda la app. */
+.group-header::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  height: 1px;
+  margin-left: 6px;
+  background: var(--line);
+}
+.group-header > :is(.state-glyph, .group-action) {
+  order: 2;
+}
+.group-header:hover,
+.group-header.is-active {
   color: var(--text-2);
 }
 .chevron {
   flex: none;
   color: var(--text-4);
-  transition: transform var(--t-base) var(--ease-out);
+  transition:
+    transform var(--t-base) var(--ease-out),
+    opacity var(--t-fast) var(--ease-out);
 }
 .chevron.is-open {
   transform: rotate(90deg);
 }
-.group-count {
+/* Desplegado, la flecha solo aparece al pasar por el título. */
+.group-header > .chevron.is-open {
+  opacity: 0;
+}
+.group-header:hover > .chevron,
+.group-header:focus-visible > .chevron {
+  opacity: 1;
+}
+.group-header > .state-glyph {
   margin-left: auto;
-  color: var(--text-4);
-  font-size: var(--text-xs);
+}
+/* Bots: el título abre la página; agregar y plegar van a la derecha. */
+.group-open {
+  flex: none;
+  height: 100%;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  text-align: left;
+}
+.group-action {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+.group-action:hover {
+  background: var(--hovered);
+  color: var(--text-1);
 }
 
 .project-list {
@@ -119,8 +158,8 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 30px;
-  padding: 0 var(--s-2) 0 10px;
+  height: 28px;
+  padding: 0 6px 0 10px;
   border-radius: var(--r-md);
   color: var(--text-2);
   transition:
@@ -141,7 +180,11 @@
   height: 8px;
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px oklch(0 0 0 / 0.18);
+  background: var(--dot);
+}
+.row-dot.is-hollow {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--dot);
 }
 .row-icon {
   flex: none;
@@ -149,102 +192,137 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--r-sm);
-  background: var(--wash-3);
 }
-.row-icon.is-dot {
-  background: none;
-}
-/* Ícono del bot (lucide) sobre el cuadrito de fondo. */
+/* El personaje mide 24 px en una columna de 20: sobresale 2 px por lado para que los
+   nombres de bots y proyectos sigan alineados. */
 .row-icon.is-bot {
-  color: var(--text-2);
+  color: var(--text-3);
+}
+/* La cara mide 24 px en un lugar de 20: crece hacia los costados sin mover la fila. */
+.row-icon.is-bot .bot-face {
+  margin: -2px;
+}
+/* Te necesita, falló o terminó sin que lo vieras: el nombre va más fuerte, como un mail sin leer. */
+.project-row:is(.is-permission, .is-question, .is-failed, .is-done) {
+  color: var(--text-1);
+}
+.project-row:is(.is-permission, .is-question, .is-failed, .is-done) .row-name {
+  font-weight: 600;
 }
 /* Una línea (Raycast): nombre a la izquierda, detalle chico y gris a la derecha. */
 .row-text {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--s-2);
   line-height: 1.25;
 }
+/* El nombre manda: solo se corta si él solo no entra en la fila. */
 .row-name {
   flex: 0 1 auto;
-  min-width: 48px;
+  min-width: 0;
   font-size: var(--text-md);
 }
+/*
+ * Usa lo que deja libre el nombre, alineado a la derecha contra el glifo. Alto de una línea
+ * + wrap: un dato que no entra baja a la segunda línea, que no se ve. O está entero o no está.
+ */
 .row-detail {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  height: 16px;
+  overflow: hidden;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
-  overflow: hidden;
-  white-space: nowrap;
   color: var(--text-4);
   font-size: var(--text-xs);
+  line-height: 16px;
+  white-space: nowrap;
+}
+/* Sin ancho, ocupa el comienzo de la primera línea: un ítem solo nunca bajaría. */
+.row-detail::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  margin-right: -1px;
+}
+/* El texto del estado se acorta, pero siempre le quedan 56px. */
+.row-detail:is(.is-accent, .is-failed, .is-working) {
+  flex-wrap: nowrap;
+  min-width: 56px;
 }
 .row-detail.is-accent {
   color: var(--accent-text);
 }
-.row-detail-part {
+.row-detail.is-failed {
+  color: var(--danger);
+}
+.row-detail.is-working {
+  color: var(--text-3);
+}
+.row-detail.is-done {
+  color: var(--success);
+}
+/* La rama es el único dato que se acorta: pide 52px y crece hasta su largo real. */
+.row-detail .truncate {
+  flex: 1 1 52px;
   min-width: 0;
-  display: inline-flex;
-  align-items: center;
+  max-width: max-content;
 }
-.row-detail-part:first-child {
-  flex-shrink: 1;
-  overflow: hidden;
-}
-/* La rama se acorta; cambios, PR y tiempo se ven siempre enteros. */
-.row-detail-part:not(:first-child) {
+.row-fact {
   flex: none;
-}
-.row-acc {
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
-.row-detail-part .truncate {
-  min-width: 0;
-  max-width: 110px;
-}
-.project-row.is-active .row-detail {
+.project-row.is-active .row-detail:not(.is-accent, .is-done, .is-failed) {
   color: var(--text-3);
 }
 .project-row.is-active .row-name {
   font-weight: 500;
 }
-.row-meta {
+/* Los que te esperan, bajo Agentes: quién y hace cuánto; abajo, qué quieren. */
+.agents-inbox {
+  gap: 2px;
+  margin: 2px 0 var(--s-1);
+}
+.inbox-row {
+  height: 40px;
+  align-items: flex-start;
+  padding-block: 4px;
+  background: var(--accent-softer);
+  color: var(--text-1);
+}
+.inbox-row:hover {
+  background: var(--accent-soft);
+}
+.inbox-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 16px;
+}
+.inbox-who {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
 }
-.attention-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-text);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-  /* Aparece con resorte y late dos veces: llama la atención sin cansar. */
-  animation:
-    attention-in var(--t-slow) var(--ease-spring),
-    attention-ping 1.6s var(--ease-out) var(--t-slow) 2;
+.inbox-who .row-name {
+  flex: 1;
+  font-weight: 500;
 }
-@keyframes attention-ping {
-  0% {
-    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 3px oklch(0.7 0.17 var(--accent-h) / 0.45);
-  }
-  100% {
-    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 10px oklch(0.7 0.17 var(--accent-h) / 0);
-  }
+.inbox-since {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--text-xs);
 }
-@keyframes attention-in {
-  from {
-    transform: scale(0.3);
-    opacity: 0;
-  }
+.inbox-need {
+  color: var(--accent-text);
+  font-size: var(--text-xs);
 }
 
 .sidebar-footer {
@@ -396,20 +474,25 @@
 .view-nav {
   display: grid;
   gap: 1px;
-  margin: var(--s-2) var(--s-2) var(--s-1);
+  margin: var(--s-2) var(--s-2) var(--s-4);
 }
 .view-nav-item {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 30px;
-  padding: 0 var(--s-2) 0 10px;
+  gap: 10px;
+  height: 28px;
+  padding: 0 6px 0 10px;
   border-radius: var(--r-md);
   color: var(--text-2);
   font-size: var(--text-md);
   transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
 }
+/* Mismo ancho que .row-icon: íconos, puntos y textos de toda la barra caen en la misma columna. */
 .view-nav-item > svg {
+  flex: none;
+  width: 20px;
+  height: 15px;
   color: var(--text-3);
 }
 .view-nav-item:hover {
@@ -440,79 +523,10 @@
   color: oklch(0.99 0.005 var(--accent-h));
 }
 
-/* Trabajando: un brillo que recorre el texto (se apaga con "Reducir animaciones"). */
-.row-detail.is-working .truncate {
-  background: linear-gradient(90deg, var(--accent-text) 0%, var(--accent-text) 40%, oklch(0.95 0.05 var(--accent-h)) 50%, var(--accent-text) 60%, var(--accent-text) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: row-shimmer 2.4s linear infinite;
-}
-@keyframes row-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .row-detail.is-working .truncate {
-    animation: none;
-  }
-}
 .row-subagents {
   flex: none;
   margin-left: 6px;
   color: var(--text-3);
-}
-
-/* ── Bots (en la nav de vistas) ────────── */
-.bots-nav {
-  margin: 0 var(--s-2) var(--s-1);
-}
-.bots-nav-head {
-  gap: 2px;
-  padding: 0 var(--s-1) 0 0;
-}
-.bots-nav-head > button {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  color: inherit;
-}
-.bots-nav-toggle {
-  width: 22px;
-  justify-content: center;
-  color: var(--text-3);
-}
-.bots-nav-open {
-  flex: 1;
-  gap: 9px;
-  min-width: 0;
-}
-.bots-nav-open > svg {
-  color: var(--text-3);
-}
-.bots-nav-head.is-active .bots-nav-open > svg {
-  color: var(--accent-text);
-}
-.bots-nav-head .view-nav-badge {
-  margin-left: 4px;
-}
-.bots-nav-add {
-  width: 22px;
-  justify-content: center;
-  border-radius: var(--r-sm);
-  color: var(--text-3);
-}
-.bots-nav-add:hover,
-.bots-nav-toggle:hover {
-  color: var(--text-1);
-}
-.bots-nav-list {
-  padding-left: 10px;
 }
 
 /* Menú ⋯ de una fila: aparece al pasar el mouse (o con el menú abierto). */
@@ -522,7 +536,8 @@
 .row-menu-button {
   position: absolute;
   top: 50%;
-  right: 6px;
+  /* A la izquierda del glifo: el estado se sigue viendo. */
+  right: 26px;
   display: grid;
   place-items: center;
   width: 22px;
@@ -560,6 +575,15 @@ li.has-menu .popover-anchor {
   font-size: var(--text-md);
   text-align: left;
 }
+.bot-menu-item.has-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bot-menu-item.has-icon > :last-child:not(:nth-child(2)) {
+  margin-left: auto;
+}
 .bot-menu-item:hover {
   background: var(--wash-3);
   color: var(--text-1);
@@ -571,13 +595,4 @@ li.has-menu .popover-anchor {
   margin: 4px 10px 6px;
   color: var(--text-2);
   font-size: var(--text-sm);
-}
-/* «Agentes» vive dentro de la nav de vistas: sin el margen propio de .bots-nav. */
-.view-nav > .bots-nav {
-  margin: 0;
-}
-/* Con muchos agentes activos la lista no empuja el resto del sidebar fuera de pantalla: scrollea sola. */
-.agents-nav-list {
-  max-height: 40vh;
-  overflow-y: auto;
 }

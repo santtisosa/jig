@@ -19,6 +19,7 @@ mod config;
 mod fs;
 mod git;
 mod git_ops;
+mod global_hooks;
 mod harness;
 mod harness_proc;
 mod harness_ship;
@@ -65,6 +66,8 @@ pub fn run() {
             {
                 eprintln!("[bridge] sin puente con Claude: {e}");
             }
+            // Hooks globales ya instalados: al día con esta versión de Jig.
+            global_hooks::refresh();
             Ok(menu::install(app)?)
         })
         .on_window_event(|window, event| {
@@ -109,6 +112,7 @@ pub fn run() {
             pty::pty_foreground,
             git::git_status,
             git::git_head_file,
+            git::git_index_file,
             git_ops::git_stage,
             git_ops::git_unstage,
             git_ops::git_discard,
@@ -127,6 +131,9 @@ pub fn run() {
             watch::watch_start,
             claude_bridge::claude_bridge_start,
             claude_bridge::bridge_roster,
+            global_hooks::global_hooks_status,
+            global_hooks::global_hooks_install,
+            global_hooks::global_hooks_uninstall,
             claude_stats::claude_stats,
             claude_agents::claude_agents,
             harness::harness_watch,
@@ -171,7 +178,10 @@ pub fn run() {
             sessions::claude_chats,
             tasks::detect_tasks,
             fs::read_file,
-            fs::write_file
+            fs::write_file,
+            fs::create_path,
+            fs::rename_path,
+            fs::trash_path
         ])
         .build(tauri::generate_context!())
         .expect("error al iniciar Jig")

@@ -13,6 +13,7 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@jamesalmeida/agent-avatars": "0.6.0",
     "@monaco-editor/react": "^4.7.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.9.0",
@@ -27,11 +28,13 @@
     "@xterm/xterm": "^6.0.0",
     "lucide-react": "^1.90.0",
     "material-icon-theme": "^5.41.0",
+    "metal-fx": "2.0.11",
     "monaco-editor": "^0.58.0",
-    "motion": "^15.0.2",
+    "motion": "^15.0.3",
     "ogl": "^1.0.11",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "thinking-orbs": "^0.3.2",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

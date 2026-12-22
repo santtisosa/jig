@@ -16,9 +16,10 @@
   --line-strong: oklch(0.44 0 0 / 0.6);
 
   --text-1: oklch(0.96 0 0);
-  --text-2: oklch(0.78 0 0);
-  --text-3: oklch(0.62 0 0);
-  --text-4: oklch(0.57 0 0);
+  --text-2: oklch(0.8 0 0);
+  --text-3: oklch(0.73 0 0);
+  /* El más tenue todavía pasa 4,5:1 sobre --surface-3 (WCAG AA). */
+  --text-4: oklch(0.67 0 0);
 
   /* Marca: Kiro violet #8041E6 para superficies; versión clara para texto chico. */
   /* Tono del acento (Ajustes → Apariencia). */

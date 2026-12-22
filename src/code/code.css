@@ -7,14 +7,22 @@
 }
 
 .code-header {
+  /* En el encabezado y no en el panel: un contenedor puede atrapar lo `position: fixed` de adentro. */
+  container: code-header / inline-size;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-2);
-  height: 44px;
+  height: 40px;
   padding: 0 var(--s-2) 0 var(--s-3);
   border-bottom: 1px solid var(--line);
+}
+/* Panel angosto: las secciones se aprietan para que entren los dos botones de la derecha. */
+@container code-header (max-width: 400px) {
+  .code-header .segmented.is-large button {
+    padding: 0 4px;
+  }
 }
 /* Los botones de la derecha quedan juntos. */
 .code-header > .segmented {
@@ -83,11 +91,19 @@
 
 /* ── lista superior ─────────────────────────────── */
 .code-list {
+  /* Alto del filtro del árbol: lo que sobra se ajusta a filas enteras para no cortar la última. */
+  --list-head: 42px;
   flex: none;
+  flex-basis: var(--list-h);
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+@supports (flex-basis: calc(round(down, 50% - 42px, 26px) + 42px)) {
+  .code-list {
+    flex-basis: calc(round(down, var(--list-h) - var(--list-head), var(--row-h)) + var(--list-head));
+  }
 }
 
 .changes {
@@ -103,6 +119,87 @@
   font-size: var(--text-xs);
 }
 
+/* Revisión: archivos vistos, progreso y avisos de git. */
+.seen-count {
+  margin-left: var(--s-2);
+  padding-left: var(--s-2);
+  border-left: 1px solid var(--line-strong);
+}
+.seen-mark {
+  flex: none;
+  color: var(--success);
+}
+.change-row.is-seen .row-label,
+.change-row.is-seen .line-stats {
+  opacity: 0.55;
+}
+.changes-alert {
+  display: flex;
+  gap: var(--s-2);
+  margin: var(--s-2) var(--s-3) var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.changes-alert > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--danger);
+}
+.diff-nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.diff-nav .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.seen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin: 0 4px 0 2px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+.seen-btn:hover {
+  background: var(--hovered);
+  color: var(--text-1);
+}
+.seen-btn.is-on {
+  background: var(--success-soft);
+  box-shadow: none;
+  color: var(--success);
+}
+.diff-scope {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 5px var(--s-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.diff-scope button {
+  color: var(--accent-text);
+}
+.diff-scope button:hover {
+  text-decoration: underline;
+}
+
 .repo-section + .repo-section {
   margin-top: var(--s-2);
 }
@@ -110,11 +207,21 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
   height: 28px;
   padding: 0 var(--s-3);
+  border-radius: var(--r-md);
   color: var(--text-2);
   font-size: var(--text-sm);
   font-weight: 500;
+}
+.repo-header:hover {
+  background: var(--hovered);
+}
+/* El repo de la caja de commit. */
+.repo-header.is-on {
+  background: var(--wash-2);
+  color: var(--text-1);
 }
 .repo-header svg {
   color: var(--accent-text);
@@ -147,9 +254,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  /* Píldora separada de los bordes, como las filas del resto de la app. */
+  width: calc(100% - 12px);
   height: var(--row-h);
-  padding-right: var(--s-3);
+  margin: 0 6px;
+  padding-right: 6px;
+  border-radius: 6px;
   color: var(--text-2);
   font-size: var(--text-md);
   transition: background var(--t-fast) var(--ease-out);
@@ -172,7 +282,7 @@
   align-items: center;
   gap: 7px;
   height: 100%;
-  padding: 0 var(--s-3);
+  padding: 0 6px;
 }
 .row-label {
   flex: 1;
@@ -239,7 +349,7 @@
 }
 /* El botón de editar ocupa el lugar de los +/− al pasar el mouse. */
 .change-row:hover .line-stats,
-.change-row:focus-within .line-stats,
+.change-row:has(.row-actions:focus-within) .line-stats,
 .change-row:has(.is-confirming) .line-stats {
   visibility: hidden;
 }
@@ -255,27 +365,29 @@
   display: flex;
   flex-direction: column;
 }
-.tree-toolbar {
+/* El filtro trae adentro "archivo nuevo" y "contraer todo": una franja en lugar de dos. */
+.filter-box {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--s-1);
-  padding: var(--s-2) var(--s-2) var(--s-1) var(--s-3);
-}
-.filter-box {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 var(--s-2);
+  gap: 2px;
+  height: 30px;
+  margin: 6px;
+  padding: 0 4px 0 var(--s-2);
   border-radius: var(--r-md);
   background: var(--surface-0);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-4);
   transition: box-shadow var(--t-fast) var(--ease-out);
 }
-.filter-box:focus-within {
+.filter-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter-box:has(input:focus) {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .filter-box input {
@@ -307,24 +419,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 2px 0 var(--s-3);
-}
-.tree-children {
-  position: relative;
-}
-/* Guía de indentación, como en VS Code: solo se intensifica al pasar por la carpeta. */
-.tree-children.has-guide::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--guide-x);
-  width: 1px;
-  background: var(--wash-3);
-  pointer-events: none;
-}
-.file-tree:hover .tree-children.has-guide::before {
-  background: var(--wash-4);
+  padding: 0 0 var(--s-3);
 }
 .tree-row {
   gap: 5px;
@@ -340,8 +435,8 @@
   flex: 1;
   color: var(--text-2);
 }
-.tree-row:hover .tree-name,
-.tree-row.is-selected .tree-name {
+.tree-row:hover .tree-name:not([class*="st-"]),
+.tree-row.is-selected .tree-name:not([class*="st-"]) {
   color: var(--text-1);
 }
 .tree-name.st-added,
@@ -360,13 +455,10 @@
 .tree-name.st-conflict {
   color: var(--st-conflict);
 }
-.dir-dot {
-  width: 6px;
-  height: 6px;
+.dir-count {
   flex: none;
-  margin-right: 4px;
-  border-radius: 50%;
-  background: currentColor;
+  color: var(--text-4);
+  font-size: var(--text-xs);
 }
 .tree-note {
   margin: 0;
@@ -393,14 +485,24 @@
   justify-content: center;
 }
 
-.editor-tabs {
+/* Una sola fila: pestañas, Diff/Editar, más acciones y plegar la lista. */
+.editor-bar {
   flex: none;
   display: flex;
+  align-items: center;
+  gap: 4px;
   height: 36px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  padding-right: 6px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--line);
+}
+.editor-tabs {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .editor-tabs::-webkit-scrollbar {
@@ -441,7 +543,7 @@
   align-items: center;
   gap: 6px;
   height: 100%;
-  padding: 0 4px 0 var(--s-3);
+  padding: 0 var(--s-3);
   font-size: var(--text-sm);
 }
 .tab-mode {
@@ -451,74 +553,58 @@
   color: var(--text-3);
   font-size: 10px;
 }
+/* La X flota sobre el final de la pestaña: las demás no guardan el hueco. */
 .editor-tab-close {
+  position: absolute;
+  right: 4px;
   display: grid;
   place-items: center;
   width: 20px;
   height: 20px;
-  margin-right: 6px;
   border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: -6px 0 6px var(--surface-1);
   color: var(--text-3);
+  opacity: 0;
+}
+.editor-tab.is-active .editor-tab-close {
+  box-shadow: -6px 0 6px var(--surface-0);
+}
+.editor-tab:hover .editor-tab-close,
+.editor-tab-close:focus-visible {
+  opacity: 1;
 }
 .editor-tab-close:hover {
   background: var(--surface-3);
   color: var(--text-1);
 }
-.editor-tab-close svg {
-  grid-area: 1 / 1;
-  opacity: 0;
-}
-.editor-tab.is-active .editor-tab-close svg,
-.editor-tab:hover .editor-tab-close svg {
-  opacity: 1;
-}
 .dirty-dot {
-  grid-area: 1 / 1;
+  display: none;
+  flex: none;
   width: 7px;
   height: 7px;
+  margin: 0 var(--s-3) 0 -4px;
   border-radius: 50%;
   background: var(--text-2);
-  opacity: 0;
 }
 .editor-tab.is-dirty .dirty-dot {
-  opacity: 1;
+  display: block;
 }
-.editor-tab.is-dirty:hover .dirty-dot,
-.editor-tab.is-dirty .editor-tab-close:focus-visible .dirty-dot {
-  opacity: 0;
-}
-.editor-tab.is-dirty:not(:hover) .editor-tab-close svg {
-  opacity: 0;
-}
-
-.editor-toolbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  height: 34px;
-  padding: 0 var(--s-2) 0 var(--s-3);
-  border-bottom: 1px solid var(--line);
-}
-.breadcrumb {
-  flex: 1;
-  display: flex;
-  align-items: center;
+.tab-hint {
   color: var(--text-4);
   font-size: var(--text-xs);
 }
-.crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
+.tabs-more {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--text-xs);
 }
-.crumb svg {
-  margin: 0 2px;
-  color: var(--text-4);
-}
-.crumb.is-last {
-  color: var(--text-2);
+.tabs-more:hover,
+.tabs-more[aria-expanded="true"] {
+  background: var(--hovered);
+  color: var(--text-1);
 }
 
 .editor-body {
@@ -615,13 +701,38 @@
 }
 
 /* ── control de versiones ───────────────────────── */
+/* Al pie de la lista: mensaje y sincronizar en una línea; los botones de commit salen al escribir. */
 .commit-box {
+  flex: none;
   display: grid;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3) var(--s-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--s-2);
+  padding: 6px var(--s-3);
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+}
+.commit-repo {
+  grid-column: 1 / -1;
+  color: var(--text-3);
+  font-size: var(--text-xs);
 }
 .commit-input {
   position: relative;
+  display: flex;
+}
+.commit-sync {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.commit-repo ~ .commit-sync {
+  grid-row: 2;
+}
+/* Solo con texto: atarlo al foco movería ✦ y ↑↓ bajo el clic al perderlo. */
+.commit-box:not(.has-text) .commit-actions {
+  display: none;
 }
 .commit-input textarea {
   width: 100%;
@@ -666,12 +777,16 @@
   color: var(--text-4);
 }
 .commit-actions {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: var(--s-2);
 }
 .commit-spacer {
   flex: 1;
+}
+.file-group > .section-title {
+  padding: 0 var(--s-3);
 }
 .commit-btn {
   min-width: 96px;
@@ -682,16 +797,6 @@
 }
 .file-group + .file-group {
   margin-top: var(--s-1);
-}
-.group-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 var(--s-3);
-  color: var(--text-3);
-  font-size: var(--text-xs);
-  font-weight: 500;
 }
 .group-label-action {
   margin-left: auto;
@@ -704,6 +809,13 @@
 .file-group:hover .group-label-action,
 .group-label-action:focus-visible {
   opacity: 1;
+}
+/* Escondido no deja un hueco en la línea del título; con el teclado se sigue alcanzando. */
+.section-title .group-label-action {
+  margin: 0;
+}
+.file-group:not(:hover) .section-title .group-label-action:not(:focus-visible) {
+  position: absolute;
 }
 .group-label-action:hover {
   background: var(--surface-2);
@@ -773,7 +885,7 @@
   color: var(--text-4);
   font-size: var(--text-xs);
 }
-.editor-toolbar {
+.editor-bar {
   position: relative;
   z-index: 15;
 }
@@ -813,7 +925,7 @@
   align-self: flex-start;
   margin: var(--s-2) var(--s-3) var(--s-1);
 }
-.changes-panel > :last-child {
+.changes-panel > :is(.changes, .empty-state) {
   flex: 1;
   min-height: 0;
 }
@@ -882,4 +994,53 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-1);
+}
+
+/* ── menú del árbol (clic derecho) ─────────────── */
+.file-menu .bot-menu-item:focus-visible {
+  outline: none;
+  background: var(--selected);
+  color: var(--text-1);
+}
+.file-menu .bot-menu-item.is-danger {
+  color: var(--danger);
+}
+.file-menu hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.file-menu .bot-menu-note {
+  overflow-wrap: anywhere;
+}
+.file-menu-form {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+}
+.file-menu-form label {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.file-menu-form input {
+  width: 100%;
+  height: 30px;
+  margin-top: 6px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  outline: 0;
+  background: var(--wash-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-1);
+  font-size: var(--text-md);
+}
+.file-menu-form input:focus {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.file-menu-form p {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
 }

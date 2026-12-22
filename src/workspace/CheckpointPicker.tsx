@@ -78,7 +78,7 @@ export function CheckpointPicker({ project, repoRoot, repos, onChooseRepo, onClo
   };
 
   const snapshotNow = () =>
-    checkpointCreate(repoRoot, "Guardado a mano")
+    checkpointCreate(repoRoot, project.path, "Guardado a mano")
       .then((sha) => {
         if (sha) toast.ok("Checkpoint guardado");
         else toast.ok("Ya había un checkpoint igual");

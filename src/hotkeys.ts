@@ -1,9 +1,12 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge, watchFocusLoss } from "./agent";
+import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge } from "./agent";
+import { nextNeedy } from "./agentState";
 import { claudeBridgeStart, errorText } from "./api";
 import { startBots } from "./bots/start";
+import { goToChange } from "./code/DiffNav";
+import { startFileDrop } from "./terminal/fileDrop";
 import { startHerdrPrune } from "./terminal/herdr";
 import { sendKeyToTerminal, trackTerminalFocus } from "./terminal/keyFallback";
 import { handlePeerMsg, startPeers } from "./peers";
@@ -14,10 +17,14 @@ import { reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { togglePaletteActions } from "./palette/actionsBridge";
 import { orderedProjects } from "./sidebar/Sidebar";
-import { tabsOf, useJig } from "./store";
+import { clamp, DEFAULT_FONT_SIZE, LIMITS, shownTerminal, tabsOf, useJig } from "./store";
+import { toast } from "./ui/toast";
 
 /** Mismo nombre que `menu::MENU_EVENT` en Rust. */
 const MENU_EVENT = "jig://menu";
+
+/** ⌘+ y ⌘- cambian el tamaño de letra; ⌘0 lo restablece. `=`: el + sin Shift en teclados US. */
+const ZOOM_KEYS: Record<string, number | undefined> = { "+": 1, "=": 1, "-": -1, "0": 0 };
 
 /**
  * Atajos globales. Se escuchan en captura para ganarle a xterm y a Monaco:
@@ -52,10 +59,19 @@ export function useGlobalHotkeys(): void {
         go(current + (e.shiftKey ? -1 : 1));
         return handled();
       }
+      // F7 / ⇧F7 recorre los cambios del diff abierto (como VS Code), con el foco donde esté.
+      if (e.key === "F7" && !e.metaKey && !e.altKey && !e.ctrlKey && s.route === "workspace" && s.activeProject && s.layout.isCodeOpen) {
+        const { tabs, active } = tabsOf(s, s.activeProject);
+        const tab = tabs.find((t) => t.path === active);
+        if (tab?.mode === "diff") {
+          goToChange(s.activeProject, tab, e.shiftKey ? -1 : 1);
+          return handled();
+        }
+      }
       // Nadie tiene el foco (clic en un botón, paleta cerrada, vuelta de otra vista): a la terminal.
       // No con Actividad/Configuración de un bot encima: taparían la terminal que recibe la tecla.
-      const isTerminalInView = !s.activeProject || (s.botTab[s.activeProject] ?? "work") === "work";
-      if (sendKeyToTerminal(e, s.route === "workspace" && !s.isPaletteOpen && isTerminalInView)) return;
+      const isTerminalInView = s.route === "workspace" && (!s.activeProject || shownTerminal(s) !== null);
+      if (sendKeyToTerminal(e, !s.isPaletteOpen && isTerminalInView)) return;
       if (!e.metaKey || e.altKey || e.ctrlKey) return;
 
       const key = e.key.toLowerCase();
@@ -100,19 +116,38 @@ export function useGlobalHotkeys(): void {
         s.setLayout({ isSidebarOpen: !s.layout.isSidebarOpen });
         return handled();
       }
+      if (key === "j" && e.shiftKey) {
+        // El que estás mirando no cuenta; desde otra vista, sí.
+        const shown = shownTerminal(s);
+        const next = nextNeedy(projects.map((p) => p.name), shown);
+        if (next) s.activate(next);
+        else toast.ok(shown ? "Ningún otro agente te necesita" : "Ningún agente te necesita");
+        return handled();
+      }
       if (key === "j") {
         s.setLayout({ isCodeOpen: !s.layout.isCodeOpen });
         return handled();
       }
       if (key === "w" && !e.shiftKey) {
-        // ⌘W cierra la pestaña del editor (la ventana no: ver menu.rs).
-        // Solo con el panel de código visible y el foco fuera de la terminal.
+        // ⌘W cierra el split con foco o la pestaña del editor (la ventana no: ver menu.rs).
+        // La pestaña, solo con el panel de código visible y el foco fuera de la terminal.
         const project = s.activeProject;
         const active = project ? tabsOf(s, project).active : null;
         const isInTerminal = document.activeElement?.closest(".xterm") != null;
+        // En un split, cierra ese split; el panel de Claude no se cierra (ver `closeSplit`).
+        const pane = document.activeElement?.closest<HTMLElement>("[data-pane]")?.dataset.pane;
+        if (project && pane && isInTerminal && !e.repeat && s.route === "workspace") s.closeSplit(project, pane);
         if (project && active && s.route === "workspace" && s.layout.isCodeOpen && !isInTerminal) {
           s.closeTab(project, active);
         }
+        return handled();
+      }
+      const zoom = ZOOM_KEYS[e.key];
+      if (zoom !== undefined) {
+        // Letra del editor si el foco está ahí; si no, la de la terminal.
+        const pref = document.activeElement?.closest(".monaco-editor") ? "editorFontSize" : "terminalFontSize";
+        const size = zoom === 0 ? DEFAULT_FONT_SIZE : clamp(s.prefs[pref] + zoom, LIMITS.fontSize);
+        if (s.route === "workspace") s.setPrefs({ [pref]: size });
         return handled();
       }
       if (key === ",") {
@@ -129,8 +164,8 @@ export function useGlobalHotkeys(): void {
   }, []);
 
   useEffect(trackTerminalFocus, []);
+  useEffect(startFileDrop, []);
   useEffect(syncDockBadge, []);
-  useEffect(watchFocusLoss, []);
   useEffect(startPortsWatcher, []);
   // Al volver a la ventana se reconcilia con la realidad: git y si Claude sigue vivo.
   useEffect(
@@ -184,14 +219,14 @@ export function useGlobalHotkeys(): void {
     return () => void unlisten.then((stop) => stop()).catch(() => undefined);
   }, []);
 
-  // Mirar un proyecto (o volver a la ventana sobre él) apaga su aviso de "te necesita".
+  // Mirar un proyecto (o volver a la ventana sobre él) apaga su aviso de "terminó".
   useEffect(() => {
     const clear = () => {
-      const { activeProject, route } = useJig.getState();
-      if (activeProject && route === "workspace" && document.hasFocus()) acknowledge(activeProject);
+      const shown = shownTerminal(useJig.getState());
+      if (shown && document.hasFocus()) acknowledge(shown);
     };
     const unsubscribe = useJig.subscribe((s, prev) => {
-      if (s.activeProject !== prev.activeProject || s.route !== prev.route) clear();
+      if (shownTerminal(s) !== shownTerminal(prev)) clear();
     });
     window.addEventListener("focus", clear);
     return () => {

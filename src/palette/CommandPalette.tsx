@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
+  BellRing,
   Columns2,
   CornerDownLeft,
+  FilePen,
   FileSearch,
   FolderGit2,
   Keyboard,
@@ -12,6 +14,7 @@ import {
   PanelLeft,
   PanelRight,
   RotateCw,
+  Save,
   Search,
   Settings,
   Sparkles,
@@ -32,12 +35,19 @@ import {
   type MemoryFile,
   type Project,
 } from "../api";
+import { useAgent } from "../agent";
+import { isBlocked, nextNeedy, STATE_LABEL, useAgentState } from "../agentState";
+import { needText } from "../lib/activity";
+import { StateGlyph } from "../ui/StateGlyph";
+import { useDrafts } from "../code/drafts";
+import { saveAllDrafts } from "../code/saveAll";
 import { BotIcon, botIconKey } from "../bots/icons";
 import { sendToClaude } from "../terminal/registry";
 import { createWorktreeAgent, isJigWorktree, removeWorktreeAgent } from "../workspace/worktrees";
 import { colorOf } from "../lib/colors";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
+import { basename, dirname, isInside, relative } from "../lib/paths";
 import { ActionPanel } from "./ActionPanel";
 import { setPaletteActionsHandler } from "./actionsBridge";
 import { loadFrecency, recordUse, searchBonus, topIds } from "./frecency";
@@ -56,6 +66,7 @@ interface Item {
     | "Acciones"
     | "Comandos de Claude"
     | "Tareas"
+    | "Sin guardar"
     | "Memoria y reglas"
     | "Worktree";
   label: string;
@@ -64,6 +75,8 @@ interface Item {
   hint?: string;
   shortcut?: string;
   leading: ReactNode;
+  /** Estado del agente, a la derecha: se elige a dónde ir sabiendo quién te espera. */
+  trailing?: ReactNode;
   run: () => void;
   /** Qué hace ↵, para el pie («Abrir proyecto»). */
   primaryLabel?: string;
@@ -95,13 +108,21 @@ function useProjectFiles(project: Project | undefined): FilesState {
     const isFresh = !!cached && Date.now() - cached.at < FILE_CACHE_MS;
     // Con caché vieja se muestra igual (Raycast: datos al toque) y la barra avisa que se refresca.
     if (cached) setState({ files: cached.files, error: null, isLoading: !isFresh });
+    else setState({ files: [], error: null, isLoading: true });
     if (isFresh) return;
+    // ⌘1…⌘9 cambia de proyecto con la paleta abierta: lo que llegue tarde del anterior se descarta.
+    let isCurrent = true;
     listFiles(project.path)
       .then((files) => {
         fileCache.set(project.path, { at: Date.now(), files });
-        setState({ files, error: null, isLoading: false });
+        if (isCurrent) setState({ files, error: null, isLoading: false });
       })
-      .catch((e: unknown) => setState({ files: [], error: errorText(e), isLoading: false }));
+      .catch((e: unknown) => {
+        if (isCurrent) setState({ files: [], error: errorText(e), isLoading: false });
+      });
+    return () => {
+      isCurrent = false;
+    };
   }, [project]);
   return state;
 }
@@ -112,12 +133,17 @@ function useClaudeCommands(project: Project | undefined, isEnabled: boolean): Cl
   const [commands, setCommands] = useState<ClaudeCommand[] | null>(null);
   useEffect(() => {
     if (!project || !isEnabled) return;
+    let isCurrent = true;
+    setCommands(null);
     claudeCommands(project.path)
-      .then(setCommands)
+      .then((found) => isCurrent && setCommands(found))
       .catch((e: unknown) => {
         console.warn("[palette] comandos", errorText(e));
-        setCommands([]);
+        if (isCurrent) setCommands([]);
       });
+    return () => {
+      isCurrent = false;
+    };
   }, [project, isEnabled]);
   return commands;
 }
@@ -126,12 +152,17 @@ function useMemoryFiles(project: Project | undefined, isEnabled: boolean): Memor
   const [files, setFiles] = useState<MemoryFile[] | null>(null);
   useEffect(() => {
     if (!project || !isEnabled) return;
+    let isCurrent = true;
+    setFiles(null);
     claudeMemory(project.path)
-      .then(setFiles)
+      .then((found) => isCurrent && setFiles(found))
       .catch((e: unknown) => {
         console.warn("[palette] memoria", errorText(e));
-        setFiles([]);
+        if (isCurrent) setFiles([]);
       });
+    return () => {
+      isCurrent = false;
+    };
   }, [project, isEnabled]);
   return files;
 }
@@ -148,12 +179,17 @@ function useTasks(project: Project | undefined, isEnabled: boolean): DetectedTas
   useEffect(() => {
     if (!isEnabled) return;
     if (!project) return setTasks([]);
+    let isCurrent = true;
+    setTasks(null);
     detectTasks(project.path)
-      .then(setTasks)
+      .then((found) => isCurrent && setTasks(found))
       .catch((e: unknown) => {
         console.warn("[palette] tareas", errorText(e));
-        setTasks([]);
+        if (isCurrent) setTasks([]);
       });
+    return () => {
+      isCurrent = false;
+    };
   }, [project, isEnabled]);
   return tasks;
 }
@@ -164,7 +200,7 @@ function buildActions(active: Project | undefined): Item[] {
   const s = useJig.getState();
   const actions: Array<Omit<Item, "section" | "haystack" | "leading"> & { icon: LucideIcon }> = [
     { id: "a:agents", label: "Ver en qué está cada agente", shortcut: "⌘⇧A", icon: Activity, run: () => s.openView("agents") },
-    { id: "a:harness", label: "Harness: tareas para agentes", shortcut: "⌘⇧H", icon: Workflow, run: () => s.openView("harness") },
+    { id: "a:harness", label: "Tareas: agentes en segundo plano", shortcut: "⌘⇧H", icon: Workflow, run: () => s.openView("harness") },
     { id: "a:claude", label: "Uso de Claude: tokens, costo y skills", shortcut: "⌘⇧U", icon: Sparkles, run: () => s.openView("claude") },
     { id: "a:settings", label: "Abrir ajustes", shortcut: "⌘,", icon: Settings, run: () => s.openSettings() },
     { id: "a:profile", label: "Ver perfil", icon: User, run: () => s.openSettings("profile") },
@@ -198,6 +234,29 @@ function buildActions(active: Project | undefined): Item[] {
       run: () => s.setPrefs({ diffSideBySide: !s.prefs.diffSideBySide }),
     },
   ];
+  const unsaved = Object.keys(useDrafts.getState().drafts).length;
+  if (unsaved > 0) {
+    actions.push(
+      { id: "a:save-all", label: "Guardar todo", hint: `${unsaved} sin guardar`, icon: Save, run: () => void saveAllDrafts() },
+      {
+        id: "a:drafts",
+        label: "Ver archivos sin guardar…",
+        icon: FilePen,
+        run: () => setTimeout(() => useJig.getState().openPalette("drafts"), 0),
+      },
+    );
+  }
+  const needy = nextNeedy(s.config?.projects.map((p) => p.name) ?? [], active?.name ?? null);
+  if (needy) {
+    actions.unshift({
+      id: "a:next-needy",
+      label: "Ir al próximo agente que te necesita",
+      hint: needy,
+      shortcut: "⌘⇧J",
+      icon: BellRing,
+      run: () => s.activate(needy),
+    });
+  }
   if (active) {
     actions.push({
       id: "a:worktree",
@@ -227,6 +286,63 @@ function buildActions(active: Project | undefined): Item[] {
     leading: iconNode(icon),
     primaryLabel: "Ejecutar",
   }));
+}
+
+/** Cambios sin guardar de todos los proyectos, lo último editado arriba. */
+function buildDrafts(projects: Project[], active: Project | undefined): Item[] {
+  const paths = Object.keys(useDrafts.getState().drafts).reverse();
+  if (paths.length === 0) return [];
+  const files = paths.map((path): Item => {
+    // El proyecto más específico: uno puede estar dentro de otro.
+    const owner = projects
+      .filter((p) => isInside(path, p.path))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    const where = owner ? [owner.name, dirname(relative(path, owner.path))].filter(Boolean).join(" · ") : dirname(path);
+    return {
+      id: `d:${path}`,
+      section: "Sin guardar",
+      label: basename(path),
+      haystack: path,
+      hint: where,
+      leading: <FileIcon name={path} />,
+      run: () => {
+        // Fuera de los proyectos (memoria de Claude): se abre en el que estás.
+        const project = owner ?? active;
+        if (!project) return;
+        const s = useJig.getState();
+        s.activate(project.name);
+        s.openTab(project.name, { path, mode: "edit" });
+        s.setLayout({ isCodeOpen: true });
+      },
+      primaryLabel: "Abrir archivo",
+      actions: fileActions(path),
+    };
+  });
+  return [
+    ...files,
+    {
+      id: "a:save-all",
+      section: "Acciones",
+      label: "Guardar todo",
+      haystack: "Guardar todo",
+      leading: iconNode(Save),
+      run: () => void saveAllDrafts(),
+      primaryLabel: "Guardar",
+    },
+  ];
+}
+
+/** En vivo aunque la lista ya esté armada: cada fila mira su propio agente. */
+function PaletteState({ name }: { name: string }) {
+  const state = useAgentState(name);
+  const reason = useAgent((s) => s.reason[name]);
+  if (state === "idle" || state === "closed" || state === "offline") return null;
+  return (
+    <span className={`palette-state is-${state}`}>
+      <span className="truncate">{isBlocked(state) ? needText(reason) : STATE_LABEL[state]}</span>
+      <StateGlyph state={state} />
+    </span>
+  );
 }
 
 export function CommandPalette() {
@@ -277,6 +393,7 @@ function PaletteDialog() {
           style={{ background: colorOf(p.color ?? config.groups.find((g) => g.name === p.group)?.color) }}
         />
       ),
+      trailing: <PaletteState name={p.name} />,
       run: () => s.activate(p.name),
       primaryLabel: p.bot ? "Abrir bot" : "Abrir proyecto",
       actions: projectActions(p),
@@ -347,6 +464,7 @@ function PaletteDialog() {
         },
       }));
     }
+    if (mode === "drafts") return buildDrafts(config.projects, active);
     if (mode === "files") return fileItems;
     return [...projectItems, ...buildActions(active), ...fileItems];
   }, [config, mode, active, files, tasks, memory]);
@@ -514,6 +632,8 @@ function PaletteDialog() {
             <Play size={16} strokeWidth={1.75} aria-hidden />
           ) : mode === "worktree" ? (
             <GitFork size={16} strokeWidth={1.75} aria-hidden />
+          ) : mode === "drafts" ? (
+            <FilePen size={16} strokeWidth={1.75} aria-hidden />
           ) : mode === "memory" ? (
             <BookOpenText size={16} strokeWidth={1.75} aria-hidden />
           ) : (
@@ -531,6 +651,8 @@ function PaletteDialog() {
                 ? `Correr una tarea de ${active?.name ?? "el proyecto"}`
                 : mode === "memory"
                 ? "CLAUDE.md, reglas y memoria que Claude lee en este proyecto"
+                : mode === "drafts"
+                ? "Archivos con cambios sin guardar"
                 : mode === "worktree"
                 ? "Nombre de la rama nueva (ej. fix/login)"
                 : "Buscar proyectos, archivos o acciones — / para comandos de Claude"
@@ -550,6 +672,10 @@ function PaletteDialog() {
                 ? `No pude listar los archivos: ${error}`
                 : mode === "worktree"
                   ? "Escribí el nombre de la rama: se crea un worktree aparte con su propio Claude."
+                : mode === "drafts"
+                  ? query.trim()
+                    ? "Nada coincide con tu búsqueda."
+                    : "No hay cambios sin guardar."
                 : mode === "tasks"
                   ? tasks === null
                     ? "Buscando tareas…"
@@ -588,6 +714,7 @@ function PaletteDialog() {
                     <Highlight text={item.label} indices={indices} offset={labelOffset} />
                   </span>
                   {item.hint && <span className="palette-hint truncate">{item.hint}</span>}
+                  {item.trailing}
                   {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
                   {index === selected && !item.shortcut && (
                     <CornerDownLeft size={13} strokeWidth={1.75} className="palette-enter" aria-hidden />

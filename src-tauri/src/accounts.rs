@@ -91,9 +91,7 @@ fn save(home: &Path, store: &Store) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| format!("no pude crear {}: {e}", dir.display()))?;
     }
     let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, text).map_err(|e| format!("no pude guardar cuentas.json: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("no pude guardar cuentas.json: {e}"))
+    crate::fs::write_atomic(&path, &text)
 }
 
 /// "Mi Trabajo!" → "mi-trabajo". Solo `[a-z0-9-]`: el slug termina en una ruta.
@@ -158,6 +156,16 @@ fn active_dir_in(home: &Path) -> Option<PathBuf> {
 /// Para `CLAUDE_CONFIG_DIR`: `None` = no setearla.
 pub fn active_config_dir() -> Option<PathBuf> {
     dirs::home_dir().and_then(|home| active_dir_in(&home))
+}
+
+/// Carpeta de Claude de Principal (primero) y de cada cuenta. Un `cuentas.json` roto
+/// deja solo Principal.
+pub fn config_dirs() -> Vec<PathBuf> {
+    let Some(home) = dirs::home_dir() else { return Vec::new() };
+    let accounts = load(&home).map(|s| s.accounts).unwrap_or_default();
+    std::iter::once(home.join(".claude"))
+        .chain(accounts.iter().map(|a| account_dir(&home, &a.slug)))
+        .collect()
 }
 
 /// Para los `claude` que lanza el backend. Principal *quita* la variable: si jig
@@ -232,7 +240,15 @@ pub fn accounts_list() -> Result<AccountsState, String> {
 
 #[tauri::command]
 pub fn accounts_add(name: String) -> Result<AccountsState, String> {
-    add(&home()?, &name)
+    let state = add(&home()?, &name)?;
+    // Hooks globales prendidos: la cuenta nueva también los recibe (si su settings.json
+    // es un enlace al de Principal, ya los tiene y no se escribe nada).
+    if crate::global_hooks::is_on().unwrap_or(false)
+        && let Err(e) = crate::global_hooks::install_into(&config_dirs())
+    {
+        eprintln!("[accounts] hooks de Jig en la cuenta nueva: {e}");
+    }
+    Ok(state)
 }
 
 #[tauri::command]

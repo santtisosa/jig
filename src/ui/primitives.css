@@ -124,6 +124,11 @@
   text-align: center;
   color: var(--text-3);
 }
+.empty-art {
+  margin-bottom: var(--s-1);
+  mask-image: radial-gradient(ellipse 50% 60% at 50% 50%, #000 20%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 50% 60% at 50% 50%, #000 20%, transparent 100%);
+}
 .empty-state.tone-error {
   color: var(--danger);
 }
@@ -241,6 +246,22 @@ mark.hl {
 .btn:disabled {
   opacity: 0.45;
   pointer-events: none;
+}
+
+/* Aro de metal: metal-fx pinta el fondo y borra los bordes del botón, así que el hover y
+   el foco de teclado se dibujan en el envoltorio. */
+.metal-ring {
+  transition: background var(--t-fast) var(--ease-out);
+}
+.metal-ring.is-off :is(.metal-fx-canvas, .metal-fx-glow-svg) {
+  opacity: 0;
+}
+.metal-ring:has(.btn:hover:not(:disabled)) {
+  background: oklch(0.33 0 0);
+}
+.metal-ring:has(.btn:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .btn.is-small {

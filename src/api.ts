@@ -17,6 +17,8 @@ export interface Project {
   bot?: boolean;
   /** Ícono del bot: clave de `BOT_ICONS` (src/bots/icons.tsx). */
   icon?: string;
+  /** Cara del bot: lo que se eligió en Ajustes → Bots (ver `src/bots/avatars.ts`). */
+  avatar?: Record<string, string>;
 }
 
 export interface Config {
@@ -29,10 +31,24 @@ export interface FileChange {
   path: string;
   rel: string;
   status: string;
+  /** Renombrado: la ruta que tenía en HEAD. */
+  orig_path: string | null;
+  /** Entre HEAD y el disco. */
   added: number | null;
   removed: number | null;
+  /** Lo que entra en el próximo commit y lo que todavía no. */
+  staged: LineCount;
+  unstaged: LineCount;
+  is_binary: boolean;
   is_staged: boolean;
   is_unstaged: boolean;
+  /** Cambia cuando cambia el archivo en disco. */
+  version: string;
+}
+
+export interface LineCount {
+  added: number | null;
+  removed: number | null;
 }
 
 export interface Branch {
@@ -42,12 +58,16 @@ export interface Branch {
   behind: number;
   /** Sin upstream: `ahead` cuenta contra esta rama (`main`, `origin/main`); la rama nunca se subió. */
   ahead_base?: string | null;
+  /** Sigue a una rama que ya no está en el remoto. */
+  is_upstream_gone?: boolean;
 }
 
 export interface RepoChanges {
   root: string;
   branch: Branch;
   files: FileChange[];
+  /** Git no pudo leer este repo. */
+  error?: string | null;
 }
 
 export interface DirEntry {
@@ -193,8 +213,8 @@ export interface Checkpoint {
   changed_files: number;
 }
 
-export const checkpointCreate = (repo: string, label: string) =>
-  invoke<string | null>("checkpoint_create", { repo, label });
+export const checkpointCreate = (repo: string, project: string, label: string) =>
+  invoke<string | null>("checkpoint_create", { repo, project, label });
 export const checkpointList = (repo: string, project: string) =>
   invoke<Checkpoint[]>("checkpoint_list", { repo, project });
 export const checkpointRestore = (repo: string, project: string, sha: string) =>
@@ -239,6 +259,10 @@ export const duplicateBotFiles = (from: string, taken: string[]) =>
   invoke<{ name: string; path: string }>("bot_duplicate", { from, taken });
 /** Quiénes pueden recibir pedidos de `jig-send`: [nombre, carpeta]. */
 export const bridgeRoster = (entries: Array<[string, string]>) => invoke<void>("bridge_roster", { entries });
+/** Hooks de Jig en el settings.json de Claude (global_hooks.rs): avisos de los Claude que restaura herdr. */
+export const globalHooksStatus = () => invoke<boolean>("global_hooks_status");
+export const globalHooksInstall = () => invoke<void>("global_hooks_install");
+export const globalHooksUninstall = () => invoke<void>("global_hooks_uninstall");
 /** Corta todo lo que corre en herdr (sesión `jig`). Sin herdr instalado no hace nada. */
 export const herdrStopAll = () => invoke<void>("herdr_stop_all");
 /** Último estado guardado de una terminal de herdr (al reabrir Jig, para no esperar al próximo hook). */
@@ -266,10 +290,15 @@ export const addAccount = (name: string) => invoke<AccountsState>("accounts_add"
 export const setActiveAccount = (slug: string | null) => invoke<AccountsState>("accounts_set_active", { slug });
 export const gitStatus = (path: string) => invoke<RepoChanges[]>("git_status", { path });
 export const gitHeadFile = (path: string) => invoke<string>("git_head_file", { path });
+/** El archivo como está en stage. */
+export const gitIndexFile = (path: string) => invoke<string>("git_index_file", { path });
 export const listDir = (path: string) => invoke<DirEntry[]>("list_dir", { path });
 export const listFiles = (path: string) => invoke<string[]>("list_files", { path });
 export const readFile = (path: string) => invoke<string>("read_file", { path });
 export const writeFile = (path: string, text: string) => invoke<void>("write_file", { path, text });
+export const createPath = (path: string, isDir: boolean) => invoke<void>("create_path", { path, isDir });
+export const renamePath = (from: string, to: string) => invoke<void>("rename_path", { from, to });
+export const trashPath = (path: string) => invoke<void>("trash_path", { path });
 
 export function watchStart(onChange: (paths: string[]) => void): Promise<void> {
   const channel = new Channel<string[]>();

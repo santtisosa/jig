@@ -21,6 +21,9 @@ pub struct PathSpace {
     pub extra: Vec<PathBuf>,
     /// (prefijo real canónico, prefijo visible vía symlink)
     pub aliases: Vec<(PathBuf, PathBuf)>,
+    /// Repos que contienen a un proyecto (`~/mono` para `~/mono/apps/web`). Solo para comandos
+    /// de git sobre el repo: no habilitan leer ni escribir archivos fuera del proyecto.
+    pub repos: Vec<PathBuf>,
 }
 
 #[derive(Default)]
@@ -65,6 +68,29 @@ impl Roots {
         } else {
             Err(format!("fuera de los proyectos: {}", canonical.display()))
         }
+    }
+
+    /// Como `check`, para la raíz de un repo: vale también el que contiene al proyecto.
+    pub fn check_repo(&self, path: &str) -> Result<PathBuf, String> {
+        self.check(path).or_else(|e| {
+            let original = Path::new(path);
+            let canonical = original.canonicalize().map_err(|_| e.clone())?;
+            let space = self.0.lock().map_err(|_| "estado de raíces corrupto")?;
+            if original.is_absolute() && space.repos.contains(&canonical) { Ok(original.to_path_buf()) } else { Err(e) }
+        })
+    }
+
+    /// Carpeta de `project` relativa a `repo` ("" = el repo entero). El repo entero solo vale si
+    /// todo él es tuyo en Jig; si se llegó por `check_repo`, hay que decir qué parte se toca.
+    pub fn scope(&self, repo: &Path, project: Option<&str>) -> Result<String, String> {
+        if let Some(project) = project
+            && let Ok(rel) = self.check(project)?.strip_prefix(repo)
+        {
+            return Ok(rel.to_string_lossy().into_owned());
+        }
+        self.check(&repo.to_string_lossy())
+            .map(|_| String::new())
+            .map_err(|_| "el proyecto no está dentro de ese repo".into())
     }
 
     pub fn snapshot(&self) -> Result<PathSpace, String> {
@@ -151,6 +177,17 @@ pub fn build(project_dirs: &[PathBuf], home: &Path) -> PathSpace {
     }
     space.roots.sort();
     space.roots.dedup();
+    // `.git` es carpeta o archivo (worktree): el ancestro más cercano que lo tiene es el repo.
+    space.repos = space
+        .roots
+        .iter()
+        .filter_map(|root| root.ancestors().find(|dir| dir.join(".git").exists()).map(Path::to_path_buf))
+        // Tu carpeta personal versionada (dotfiles) no es el repo del proyecto: un checkpoint
+        // ahí fotografiaría todo el home, `~/.ssh` incluido.
+        .filter(|repo| !home.starts_with(repo))
+        .collect();
+    space.repos.sort();
+    space.repos.dedup();
     // Memoria y reglas de Claude: editables desde Jig, pero fuera del watcher
     // (~/.claude/projects se escribe en cada mensaje de cada conversación).
     let claude = home.join(".claude");
@@ -205,6 +242,34 @@ mod tests {
         // Pero no se puede escapar a través de una carpeta que no existe.
         assert!(roots.check(dir.join("noexiste/../../../etc/x").to_str().unwrap()).is_err());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_project_inside_a_repo_can_use_its_git_but_not_its_files() {
+        let mono = temp("mono");
+        let project = mono.join("apps/web");
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir(mono.join(".git")).unwrap();
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        // `~/.git` (dotfiles) no cuenta como repo del proyecto.
+        let as_home = Roots(Mutex::new(build(std::slice::from_ref(&project), &mono)));
+        assert!(as_home.check_repo(&path(&mono)).is_err());
+
+        let roots = Roots(Mutex::new(build(std::slice::from_ref(&project), Path::new("/Users/x"))));
+        assert_eq!(roots.check_repo(&path(&mono)).unwrap(), mono);
+        assert!(roots.check_repo(&path(&project)).is_ok());
+        assert!(roots.check(&path(&mono)).is_err(), "el resto del monorepo no se lee ni se escribe");
+        assert!(roots.check_repo(&path(&mono.join("apps"))).is_err(), "solo la raíz del repo");
+        assert!(roots.check_repo("/etc").is_err());
+        // Sobre el repo contenedor siempre hay que decir qué carpeta: nunca es "todo".
+        assert_eq!(roots.scope(&mono, Some(&path(&project))).unwrap(), "apps/web");
+        assert!(roots.scope(&mono, None).is_err());
+        assert_eq!(roots.scope(&project, None).unwrap(), "");
+        let other = temp("otro");
+        let both = Roots(Mutex::new(build(&[project.clone(), other.clone()], Path::new("/Users/x"))));
+        assert!(both.scope(&mono, Some(&path(&other))).is_err(), "otro proyecto no habilita el repo entero");
+        fs::remove_dir_all(&other).unwrap();
+        fs::remove_dir_all(&mono).unwrap();
     }
 
     #[test]

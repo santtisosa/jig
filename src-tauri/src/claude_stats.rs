@@ -24,18 +24,25 @@ const MAX_SCAN_DEPTH: usize = 7;
 const PARALLEL_FILES: usize = 8;
 
 /// $ por millón de tokens: entrada, salida, lectura de caché (fuente: tabla de
-/// precios de la API, 2026-11). Escribir caché cuesta 1.25× (5 min) o 2× (1 h)
+/// precios de la API, 2026-12). Escribir caché cuesta 1.25× (5 min) o 2× (1 h)
 /// la entrada. El orden importa: gana el primer prefijo que coincide.
-const PRICES: [(&str, f64, f64, f64); 16] = [
+/// ponytail: Haiku 5.5 se cobra 5× con más de 100k tokens de entrada y acá va siempre la base.
+const PRICES: [(&str, f64, f64, f64); 21] = [
     ("claude-fable-5-2", 8.0, 40.0, 0.20),
     ("claude-mythos-5-2", 8.0, 40.0, 0.20),
     ("claude-fable-5-1", 10.0, 50.0, 0.25),
     ("claude-mythos-5-1", 10.0, 50.0, 0.25),
     ("claude-fable-5", 10.0, 50.0, 1.0),
     ("claude-mythos-5", 10.0, 50.0, 1.0),
+    ("claude-opus-5-6", 4.0, 20.0, 0.20),
     ("claude-opus-5-5", 4.0, 20.0, 0.20),
     ("claude-opus-5", 5.0, 25.0, 0.50),
+    // Opus 4 y 4.1 costaban el triple que los 4.5 en adelante.
+    ("claude-opus-4-1", 15.0, 75.0, 1.50),
+    ("claude-opus-4-0", 15.0, 75.0, 1.50),
+    ("claude-opus-4-2025", 15.0, 75.0, 1.50),
     ("claude-opus-4", 5.0, 25.0, 0.50),
+    ("claude-sonnet-5-6", 2.0, 10.0, 0.10),
     ("claude-sonnet-5-5", 2.0, 10.0, 0.10),
     ("claude-sonnet-5", 2.0, 10.0, 0.20),
     ("claude-sonnet-4", 3.0, 15.0, 0.30),

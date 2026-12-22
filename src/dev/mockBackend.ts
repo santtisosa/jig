@@ -6,7 +6,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { AccountsState, Config, DirEntry, RepoChanges } from "../api";
+import type { AccountsState, Config, DirEntry, FileChange, RepoChanges } from "../api";
 
 const HOME = "/Users/demo";
 const ROOT = `${HOME}/code`;
@@ -28,6 +28,8 @@ const CONFIG: Config = {
     { name: "Marketing", group: "Studio", path: `${ROOT}/marketing`, color: "magenta" },
     { name: "Nimbus API", group: "Platform", path: `${ROOT}/nimbus`, color: "blue" },
     { name: "Nimbus App", group: "Platform", path: `${ROOT}/nimbus-app`, color: "cyan" },
+    // Peor caso de la fila: nombre largo + rama larga + cambios + PR + puerto + tiempo.
+    { name: "Nimbus Design System", group: "Platform", path: `${ROOT}/nimbus-design`, color: "orange" },
     { name: "Notes", path: `${ROOT}/notes`, color: "white" },
     { name: "Revisor", path: `${HOME}/.config/jig/bots/Revisor`, bot: true, icon: "scan-search" },
     { name: "Builder", path: `${HOME}/.config/jig/bots/Builder`, bot: true },
@@ -36,6 +38,9 @@ const CONFIG: Config = {
 };
 
 /** Árbol: carpeta → hijos [nombre, esCarpeta]. Las rutas sin entrada son carpetas vacías. */
+/** PTYs sin comando de arranque: en primer plano corre el shell. */
+const shells = new Set<number>();
+
 const TREE: Record<string, Array<[string, boolean]>> = {
   [`${ROOT}/atlas`]: [
     ["docs", true],
@@ -109,19 +114,36 @@ const HEAD: Record<string, string> = {
   [`${ROOT}/atlas/src/App.tsx`]: FILES[`${ROOT}/atlas/src/App.tsx`].replace("      <Table rows={[]} />\n", ""),
 };
 
-function changesFor(path: string): RepoChanges[] {
-  if (path === `${ROOT}/notes`) return [];
-  const branch = { head: "main", upstream: "origin/main", ahead: 0, behind: 0 };
-  if (path !== `${ROOT}/atlas`) return [{ root: path, branch, files: [] }];
-  const f = (rel: string, status: string, added: number | null, removed: number | null, isStaged = false) => ({
-    path: `${path}/${rel}`,
+/** Un cambio de mentira, con los campos que `git.rs` calcula del resto. */
+function fakeChange(root: string, rel: string, status: string, added: number | null, removed: number | null, isStaged = false): FileChange {
+  const none = { added: null, removed: null };
+  const path = `${root}/${rel}`;
+  return {
+    path,
     rel,
     status,
     added,
     removed,
+    orig_path: null,
+    staged: isStaged ? { added, removed } : none,
+    unstaged: isStaged ? none : { added, removed },
+    is_binary: added === null,
     is_staged: isStaged,
     is_unstaged: !isStaged,
-  });
+    version: String((FILES[path] ?? "").length),
+  };
+}
+
+function changesFor(path: string): RepoChanges[] {
+  if (path === `${ROOT}/notes`) return [];
+  const branch = { head: "main", upstream: "origin/main", ahead: 0, behind: 0 };
+  if (path === `${ROOT}/nimbus-design`) {
+    const files = Array.from({ length: 128 }, (_, i) => fakeChange(path, `icons/${i}.svg`, "M", 1, 1));
+    return [{ root: path, branch: { ...branch, head: "feat/rediseno-completo-de-botones" }, files }];
+  }
+  if (path !== `${ROOT}/atlas`) return [{ root: path, branch, files: [] }];
+  const f = (rel: string, status: string, added: number | null, removed: number | null, isStaged = false) =>
+    fakeChange(path, rel, status, added, removed, isStaged);
   return [
     {
       root: path,
@@ -207,6 +229,7 @@ function listFilesUnder(root: string): string[] {
 }
 
 let harnessChannel: Channel<unknown> | null = null;
+let mockGlobalHooks = false;
 let mockAccounts: AccountsState = {
   active: null,
   principal_email: "alex@example.com",
@@ -277,7 +300,20 @@ const HARNESS_RUNS: Array<Record<string, unknown>> = [
   },
 ];
 
+/** Hace cuánto terminó Claude en cada proyecto: sin esto la barra nunca muestra filas llenas. */
+function seedLastTurns(): void {
+  const ago = (min: number) => Date.now() - min * 60_000;
+  void import("../agent").then(({ useAgent }) =>
+    useAgent.setState({
+      lastTurnEnd: {
+        Atlas: ago(4), "Atlas Factory": ago(300), Marketing: ago(1500), "Nimbus App": ago(120), "Nimbus Design System": ago(59), Revisor: ago(12),
+      },
+    }),
+  );
+}
+
 export function installMockBackend(): void {
+  seedLastTurns();
   mockIPC(async (cmd, payload) => {
     const args = (payload ?? {}) as Record<string, unknown>;
     const path = args.path as string;
@@ -326,6 +362,8 @@ export function installMockBackend(): void {
         };
       case "git_status":
         return changesFor(path);
+      case "git_index_file":
+        return FILES[path] ?? "";
       case "git_head_file":
         return HEAD[path] ?? "";
       case "list_dir": {
@@ -344,6 +382,25 @@ export function installMockBackend(): void {
       case "write_file":
         FILES[path] = args.text as string;
         return null;
+      case "create_path":
+      case "rename_path":
+      case "trash_path": {
+        const from = (args.from ?? path) as string;
+        const [dir, name] = [from.slice(0, from.lastIndexOf("/")), from.slice(from.lastIndexOf("/") + 1)];
+        const siblings = TREE[dir] ?? [];
+        if (cmd === "create_path") {
+          if (siblings.some(([n]) => n === name)) throw new Error("ya existe algo con ese nombre");
+          TREE[dir] = [...siblings, [name, args.isDir as boolean]];
+        } else if (cmd === "trash_path") {
+          TREE[dir] = siblings.filter(([n]) => n !== name);
+        } else {
+          const to = (args.to as string).slice(dir.length + 1);
+          if (siblings.some(([n]) => n === to)) throw new Error("ya existe algo con ese nombre");
+          TREE[dir] = siblings.map(([n, isDir]) => [n === name ? to : n, isDir]);
+          if (from in FILES) FILES[args.to as string] = FILES[from];
+        }
+        return null;
+      }
       case "pty_spawn": {
         const channel = args.onData as Channel<ArrayBuffer>;
         // Sin startup (splits) = shell solo.
@@ -359,6 +416,7 @@ export function installMockBackend(): void {
               : "$ ";
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         const id = nextPty++;
+        if (!startup) shells.add(id);
         if (startup.startsWith("claude")) {
           setTimeout(
             () =>
@@ -551,7 +609,7 @@ export function installMockBackend(): void {
           { id: "c2", title: "Migrar auth a sesiones con cookies", updated_ms: Date.now() - 86_400_000 * 2, messages: null, prompts: 7 },
         ];
       case "pty_foreground":
-        return "claude";
+        return shells.has(args.id as number) ? "zsh" : "claude";
       case "claude_bridge_start": {
         const channel = args.onMsg as Channel<unknown>;
         window.__jigBridge = (msg) => channel.onmessage(msg);
@@ -562,6 +620,7 @@ export function installMockBackend(): void {
           { port: 5173, pid: 4211, command: "node", cwd: `${ROOT}/atlas` },
           { port: 8080, pid: 4388, command: "air", cwd: `${ROOT}/atlas/api` },
           { port: 3000, pid: 5120, command: "node", cwd: `${ROOT}/nimbus-app` },
+          { port: 3100, pid: 5121, command: "node", cwd: `${ROOT}/nimbus-design` },
           { port: 64073, pid: 6162, command: "claude", cwd: `${ROOT}/atlas` },
         ];
       case "kill_port":
@@ -723,6 +782,12 @@ export function installMockBackend(): void {
         return 0;
       case "bridge_replay":
         return [];
+      case "global_hooks_status":
+        return mockGlobalHooks;
+      case "global_hooks_install":
+      case "global_hooks_uninstall":
+        mockGlobalHooks = cmd === "global_hooks_install";
+        return null;
       default:
         // pty_write, pty_resize, pty_kill, herdr_stop_all, watch_start, log_frontend, opener, notify: sin efecto.
         return null;

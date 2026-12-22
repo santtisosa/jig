@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Crosshair, RefreshCw } from "lucide-react";
 
 import { useAgent } from "../agent";
@@ -6,7 +6,7 @@ import { useAgent } from "../agent";
 import type { Project } from "../api";
 import { useGit } from "../gitStore";
 import { totals } from "../lib/gitStatus";
-import { clamp, LIMITS, useJig } from "../store";
+import { clamp, LIMITS, tabsOf, useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
 import { ChangesView } from "./ChangesView";
 import { TurnView } from "./TurnView";
@@ -126,6 +126,8 @@ export function CodePanel({
   const setPrefs = useJig((s) => s.setPrefs);
   useFollowAgent(project);
   const listRatio = useJig((s) => s.layout.listRatio);
+  // Sin archivo abierto no hay botón para desplegarla: la lista se muestra siempre.
+  const isListHidden = useJig((s) => s.layout.isListCollapsed && tabsOf(s, project.name).active !== null);
   const setLayout = useJig((s) => s.setLayout);
   const refresh = useGit((s) => s.refresh);
   const panelRef = useRef<HTMLElement>(null);
@@ -159,28 +161,32 @@ export function CodePanel({
         <ProjectView project={project} />
       ) : (
         <>
-          <div
-            className="code-list"
-            style={{ flexBasis: `${listRatio * 100}%` }}
-          >
-            {view === "changes" && <ChangesPanel project={project} />}
-            {view === "files" && <FileTree project={project} />}
-            {view === "search" && <SearchView project={project} />}
-          </div>
-          <Splitter
-            orientation="horizontal"
-            label="Alto de la lista"
-            onDragStart={() => (dragStart.current = listRatio)}
-            onDrag={(delta) => {
-              const height = panelRef.current?.clientHeight ?? 1;
-              setLayout({
-                listRatio: clamp(
-                  dragStart.current + delta / height,
-                  LIMITS.listRatio,
-                ),
-              });
-            }}
-          />
+          {!isListHidden && (
+            <>
+              <div
+                className="code-list"
+                style={{ "--list-h": `${listRatio * 100}%` } as CSSProperties}
+              >
+                {view === "changes" && <ChangesPanel project={project} />}
+                {view === "files" && <FileTree project={project} />}
+                {view === "search" && <SearchView project={project} />}
+              </div>
+              <Splitter
+                orientation="horizontal"
+                label="Alto de la lista"
+                onDragStart={() => (dragStart.current = listRatio)}
+                onDrag={(delta) => {
+                  const height = panelRef.current?.clientHeight ?? 1;
+                  setLayout({
+                    listRatio: clamp(
+                      dragStart.current + delta / height,
+                      LIMITS.listRatio,
+                    ),
+                  });
+                }}
+              />
+            </>
+          )}
           <EditorArea project={project} />
         </>
       )}

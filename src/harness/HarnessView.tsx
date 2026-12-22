@@ -4,11 +4,12 @@ import { AnimatePresence, LayoutGroup } from "motion/react";
 import { errorText, harnessDone, type HarnessRun } from "../api";
 import { useNow } from "../lib/time";
 import { KeyBar, type KeyHint } from "../ui/primitives";
+import { SectionTitle } from "../ui/SectionTitle";
 import { toast } from "../ui/toast";
 import { Stat, ViewShell } from "../views/ViewShell";
 import { AutomationsCard } from "./AutomationsCard";
 import { useBoardKeys } from "./boardKeys";
-import { LaunchCard } from "./LaunchCard";
+import { focusPrompt, LaunchCard } from "./LaunchCard";
 import { openRunInJig } from "./open";
 import { RunCard } from "./RunCard";
 import { RunDetail } from "./RunDetail";
@@ -70,6 +71,7 @@ export function HarnessView() {
     ids,
     selectedId,
     select: setSelectedId,
+    onCreate: focusPrompt,
     onPrimary: () => selected && !isActive && void openRunInJig(selected),
     onSecondary: () =>
       selected && canMarkDone && void harnessDone(selected.id).catch((e: unknown) => toast.error("No pude marcarla como lista", errorText(e))),
@@ -82,14 +84,14 @@ export function HarnessView() {
     { label: "Moverse", keys: "↑↓" },
     ...(selected && !isActive ? [{ label: selected.worktree ? "Revisar en Jig" : "Ir al proyecto", keys: "↵" }] : []),
     ...(canMarkDone ? [{ label: "Marcar como lista", keys: "⌘↵" }] : []),
-    ...(selected ? [{ label: "Cerrar", keys: "esc" }] : []),
+    ...(selected ? [{ label: "Cerrar", keys: "esc" }] : [{ label: "Nueva tarea", keys: "N" }]),
   ];
 
   return (
     <ViewShell
-      title="Harness"
+      title="Tareas"
       pattern="waves"
-      subtitle="Pedile algo a un agente y seguí con lo tuyo: trabaja solo en su propia rama, con turnos y presupuesto acotados. Cuando termina, lo revisás y decidís."
+      subtitle="Agentes que trabajan solos, cada uno en su rama y con presupuesto. Vos revisás y decidís."
       footer={<KeyBar hint={selected ? selected.title : "Elegí una tarea con ↑↓"} keys={keyHints} />}
     >
       <div className="stats">
@@ -110,7 +112,6 @@ export function HarnessView() {
         />
       </div>
       <LaunchCard />
-      <AutomationsCard />
       <div className={`harness-board ${selected ? "has-detail" : ""}`}>
         {/* Una tarjeta que cambia de columna se desliza a su lugar nuevo (layoutId). */}
         <LayoutGroup>
@@ -123,10 +124,7 @@ export function HarnessView() {
                   className="harness-column"
                   aria-label={col.title}
                 >
-                  <h2 className="harness-column-title">
-                    {col.title}
-                    <span className="tabular">{items.length}</span>
-                  </h2>
+                  <SectionTitle count={items.length}>{col.title}</SectionTitle>
                   {items.length === 0 && (
                     <p className="harness-empty">
                       ┊ {watchError ? `No pude leer las tareas: ${watchError}` : isReady ? col.empty : "Cargando…"}
@@ -161,6 +159,7 @@ export function HarnessView() {
           )}
         </AnimatePresence>
       </div>
+      <AutomationsCard />
     </ViewShell>
   );
 }

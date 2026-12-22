@@ -25,7 +25,23 @@
     var(--shadow-float),
     var(--glass-rim);
   overflow: hidden;
-  animation: palette-in var(--t-slow) var(--ease-spring);
+  /* Se abre decenas de veces por día y con el teclado: apenas un fundido, sin rebote. */
+  animation: fade-in var(--t-fast) var(--ease-out);
+}
+.palette-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.palette-state:is(.is-permission, .is-question) {
+  color: var(--accent-text);
+}
+.palette-state.is-failed {
+  color: var(--danger);
 }
 
 .palette-input {
@@ -65,9 +81,19 @@
 
 .palette-section {
   padding: var(--s-2) var(--s-2) var(--s-1);
-  color: var(--text-4);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  font-weight: 500;
+  text-transform: lowercase;
+}
+.palette-section::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 
 .palette-item {

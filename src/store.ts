@@ -23,8 +23,8 @@ export type OpenMode = "diff" | "edit";
 export type Route = "workspace" | "settings" | "claude" | "agents" | "harness" | "bots";
 /** Pestaña de la vista de un bot. */
 export type BotTab = "work" | "activity" | "config";
-export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree";
-export type SettingsSection = "profile" | "projects" | "claude" | "appearance" | "shortcuts" | "about";
+export type PaletteMode = "all" | "files" | "tasks" | "memory" | "worktree" | "drafts";
+export type SettingsSection = "profile" | "projects" | "bots" | "claude" | "appearance" | "shortcuts" | "about";
 
 export interface OpenTab {
   path: string;
@@ -34,7 +34,11 @@ export interface OpenTab {
   /** Con `mode: "diff"`: comparar contra este commit en vez de HEAD (línea de tiempo). */
   rev?: string;
   revLabel?: string;
+  /** Con `mode: "diff"`: solo lo que está en stage, o solo lo que no. Sin esto, HEAD contra el disco. */
+  side?: DiffSide;
 }
+
+export type DiffSide = "staged" | "unstaged";
 
 export interface ProjectTabs {
   tabs: OpenTab[];
@@ -54,6 +58,8 @@ export interface Layout {
   codeWidth: number;
   /** Fracción del panel de código que ocupa la lista (Cambios/Archivos). */
   listRatio: number;
+  /** Lista plegada: el editor usa todo el alto. Solo vale con un archivo abierto. */
+  isListCollapsed: boolean;
   isSidebarOpen: boolean;
   isCodeOpen: boolean;
 }
@@ -84,6 +90,9 @@ export interface Prefs {
   browser: string;
 }
 
+
+/** Letra de la terminal y del editor hasta que la cambies (⌘0 vuelve acá). */
+export const DEFAULT_FONT_SIZE = 13;
 
 export const LIMITS = {
   sidebarWidth: [200, 360],
@@ -191,6 +200,8 @@ interface JigState {
   openTab: (project: string, tab: OpenTab) => void;
   closeTab: (project: string, path: string) => void;
   focusTab: (project: string, path: string) => void;
+  /** El editor ya saltó a la línea pedida: volver a la pestaña no salta (ni roba el foco) de nuevo. */
+  clearTabLine: (path: string) => void;
   toggleDir: (project: string, dir: string, isOpen?: boolean) => void;
   setLayout: (patch: Partial<Layout>) => void;
   setPrefs: (patch: Partial<Prefs>) => void;
@@ -331,18 +342,19 @@ export const useJig = create<JigState>()(
       layout: {
         sidebarWidth: 248,
         codeWidth: 560,
-        listRatio: 0.38,
+        listRatio: 0.42,
+        isListCollapsed: false,
         isSidebarOpen: true,
         isCodeOpen: true,
       },
       prefs: {
-        terminalFontSize: 13,
+        terminalFontSize: DEFAULT_FONT_SIZE,
         terminalFont: "jetbrains",
         terminalTheme: "jig",
         terminalLineHeight: 1.25,
         cursorStyle: "bar",
         cursorBlink: true,
-        editorFontSize: 13,
+        editorFontSize: DEFAULT_FONT_SIZE,
         diffSideBySide: false,
         notifyWhenDone: true,
         claudeBridge: true,
@@ -367,7 +379,7 @@ export const useJig = create<JigState>()(
         set((s) => ({
           codeView: "search",
           route: "workspace",
-          layout: { ...s.layout, isCodeOpen: true },
+          layout: { ...s.layout, isCodeOpen: true, isListCollapsed: false },
           searchSeq: s.searchSeq + 1,
         })),
       paletteMode: "all",
@@ -410,7 +422,9 @@ export const useJig = create<JigState>()(
             ? s.collapsedGroups.filter((g) => g !== group)
             : [...s.collapsedGroups, group],
         })),
-      setCodeView: (codeView) => set({ codeView }),
+      // Elegir una sección (pestaña, "Mostrar en el árbol") es pedir ver la lista.
+      setCodeView: (codeView) =>
+        set((s) => ({ codeView, layout: { ...s.layout, isListCollapsed: false } })),
       openTab: (project, tab) =>
         set((s) => {
           const current = s.tabs[project] ?? EMPTY_TABS;
@@ -433,6 +447,17 @@ export const useJig = create<JigState>()(
       focusTab: (project, path) =>
         set((s) => ({
           tabs: { ...s.tabs, [project]: { ...(s.tabs[project] ?? EMPTY_TABS), active: path } },
+        })),
+      clearTabLine: (path) =>
+        set((s) => ({
+          tabs: Object.fromEntries(
+            Object.entries(s.tabs).map(([project, t]) => [
+              project,
+              t.tabs.some((tab) => tab.path === path && tab.line)
+                ? { ...t, tabs: t.tabs.map((tab) => (tab.path === path ? { ...tab, line: undefined } : tab)) }
+                : t,
+            ]),
+          ),
         })),
       toggleDir: (project, dir, isOpen) =>
         set((s) => {
@@ -486,6 +511,15 @@ export const useJig = create<JigState>()(
     },
   ),
 );
+
+/**
+ * Proyecto cuya terminal está a la vista. `null` en Agentes, Harness o Ajustes, y también con
+ * Actividad o Configuración de un bot encima: tapan su terminal.
+ */
+export function shownTerminal(s: Pick<JigState, "route" | "activeProject" | "botTab">): string | null {
+  if (s.route !== "workspace" || !s.activeProject) return null;
+  return (s.botTab[s.activeProject] ?? "work") === "work" ? s.activeProject : null;
+}
 
 /** Las terminales abiertas de todos los proyectos, como texto comparable. */
 export function splitPanes(splits: JigState["splits"]): string {

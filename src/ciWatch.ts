@@ -1,6 +1,5 @@
 
 import { ciRuns, errorText, type CiRun } from "./api";
-import { notify } from "./lib/notify";
 import { useGit } from "./gitStore";
 import { toast } from "./ui/toast";
 
@@ -12,10 +11,13 @@ const APPEAR_TIMEOUT_MS = 3 * 60_000;
 const MAX_WATCH_MS = 45 * 60_000;
 /** Margen por relojes desparejos entre la Mac y GitHub. */
 const CLOCK_SLACK_MS = 30_000;
-const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
+/** Un corte de red no apaga el vigía; varios seguidos, sí. */
+const MAX_ERRORS = 5;
+/** Todo lo demás (cancelada, espera aprobación, vencida) no es "en verde". */
+const PASSED = new Set(["success", "skipped", "neutral"]);
 
-/** Un vigía por repo y rama: dos pushes seguidos no duplican avisos. */
-const active = new Set<string>();
+/** Un vigía por repo y rama, con la hora del último push: dos seguidos no duplican avisos. */
+const active = new Map<string, number>();
 
 /** ¿El comando que corre Claude es un push? (`git push`, `cd x && git push origin y`…) */
 export function isGitPush(command: string): boolean {
@@ -25,7 +27,7 @@ export function isGitPush(command: string): boolean {
 /** Resultado de las corridas de este push: null mientras falte alguna. */
 export function verdict(runs: CiRun[]): { failed: CiRun[]; total: number } | null {
   if (runs.length === 0 || runs.some((r) => r.status !== "completed")) return null;
-  return { failed: runs.filter((r) => FAILED.has(r.conclusion)), total: runs.length };
+  return { failed: runs.filter((r) => !PASSED.has(r.conclusion)), total: runs.length };
 }
 
 /**
@@ -38,24 +40,35 @@ export function watchCiAfterPush(project: string): void {
   const branch = repo?.branch.head;
   if (!repo || !branch) return;
   const id = `${repo.root}@${branch}`;
-  if (active.has(id)) return;
-  active.add(id);
-  const startedAt = Date.now();
+  const isWatching = active.has(id);
+  // Otro push con el vigía andando: lo que importa ahora es el CI de este.
+  active.set(id, Date.now());
+  if (isWatching) return;
+  let errors = 0;
 
   const stop = () => {
     clearInterval(timer);
     active.delete(id);
   };
   const tick = async () => {
+    const startedAt = active.get(id) ?? Date.now();
     const elapsed = Date.now() - startedAt;
     if (elapsed > MAX_WATCH_MS) return stop();
     let runs: CiRun[];
     try {
       runs = await ciRuns(repo.root, branch);
+      errors = 0;
     } catch (e) {
       console.warn("[ci] vigía", errorText(e));
-      return stop();
+      errors += 1;
+      if (errors >= MAX_ERRORS) {
+        stop();
+        toast.error(`Dejé de seguir el CI de ${project}`, errorText(e));
+      }
+      return;
     }
+    // Llegó otro push mientras se consultaba: esto ya es viejo.
+    if (active.get(id) !== startedAt) return;
     const fresh = runs.filter((r) => Date.parse(r.createdAt) >= startedAt - CLOCK_SLACK_MS);
     if (fresh.length === 0) {
       if (elapsed > APPEAR_TIMEOUT_MS) stop();
@@ -64,13 +77,13 @@ export function watchCiAfterPush(project: string): void {
     const result = verdict(fresh);
     if (!result) return;
     stop();
+    // El toast ya sale como notificación de macOS si Jig no está al frente.
     if (result.failed.length > 0) {
+      const isCancelled = result.failed.every((r) => r.conclusion === "cancelled");
       const names = result.failed.map((r) => r.workflowName).join(", ");
-      void notify(`${project}: falló el CI`, `${names} · ${branch}`);
-      toast.error(`CI de ${project} falló`, `${names}. El log está en Proyecto → CI.`);
+      toast.error(`CI de ${project} ${isCancelled ? "cancelado" : "falló"}`, `${names} · ${branch}. El log está en Proyecto → CI.`);
     } else {
-      void notify(`${project}: CI en verde`, `${result.total} workflows · ${branch}`);
-      toast.ok(`CI de ${project} en verde`, branch);
+      toast.ok(`CI de ${project} en verde`, `${result.total} workflows · ${branch}`);
     }
   };
   const timer = setInterval(() => void tick(), POLL_MS);

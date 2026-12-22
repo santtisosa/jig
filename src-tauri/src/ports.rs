@@ -9,7 +9,7 @@ use tauri::State;
 
 use crate::git::blocking;
 use crate::roots::Roots;
-use crate::tools::{run, tool};
+use crate::tools::{run, run_full, tool};
 
 const LSOF_TIMEOUT: Duration = Duration::from_secs(8);
 const LSOF_HINT: &str = "Viene con macOS en /usr/sbin/lsof.";
@@ -61,13 +61,12 @@ fn parse_cwds(raw: &str) -> BTreeMap<u32, String> {
 
 fn lsof(args: &[&str]) -> Result<String, String> {
     let mut cmd = tool("lsof", LSOF_HINT)?;
-    cmd.args(args);
-    // lsof sale con 1 si no encontró nada: no es un error.
-    match run(cmd, None, LSOF_TIMEOUT) {
-        Ok(out) => Ok(out),
-        Err(e) if e.trim().is_empty() => Ok(String::new()),
-        Err(e) => Err(e),
-    }
+    // Sin un locale UTF-8 (app abierta desde el Dock) escribe los acentos como `\xc3\xb1`.
+    cmd.args(args).env("LC_ALL", "en_US.UTF-8");
+    // Sale con 1 si no encontró nada, y también si un proceso murió mientras miraba: lo que
+    // haya escrito vale igual. Solo es un error si no dio nada y se quejó.
+    let out = run_full(cmd, None, LSOF_TIMEOUT)?;
+    if out.stdout.is_empty() && !out.stderr.trim().is_empty() { Err(out.stderr.trim().to_string()) } else { Ok(out.stdout) }
 }
 
 pub fn listening() -> Result<Vec<ListeningPort>, String> {
@@ -122,23 +121,6 @@ const SHOT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Se guardan las últimas N por proyecto: las viejas se borran.
 const MAX_SHOTS: usize = 10;
 
-/// `.jig/` queda fuera de git solo en tu copia (info/exclude no se commitea).
-fn exclude_jig_dir(project: &Path) {
-    let Ok(raw) = run(crate::git_ops::git_cmd(project, &["rev-parse", "--git-path", "info/exclude"]), None, Duration::from_secs(5)) else {
-        return;
-    };
-    let path = project.join(raw.trim());
-    let current = std::fs::read_to_string(&path).unwrap_or_default();
-    if current.lines().any(|l| l.trim() == ".jig/") {
-        return;
-    }
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let sep = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
-    let _ = std::fs::write(&path, format!("{current}{sep}.jig/\n"));
-}
-
 /// Captura (1280×800) de un dev server tuyo, guardada dentro del proyecto para
 /// que Claude la pueda leer sin pedir permiso. Devuelve la ruta.
 #[tauri::command]
@@ -156,7 +138,7 @@ fn shoot(project: &Path, port: u16) -> Result<String, String> {
         let browser = BROWSERS.iter().find(|b| Path::new(b).exists()).ok_or("necesito Chrome (o Chromium, Brave, Edge) para sacar la captura")?;
         let dir = project.join(".jig").join("shots");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        exclude_jig_dir(project);
+        crate::git_ops::exclude_locally(project, ".jig/");
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
         let file = dir.join(format!("puerto-{port}-{stamp}.png"));
         let mut cmd = std::process::Command::new(browser);
@@ -176,7 +158,8 @@ fn shoot(project: &Path, port: u16) -> Result<String, String> {
         }
         // Limpieza: quedan las últimas MAX_SHOTS.
         let mut shots: Vec<_> = std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
-        shots.sort();
+        // Por fecha, no por nombre: el nombre empieza con el puerto y la recién sacada caía primera.
+        shots.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
         for old in shots.iter().rev().skip(MAX_SHOTS) {
             let _ = std::fs::remove_file(old);
         }

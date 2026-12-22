@@ -21,6 +21,9 @@ const LABEL_PREFIX: &str = "jig:";
 /// Ids de `JIG_PTY` para paneles de herdr: lejos de los de una ejecución (1, 2, 3…).
 const STABLE_ID_BASE: u32 = 1_000_000;
 const STABLE_ID_SPAN: u32 = 1_000_000_000;
+/// herdr contesta en milisegundos. Sin tope, un servidor colgado deja a todas las terminales
+/// esperando: estas llamadas corren con `HERDR_LOCK` tomado.
+const CLI_TIMEOUT: Duration = Duration::from_secs(10);
 /// Cuánto esperar a que el servidor recién lanzado acepte comandos.
 const SERVER_START_TIMEOUT: Duration = Duration::from_secs(5);
 const SERVER_POLL: Duration = Duration::from_millis(100);
@@ -79,19 +82,16 @@ fn label_for(key: &str) -> String {
 
 /// Corre `herdr --session jig <args>` y devuelve `result`, o el error de herdr como texto.
 fn cli(bin: &Path, args: &[&str]) -> Result<Value, String> {
-    let output = Command::new(bin)
-        .args(["--session", SESSION])
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("no pude correr herdr: {e}"))?;
+    let mut cmd = Command::new(bin);
+    cmd.args(["--session", SESSION]).args(args);
+    let output = crate::tools::run_full(cmd, None, CLI_TIMEOUT).map_err(|e| format!("no pude correr herdr: {e}"))?;
     // Las respuestas salen por stdout; algunos errores (ej. servidor apagado), por stderr.
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stdout = output.stdout;
     let has_json = stdout.lines().any(|l| l.trim_start().starts_with('{'));
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stderr = output.stderr;
     let has_error_json = stderr.lines().any(|l| l.trim_start().starts_with('{'));
     // Algunos comandos (report-agent, run) no imprimen nada cuando salen bien.
-    if !has_json && !has_error_json && output.status.success() {
+    if !has_json && !has_error_json && output.ok {
         return Ok(Value::Null);
     }
     parse_reply(if has_json { &stdout } else { &stderr })
@@ -128,6 +128,8 @@ pub fn ensure_server(bin: &Path) -> Result<(), String> {
         .env_remove("CLAUDE_CONFIG_DIR")
         .env_remove("JIG_PTY")
         .env_remove("JIG_BRIDGE_DIR")
+        // Heredado de un claude con puente (ej. reiniciaste herdr desde ahí): apagaría los hooks globales.
+        .env_remove("JIG_BRIDGE")
         // Sin SHELL (Jig abierto desde Finder) herdr abre /bin/sh: mismo shell que la PTY directa.
         .env("SHELL", std::env::var("SHELL").unwrap_or_else(|_| crate::pty::FALLBACK_SHELL.to_string()))
         .stdin(Stdio::null())
@@ -249,16 +251,9 @@ pub fn keys(bin: &Path) -> Result<Vec<String>, String> {
 
 /// «Detener todos los agentes»: para el servidor de la sesión `jig` (y todo lo que corre ahí).
 pub fn stop_all(bin: &Path) -> Result<(), String> {
-    let output = Command::new(bin)
-        .args(["session", "stop", SESSION])
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("no pude correr herdr: {e}"))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-    }
+    let mut cmd = Command::new(bin);
+    cmd.args(["session", "stop", SESSION]);
+    crate::tools::run(cmd, None, CLI_TIMEOUT).map(|_| ())
 }
 
 /// «Detener todos los agentes» (menú): corta todo lo que corre en herdr.

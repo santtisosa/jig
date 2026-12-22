@@ -91,8 +91,8 @@ export function SearchView({ project }: { project: Project }) {
   const total = result?.files.reduce((n, f) => n + f.matches.length, 0) ?? 0;
   return (
     <div className="file-tree">
-      <div className="tree-toolbar">
-        <label className="filter-box">
+      <div className="filter-box">
+        <label className="filter-field">
           <Search size={13} strokeWidth={1.75} aria-hidden />
           <input
             ref={inputRef}

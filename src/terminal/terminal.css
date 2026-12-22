@@ -38,6 +38,9 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* xterm (WebGL) precarga el ASCII en un canvas suelto y dibuja el resto en uno que hereda de
+     acá: con el `antialiased` de la app las tildes salían más finas que las demás letras. */
+  -webkit-font-smoothing: auto;
 }
 
 .term-search {
@@ -197,11 +200,26 @@
   cursor: grab;
   user-select: none;
 }
+/* Con varios paneles, cuál recibe el teclado: escribir en la terminal equivocada sale caro. */
+.split-area.is-split .split-pane::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: transparent;
+  transition: background var(--t-fast) var(--ease-out);
+}
+.split-area.is-split .split-pane:focus-within::before {
+  background: var(--accent);
+}
+.split-pane:focus-within .split-pane-bar {
+  color: var(--text-1);
+}
 .split-pane-close {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   margin-left: auto;
   border-radius: var(--r-sm);
   color: var(--text-3);
@@ -313,4 +331,43 @@
 .composer-hint {
   color: var(--text-4);
   font-size: var(--text-xs);
+}
+
+/* Barra de abajo: acciones en texto; el fondo aparece al pasar el mouse. */
+.claude-bar {
+  container-type: inline-size;
+  overflow: hidden;
+}
+.claude-bar .btn {
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-3);
+}
+.claude-bar .btn:hover:not(:disabled) {
+  background: var(--wash-3);
+  color: var(--text-1);
+}
+/* Terminal angosta: se van las teclas antes que las acciones. */
+@container (max-width: 400px) {
+  .claude-bar .kbd {
+    display: none;
+  }
+  .claude-bar .btn {
+    padding: 0 6px;
+  }
+}
+/* Archivos de Finder arrastrados encima: acá van a caer. */
+.terminal-host.is-drop-target {
+  position: relative;
+}
+/* Capa encima: xterm pinta su propio fondo y taparía uno del contenedor. */
+.terminal-host.is-drop-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--accent-softer);
+  pointer-events: none;
 }

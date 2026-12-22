@@ -183,11 +183,18 @@ fn with_bridge(command: &str) -> String {
     if injected == command {
         return injected;
     }
-    // Telemetría solo para este claude (no para el shell ni tus dev servers).
-    // `env` ya corre el binario, así que `command claude` pasa a `claude`.
-    match crate::otel::claude_env_prefix() {
-        Some(prefix) => format!("{prefix}{}", injected.strip_prefix("command ").unwrap_or(&injected)),
-        None => injected,
+    bridged_command(&injected, crate::otel::claude_env_prefix().as_deref())
+}
+
+/// `JIG_BRIDGE=1` marca al claude que ya trae los hooks por `--settings`: los hooks
+/// globales de Jig (global_hooks.rs) lo ven y no se ejecutan dos veces. Va en el
+/// comando, no en el entorno del shell: un `claude` escrito a mano no lo hereda.
+/// Telemetría solo para este claude (no para el shell ni tus dev servers).
+/// `env` ya corre el binario, así que `command claude` pasa a `claude`.
+fn bridged_command(injected: &str, env_prefix: Option<&str>) -> String {
+    match env_prefix {
+        Some(prefix) => format!("{prefix}JIG_BRIDGE=1 {}", injected.strip_prefix("command ").unwrap_or(injected)),
+        None => format!("JIG_BRIDGE=1 {injected}"),
     }
 }
 
@@ -216,6 +223,9 @@ fn login_shell(cwd: &Path, startup: Option<&str>, id: u32, bridge: bool) -> Comm
     }
     // Los hooks de Claude usan esto para decir de qué terminal vienen.
     cmd.env("JIG_PTY", id.to_string());
+    // Jig lanzado desde un claude con puente (ej. `tauri dev`): sus terminales no lo heredan,
+    // o los hooks globales se saltearían en los claude escritos a mano.
+    cmd.env_remove("JIG_BRIDGE");
     if let Some(dir) = claude_bridge::run_dir() {
         cmd.env("JIG_BRIDGE_DIR", dir);
     }
@@ -555,13 +565,21 @@ mod tests {
     fn foreground_process_is_visible_from_the_master() {
         let pair = native_pty_system().openpty(pty_size(80, 24)).unwrap();
         let mut cmd = CommandBuilder::new("/bin/zsh");
-        cmd.args(["-l", "-i", "-c", "sleep 3\nexec /bin/zsh -i"]);
+        // `-f`: sin el .zshrc de cada uno (oh-my-zsh puede quedarse preguntando si actualiza).
+        cmd.args(["-f", "-i", "-c", "sleep 30\nexec /bin/zsh -i"]);
         let mut child = pair.slave.spawn_command(cmd).unwrap();
         drop(pair.slave);
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        let pid = pair.master.process_group_leader().expect("pgid");
-        let out = std::process::Command::new("/bin/ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().unwrap();
-        let comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        // Se espera a que aparezca, en vez de una pausa fija.
+        let mut comm = String::new();
+        for _ in 0..100 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let pid = pair.master.process_group_leader().expect("pgid");
+            let out = std::process::Command::new("/bin/ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().unwrap();
+            comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if comm.ends_with("sleep") {
+                break;
+            }
+        }
         let _ = child.kill();
         assert!(comm.ends_with("sleep"), "primer plano: {comm}");
     }
@@ -608,6 +626,16 @@ mod tests {
         assert_eq!(
             resolve_startup("claude", Path::new("/no/existe/jig")),
             "claude"
+        );
+    }
+
+    #[test]
+    fn bridged_claude_is_marked_for_the_global_hooks() {
+        let injected = "claude --settings '/s.json' --continue";
+        assert_eq!(bridged_command(injected, None), format!("JIG_BRIDGE=1 {injected}"));
+        assert_eq!(
+            bridged_command("command claude --settings '/s.json'", Some("env A=1 ")),
+            "env A=1 JIG_BRIDGE=1 claude --settings '/s.json'"
         );
     }
 }
