@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, MessageSquarePlus, PanelLeftOpen } from "lucide-react";
 
 import { loadBot, type Project } from "../api";
+import { guardRestart } from "../lib/guardRestart";
 import { relativeTime } from "../lib/time";
 import { usePeers, type PeerRequest, type RequestStatus } from "../peers";
 import { RowDetail } from "../sidebar/ProjectRow";
@@ -81,7 +82,7 @@ export function BotHeader({ bot }: { bot: Project }) {
           <RowDetail project={bot} hasLabel />
         </div>
         <div className="header-actions">
-          <button type="button" className="btn btn-ghost is-small" onClick={() => restartClaude(bot.name)}>
+          <button type="button" className="btn btn-ghost is-small" onClick={() => guardRestart(bot.name, () => restartClaude(bot.name))}>
             <MessageSquarePlus size={13} strokeWidth={1.75} aria-hidden />
             Nueva conversación
           </button>

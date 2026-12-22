@@ -2,6 +2,7 @@ import { forwardRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 import { errorText, type Project } from "../api";
+import { guardRestart } from "../lib/guardRestart";
 import { useJig } from "../store";
 import { Popover } from "../ui/Popover";
 import { toast } from "../ui/toast";
@@ -70,7 +71,7 @@ function BotMenuItems({ bot, onClose }: { bot: Project; onClose: () => void }) {
         Editar
       </button>
       <button type="button" role="menuitem" className="bot-menu-item"
-        onClick={run(() => restartClaude(bot.name), `No pude reiniciar ${bot.name}`)}>
+        onClick={run(() => guardRestart(bot.name, () => restartClaude(bot.name)), `No pude reiniciar ${bot.name}`)}>
         Nueva conversación
       </button>
       <button type="button" role="menuitem" className="bot-menu-item"

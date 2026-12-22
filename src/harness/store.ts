@@ -4,7 +4,6 @@ import { errorText, harnessDiscard, harnessWatch, saveConfig, type HarnessRun } 
 import { applyConfig } from "../boot";
 import { useJig } from "../store";
 import { toast } from "../ui/toast";
-import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
 
 /** Lo que va en "Para revisar": terminó, falló o se detuvo. */
 export const REVIEW_STATUSES: HarnessRun["status"][] = ["review", "failed", "stopped"];
@@ -31,20 +30,12 @@ export const useHarness = create<HarnessStore>()((set) => ({
   remove: (id) => set((s) => ({ runs: s.runs.filter((r) => r.id !== id) })),
 }));
 
-/** Una tarea terminó: aviso en la app y, si no estás mirando Jig, también de macOS. */
+/** Una tarea terminó. Si no estás mirando Jig, el toast sale también como notificación de macOS. */
 function announce(run: HarnessRun): void {
   const title = run.status === "review" ? "Tarea lista para revisar" : run.status === "failed" ? "La tarea falló" : "Tarea detenida";
   const body = `${run.title} · ${run.project_name}`;
   if (run.status === "failed") toast.error(title, run.error ?? body);
   else toast.ok(title, body);
-  if (document.hasFocus()) return;
-  void (async () => {
-    try {
-      if (await isPermissionGranted()) sendNotification({ title, body });
-    } catch (e) {
-      console.warn("[harness] notificación", e);
-    }
-  })();
 }
 
 /**

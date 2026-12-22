@@ -203,22 +203,30 @@ fn parse_pr(raw: &[u8]) -> Result<PullRequest, String> {
     })
 }
 
+/// `gh pr view` falló porque no hay PR que mostrar: rama sin PR, repo sin GitHub, `gh` sin sesión.
+fn has_no_pr(stderr: &str) -> bool {
+    ["no pull requests found", "no git remotes", "none of the git remotes", "not on any branch", "auth login", "not a git repository"]
+        .iter()
+        .any(|text| stderr.contains(text))
+}
+
 /// PR de la rama actual del repo en `path`, o `None` si la rama no tiene PR
-/// (o el repo no está en GitHub / no hay `gh`): no es un error para la UI.
+/// (o el repo no está en GitHub / no hay `gh`): no es un error para la UI. Un corte de red o de
+/// GitHub sí: el PR no desapareció, y la UI muestra el último dato con su aviso.
 #[tauri::command]
 pub async fn github_pr(
     roots: tauri::State<'_, crate::roots::Roots>,
     path: String,
 ) -> Result<Option<PullRequest>, String> {
-    let dir = roots.check(&path)?;
+    let dir = roots.check_repo(&path)?;
     blocking(move || {
         let Some(gh) = find_gh() else { return Ok(None) };
         let mut cmd = Command::new(gh);
         cmd.current_dir(&dir)
             .args(["pr", "view", "--json", "number,title,url,state,isDraft,reviewDecision,statusCheckRollup"]);
-        let Ok(out) = output_with_timeout(cmd) else { return Ok(None) };
+        let out = output_with_timeout(cmd)?;
         if !out.ok {
-            return Ok(None);
+            return if has_no_pr(&out.stderr) { Ok(None) } else { Err(out.stderr.trim().to_string()) };
         }
         parse_pr(out.stdout.as_bytes()).map(Some)
     })

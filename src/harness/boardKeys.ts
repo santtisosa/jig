@@ -20,6 +20,11 @@ function isElsewhere(e: KeyboardEvent): boolean {
   return e.defaultPrevented || isTyping || !!document.querySelector('[role="dialog"]');
 }
 
+/** Con el foco en un botón del detalle («Detener», «Descartar»), Enter lo aprieta: no es del tablero. */
+function isOnControl(e: KeyboardEvent): boolean {
+  return e.target instanceof HTMLElement && e.target.closest(".run-detail button, .run-detail a") !== null;
+}
+
 interface BoardKeys {
   ids: readonly string[];
   selectedId: string | null;
@@ -45,7 +50,7 @@ export function useBoardKeys(keys: BoardKeys): void {
         // preventDefault: la "n" no se escribe en el campo que recibe el foco.
         e.preventDefault();
         onCreate();
-      } else if (e.key === "Enter" && selectedId) {
+      } else if (e.key === "Enter" && selectedId && !isOnControl(e)) {
         e.preventDefault();
         if (e.metaKey) onSecondary();
         else onPrimary();

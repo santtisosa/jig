@@ -39,19 +39,15 @@ fn gh(repo: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
     run(cmd, None, timeout)
 }
 
-/// Nombre de rama que se puede pasar a gh tal cual.
-fn is_branch_name(name: &str) -> bool {
-    !name.is_empty() && !name.starts_with('-') && name.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
-}
-
 fn parse_runs(raw: &str) -> Result<Vec<CiRun>, String> {
     serde_json::from_str(raw).map_err(|e| format!("respuesta rara de gh: {e}"))
 }
 
 #[tauri::command]
 pub async fn ci_runs(roots: State<'_, Roots>, repo: String, branch: String) -> Result<Vec<CiRun>, String> {
-    let repo = roots.check(&repo)?;
-    if !is_branch_name(&branch) {
+    let repo = roots.check_repo(&repo)?;
+    // Va como argumento propio, sin shell: `fix/#123` y `feat/año` son ramas válidas.
+    if !crate::git_ops::is_valid_branch(&branch) {
         return Err("rama inválida".into());
     }
     blocking(move || {
@@ -143,7 +139,7 @@ fn focus_errors(text: &str, max: usize) -> String {
 /// Log de los pasos que fallaron (`--log-failed`), ordenado y recortado alrededor de los errores.
 #[tauri::command]
 pub async fn ci_failed_log(roots: State<'_, Roots>, repo: String, run_id: u64) -> Result<String, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     blocking(move || {
         let log = gh(&repo, &["run", "view", &run_id.to_string(), "--log-failed"], LOG_TIMEOUT)?;
         if log.trim().is_empty() {
@@ -156,7 +152,7 @@ pub async fn ci_failed_log(roots: State<'_, Roots>, repo: String, run_id: u64) -
 
 #[tauri::command]
 pub async fn ci_rerun_failed(roots: State<'_, Roots>, repo: String, run_id: u64) -> Result<(), String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     blocking(move || gh(&repo, &["run", "rerun", &run_id.to_string(), "--failed"], LIST_TIMEOUT).map(|_| ())).await
 }
 
@@ -165,15 +161,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_runs_and_validates_branch() {
+    fn parses_runs() {
         let raw = r#"[{"databaseId":7,"workflowName":"CI","displayTitle":"fix","status":"completed",
             "conclusion":"failure","headSha":"abc","url":"https://x","createdAt":"2026-12-05T10:00:00Z","event":"push"}]"#;
         let runs = parse_runs(raw).unwrap();
         assert_eq!(runs[0].database_id, 7);
         assert_eq!(runs[0].conclusion, "failure");
-        assert!(is_branch_name("feat/login-2"));
-        assert!(!is_branch_name("--help"));
-        assert!(!is_branch_name("a;b"));
     }
 
     /// `cargo test -- --ignored real_failed_log --nocapture` (JIG_REPO=<repo> JIG_RUN=<id>)

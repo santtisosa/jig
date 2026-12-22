@@ -565,13 +565,21 @@ mod tests {
     fn foreground_process_is_visible_from_the_master() {
         let pair = native_pty_system().openpty(pty_size(80, 24)).unwrap();
         let mut cmd = CommandBuilder::new("/bin/zsh");
-        cmd.args(["-l", "-i", "-c", "sleep 3\nexec /bin/zsh -i"]);
+        // `-f`: sin el .zshrc de cada uno (oh-my-zsh puede quedarse preguntando si actualiza).
+        cmd.args(["-f", "-i", "-c", "sleep 30\nexec /bin/zsh -i"]);
         let mut child = pair.slave.spawn_command(cmd).unwrap();
         drop(pair.slave);
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        let pid = pair.master.process_group_leader().expect("pgid");
-        let out = std::process::Command::new("/bin/ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().unwrap();
-        let comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        // Se espera a que aparezca, en vez de una pausa fija.
+        let mut comm = String::new();
+        for _ in 0..100 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let pid = pair.master.process_group_leader().expect("pgid");
+            let out = std::process::Command::new("/bin/ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().unwrap();
+            comm = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if comm.ends_with("sleep") {
+                break;
+            }
+        }
         let _ = child.kill();
         assert!(comm.ends_with("sleep"), "primer plano: {comm}");
     }

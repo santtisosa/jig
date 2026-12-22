@@ -89,7 +89,12 @@ export function useKeyedLoad<T>(key: string | null, fetcher: (() => Promise<T>) 
     const mine = ++seq.current;
     run()
       .then((data) => mine === seq.current && setState({ key, data, error: null, loadedAt: Date.now() }))
-      .catch((e: unknown) => mine === seq.current && setState((s) => ({ ...s, key, error: errorText(e) })));
+      .catch((e: unknown) => {
+        if (mine !== seq.current) return;
+        const error = errorText(e);
+        // Lo viejo se conserva solo si es de esta misma clave: el CI de otra rama no es el de esta.
+        setState((s) => (s.key === key ? { ...s, error } : { key, data: null, error, loadedAt: 0 }));
+      });
   }, [key]);
   useEffect(() => {
     load();

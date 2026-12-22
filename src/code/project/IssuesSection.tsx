@@ -3,12 +3,13 @@ import { CircleDot, ExternalLink, Play, RefreshCw } from "lucide-react";
 import { openLink } from "../../lib/openLink";
 
 import { errorText, githubIssues, gitSwitch, type Issue, type Project } from "../../api";
+import { useAgent } from "../../agent";
 import { useGit } from "../../gitStore";
 import { askClaude } from "../../lib/askClaude";
 import { relativeTime } from "../../lib/time";
 import { isClaudeReady } from "../../terminal/registry";
 import { toast } from "../../ui/toast";
-import { clip, Note, RepoState, RepoTabs, Section, useKeyedLoad, useRepoChoice } from "./shared";
+import { Note, RepoState, RepoTabs, Section, useKeyedLoad, useRepoChoice } from "./shared";
 
 /** Ramas desde las que "Empezar" abre una rama nueva (en una de trabajo, se sigue ahí). */
 const BASE_BRANCHES = new Set(["main", "master", "develop", "dev", "staging"]);
@@ -33,6 +34,11 @@ function labelStyle(color: string): React.CSSProperties | undefined {
   return /^[0-9a-f]{6}$/i.test(color) ? ({ "--label": `#${color}` } as React.CSSProperties) : undefined;
 }
 
+const MAX_ISSUE_CHARS = 6000;
+
+/** Un issue se corta por el final: lo que importa está al principio (al revés que en un log). */
+const clipEnd = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max)}\n…`);
+
 /** Issues abiertos de GitHub; "Empezar" = rama nueva + el issue como mensaje para Claude. */
 export function IssuesSection({ project }: { project: Project }) {
   const { repos, repo, choose, isLoading, error: gitError } = useRepoChoice(project);
@@ -50,6 +56,12 @@ export function IssuesSection({ project }: { project: Project }) {
       toast.error("Claude no está corriendo en este proyecto", "Abrí el proyecto, esperá a que arranque e intentá de nuevo.");
       return;
     }
+    // Cambiar de rama en medio de un turno manda ese trabajo a la rama del issue.
+    const status = useAgent.getState().status[project.name];
+    if (status === "working" || status === "waiting") {
+      toast.error("Claude está en medio de un turno", "Esperá a que termine: empezar el issue cambia de rama.");
+      return;
+    }
     setBusy(issue.number);
     try {
       const current = repo.branch.head;
@@ -63,7 +75,7 @@ export function IssuesSection({ project }: { project: Project }) {
         toast.ok(`Rama ${branch}`, `Salió de ${current}.`);
         refresh(project);
       }
-      const body = issue.body.trim() ? `\n\n${clip(issue.body, 6000)}` : "";
+      const body = issue.body.trim() ? `\n\n${clipEnd(issue.body, MAX_ISSUE_CHARS)}` : "";
       await askClaude(
         project,
         `Trabajemos en el issue #${issue.number}: ${issue.title}\n${issue.url}${body}\n\nLeé el código relevante, proponé un plan corto y esperá mi OK antes de cambiar archivos.`,

@@ -2,7 +2,6 @@
 //! Nada sale de la máquina.
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::process::Command;
 
 use serde::Serialize;
 
@@ -24,10 +23,10 @@ fn git_config(key: &str) -> Option<String> {
     (out.status.success() && !value.is_empty()).then_some(value)
 }
 
-/// `claude` vive en el PATH del login shell, no en el de la app.
-fn claude_version(shell: &str) -> Option<String> {
-    let mut cmd = Command::new(shell);
-    cmd.args(["-l", "-c", "claude --version"]);
+/// `tool` lo busca también donde lo ponen nvm o mise (el PATH que arma .zshrc).
+fn claude_version() -> Option<String> {
+    let mut cmd = crate::tools::tool("claude", "").ok()?;
+    cmd.arg("--version");
     let stdout = crate::tools::run(cmd, None, std::time::Duration::from_secs(10)).ok()?;
     let line = stdout.lines().next()?.trim().to_string();
     (!line.is_empty()).then_some(line)
@@ -41,7 +40,7 @@ pub async fn get_profile() -> Result<Profile, String> {
         Ok(Profile {
             name: git_config("user.name"),
             email: git_config("user.email"),
-            claude_version: claude_version(&shell),
+            claude_version: claude_version(),
             shell,
             home: home.to_string_lossy().into_owned(),
         })

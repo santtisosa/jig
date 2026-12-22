@@ -50,7 +50,8 @@ function notifyIfAway(toast: ToastInput): void {
 
 /** Un error con detalle trae «Copiar error»: el detalle es lo que pegás en un issue o en Claude. */
 function withDefaults(toast: ToastInput): ToastInput {
-  if (toast.kind !== "error" || !toast.detail) return toast;
+  // Con botones propios es una pregunta ("¿Relanzar igual?"), no un error para pegar en un issue.
+  if (toast.kind !== "error" || !toast.detail || toast.actions?.length) return toast;
   const detail = toast.detail;
   const copy: ToastAction = {
     label: "Copiar error",
@@ -138,7 +139,16 @@ export function Toaster() {
               {t.actions && t.actions.length > 0 && (
                 <div className="toast-actions">
                   {t.actions.map((a) => (
-                    <button key={a.label} type="button" className="btn btn-ghost is-small" onClick={a.run}>
+                    <button
+                      key={a.label}
+                      type="button"
+                      className="btn btn-ghost is-small"
+                      onClick={() => {
+                        // Ya respondiste: el aviso no se queda ofreciendo lo mismo.
+                        dismiss(t.id);
+                        a.run();
+                      }}
+                    >
                       {a.label}
                     </button>
                   ))}

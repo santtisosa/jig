@@ -23,6 +23,7 @@ import { openLink } from "../lib/openLink";
 import type { Project, RepoChanges } from "../api";
 import { useGit } from "../gitStore";
 import { PR_PENDING_TTL_MS, PR_TTL_MS, useGithub } from "../github";
+import { guardRestart } from "../lib/guardRestart";
 import { useVisiblePoll } from "../lib/useVisiblePoll";
 import { relativeTime } from "../lib/time";
 import { totals } from "../lib/gitStatus";
@@ -251,7 +252,7 @@ export function ProjectHeader({ project }: { project: Project; groupColor?: stri
         <IconButton
           icon={RotateCw}
           label="Relanzar las terminales"
-          onClick={() => restartProject(project.name)}
+          onClick={() => guardRestart(project.name, () => restartProject(project.name))}
         />
         <IconButton
           icon={PanelRight}

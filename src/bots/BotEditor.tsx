@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { errorText, loadBot, saveBot, type Project } from "../api";
 import { useJig } from "../store";
 import { MetalRing } from "../ui/MetalRing";
+import { useConfirm } from "../ui/useConfirm";
 import { nameKey, removeBot, updateProjects } from "./actions";
 import { BOT_ICONS, BotIcon, botIconKey, DEFAULT_BOT_ICON, TEMPLATE_ICONS } from "./icons";
 import type { BotTemplate } from "./templates";
@@ -84,6 +85,8 @@ export function BotEditor({ bot, template, onSaved }: BotEditorProps) {
     removeBot(bot.name).catch((e: unknown) => setStatus({ kind: "error", text: errorText(e) }));
   };
 
+  const { isConfirming: isRemoving, onClick: onRemove } = useConfirm(remove);
+
   const canSave = isLoaded && trimmed !== "" && !nameError && !isSaving;
   const saveButton = (
     <button
@@ -152,9 +155,9 @@ export function BotEditor({ bot, template, onSaved }: BotEditorProps) {
       <div className="project-form-foot">
         {isNew ? <MetalRing isOn={canSave}>{saveButton}</MetalRing> : saveButton}
         {!isNew && (
-          <button type="button" className="btn btn-danger" onClick={remove}>
+          <button type="button" className="btn btn-danger" onClick={onRemove}>
             <Trash2 size={13} strokeWidth={1.75} aria-hidden />
-            Quitar de Jig
+            {isRemoving ? "¿Quitarlo?" : "Quitar de Jig"}
           </button>
         )}
         {status && <span className={status.kind === "error" ? "form-error" : "field-help"}>{status.text}</span>}

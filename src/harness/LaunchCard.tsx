@@ -3,6 +3,7 @@ import { CalendarClock, Rocket } from "lucide-react";
 
 import { errorText, harnessStart, type Project } from "../api";
 import { useGit } from "../gitStore";
+import { useDraftText } from "../lib/useDraftText";
 import { useJig } from "../store";
 import { AsciiSpinner } from "../ui/Ascii";
 import { MetalRing } from "../ui/MetalRing";
@@ -81,8 +82,8 @@ export function LaunchCard() {
     projects.filter((p) => !p.bot && !p.path.includes("/.jig-worktrees/")), [projects]);
   const project = projectOptions.find((p) => p.name === (projectName ?? active)) ?? projectOptions[0];
   const repoRoot = useRepoOf(project);
-  const [title, setTitle] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [title, setTitle] = useDraftText("launch:title");
+  const [prompt, setPrompt] = useDraftText("launch:prompt");
   const [mode, setMode] = useState<"edit" | "plan">("edit");
   const [model, setModel] = useState<Model>("sonnet");
   const [budget, setBudget] = useState<number>(2);

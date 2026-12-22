@@ -11,7 +11,7 @@ use std::time::Duration;
 use tauri::State;
 
 use crate::git::blocking;
-use crate::git_ops::{git_cmd, run as git_run};
+use crate::git_ops::{COMMIT_TIMEOUT, git_cmd, run as git_run};
 use crate::harness::{HarnessRun, HarnessState, RunSpec, create_run, diff_stat, find};
 use crate::roots::Roots;
 
@@ -62,7 +62,9 @@ pub fn commit_message(run: &HarnessRun) -> (String, String) {
 fn is_local_only(worktree: &Path, rel: &str, include: &[String]) -> bool {
     // APFS no distingue mayúsculas: `.ENV` es el mismo archivo para las herramientas.
     let name = rel.rsplit('/').next().unwrap_or(rel).to_ascii_lowercase();
-    let is_env = name == ".env" || name == ".envrc" || (name.starts_with(".env.") && !name.ends_with(".example"));
+    // Las plantillas sí se comparten: no llevan secretos.
+    let is_template = [".example", ".sample", ".template", ".dist"].iter().any(|end| name.ends_with(end));
+    let is_env = name == ".env" || name == ".envrc" || (name.starts_with(".env.") && !is_template);
     let is_symlink = std::fs::symlink_metadata(worktree.join(rel)).is_ok_and(|m| m.file_type().is_symlink());
     is_env || name == "node_modules" || is_symlink || include.iter().any(|i| i == rel)
 }
@@ -80,7 +82,14 @@ pub fn commit_all(worktree: &Path, repo: &Path, title: &str, body: &str) -> Resu
         .map(str::to_string)
         .collect();
     let staged = git_run(git_cmd(worktree, &["diff", "--cached", "--name-only", "-z"]), None, LOCAL_TIMEOUT)?;
-    let local_only: Vec<&str> = staged.split('\0').filter(|f| !f.is_empty() && is_local_only(worktree, f, &include)).collect();
+    // Lo que ya está versionado (un `.env.test` del repo) es del proyecto: si el agente lo cambió,
+    // va en el commit. Antes se salteaba sin decirlo y se perdía al descartar la tarea.
+    let tracked = git_run(git_cmd(worktree, &["ls-tree", "-r", "--name-only", "-z", "HEAD"]), None, LOCAL_TIMEOUT).unwrap_or_default();
+    let tracked: std::collections::HashSet<&str> = tracked.split('\0').collect();
+    let local_only: Vec<&str> = staged
+        .split('\0')
+        .filter(|f| !f.is_empty() && !tracked.contains(f) && is_local_only(worktree, f, &include))
+        .collect();
     if !local_only.is_empty() {
         // Literales: un nombre como `src*` o `:x` no es un patrón.
         let mut args = vec!["--literal-pathspecs", "reset", "-q", "--"];
@@ -96,7 +105,7 @@ pub fn commit_all(worktree: &Path, repo: &Path, title: &str, body: &str) -> Resu
     if !body.is_empty() {
         args.extend(["-m", body]);
     }
-    git_run(git_cmd(worktree, &args), None, LOCAL_TIMEOUT)?;
+    git_run(git_cmd(worktree, &args), None, COMMIT_TIMEOUT)?;
     Ok(true)
 }
 
@@ -263,7 +272,7 @@ pub async fn harness_merge(state: State<'_, HarnessState>, roots: State<'_, Root
     let state = Arc::clone(&state);
     let run = find(&state, &id)?;
     // Mergear escribe en TU repo: tiene que seguir siendo uno de tus proyectos (harness.json podría estar tocado).
-    let repo = roots.check(&run.repo_root)?;
+    let repo = roots.check_repo(&run.repo_root)?;
     blocking(move || {
         let _lock = ShipLock::take(&id)?;
         let (worktree, branch) = jig_branch(&find(&state, &id)?, &home()?)?;
@@ -362,6 +371,14 @@ mod tests {
         // Solo cosas locales: no hay commit.
         fs::write(dir.join(".env"), "SECRET=3\n").unwrap();
         assert!(!commit_all(&dir, &dir, "nada", "").unwrap());
+
+        // Un env que ya estaba versionado es parte del proyecto: su cambio no se pierde.
+        fs::write(dir.join(".env.test"), "URL=a\n").unwrap();
+        git(&dir, &["add", "-f", ".env.test"]);
+        git(&dir, &["commit", "-q", "-m", "env de tests"]);
+        fs::write(dir.join(".env.test"), "URL=b\n").unwrap();
+        assert!(commit_all(&dir, &dir, "Cambia la URL de tests", "").unwrap());
+        assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).trim(), ".env.test");
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -169,14 +169,15 @@ export function startPrWatcher(projects: () => Array<{ name: string; repos: Repo
       useGithub.getState().loadPr(name, path, branch, siblings);
     }
   };
-  // El mismo cambio de un PR llega por cada pestaña que lo muestra: se avisa una vez.
-  const notified = new Set<string>();
+  // El mismo cambio de un PR llega por cada pestaña que lo muestra, a veces por separado: se avisa
+  // una vez por ronda. Pasada la ronda vence: si el CI pasa y vuelve a fallar, también se avisa.
+  const notified = new Map<string, number>();
   const unsubscribe = useGithub.subscribe((state, prev) => {
     for (const [key, entry] of Object.entries(state.prs)) {
       const message = prTransition(prev.prs[key]?.pr, entry.pr);
       const id = `${entry.pr?.url}:${message}`;
-      if (!message || notified.has(id)) continue;
-      notified.add(id);
+      if (!message || Date.now() - (notified.get(id) ?? 0) < WATCH_EVERY_MS) continue;
+      notified.set(id, Date.now());
       void notify(key, message);
     }
   });
