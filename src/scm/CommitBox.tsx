@@ -82,7 +82,11 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
     withBusy("ai", async () => {
       try {
         // Sin nada en stage, el backend describe todo lo cambiado (no stagea por su cuenta).
-        setMessage(await aiCommitMessage(repo.root, scope));
+        const generated = await aiCommitMessage(repo.root, scope);
+        // Se lee al llegar: pudiste escribir algo mientras Claude pensaba.
+        const mine = drafts.get(draftKey)?.trim() ? drafts.get(draftKey) : undefined;
+        setMessage(generated);
+        if (mine) toast.ok("Mensaje reemplazado por el de Claude", undefined, [{ label: "Volver al mío", run: () => setMessage(mine) }]);
       } catch (e) {
         toast.error("Claude no pudo escribir el mensaje", errorText(e));
       }

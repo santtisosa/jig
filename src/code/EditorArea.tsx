@@ -6,6 +6,7 @@ import { useGit } from "../gitStore";
 import { tabsOf, useJig } from "../store";
 import { Popover } from "../ui/Popover";
 import { EmptyState, IconButton, Kbd } from "../ui/primitives";
+import { DiffNav } from "./DiffNav";
 import { DiffView } from "./DiffView";
 import { ReviewBar } from "./ReviewBar";
 import { EditorTabs } from "./EditorTabs";
@@ -60,9 +61,8 @@ export function EditorArea({ project }: { project: Project }) {
   const openTab = useJig((s) => s.openTab);
   const isListCollapsed = useJig((s) => s.layout.isListCollapsed);
   const setLayout = useJig((s) => s.setLayout);
-  const hasChange = useGit((s) =>
-    (s.byProject[project.name]?.repos ?? []).some((r) => r.files.some((f) => f.path === active)),
-  );
+  const change = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files).find((f) => f.path === active));
+  const hasChange = change !== undefined;
   const current = tabs.find((t) => t.path === active) ?? null;
 
   if (!current) {
@@ -71,6 +71,8 @@ export function EditorArea({ project }: { project: Project }) {
         <EmptyState icon={MousePointerClick} title="Ningún archivo abierto">
           Elegí uno en Cambios o Archivos, o buscalo con <Kbd>⌘P</Kbd>.
         </EmptyState>
+        {/* Cerrar la última pestaña no pierde los comentarios que todavía no mandaste. */}
+        <ReviewBar project={project} />
       </div>
     );
   }
@@ -79,6 +81,7 @@ export function EditorArea({ project }: { project: Project }) {
     <div className="editor-area">
       <div className="editor-bar">
         <EditorTabs project={project} tabs={tabs} active={current.path} />
+        {current.mode === "diff" && <DiffNav project={project} tab={current} />}
         <div className="segmented" role="group" aria-label="Modo">
           <button
             type="button"
@@ -112,9 +115,23 @@ export function EditorArea({ project }: { project: Project }) {
           onClick={() => setLayout({ isListCollapsed: !isListCollapsed })}
         />
       </div>
+      {current.mode === "diff" && current.side && (
+        <p className="diff-scope">
+          {current.side === "staged" ? "Solo lo que está en stage: lo que entra en el próximo commit." : "Solo lo que todavía no está en stage."}
+          <button type="button" onClick={() => openTab(project.name, { path: current.path, mode: "diff" })}>
+            Ver todo
+          </button>
+        </p>
+      )}
       <div className="editor-body">
         {current.mode === "diff" ? (
-          <DiffView key={`${current.path}@${current.rev ?? "HEAD"}`} path={current.path} rev={current.rev} />
+          <DiffView
+            key={`${current.path}@${current.rev ?? "HEAD"}@${current.side ?? "all"}`}
+            path={current.path}
+            rev={current.rev}
+            side={current.side}
+            origPath={change?.orig_path}
+          />
         ) : (
           // key: archivo nuevo = editor nuevo; el estado del anterior no se mezcla.
           <FileEditor key={current.path} path={current.path} line={current.line} />

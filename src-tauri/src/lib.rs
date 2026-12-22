@@ -112,6 +112,7 @@ pub fn run() {
             pty::pty_foreground,
             git::git_status,
             git::git_head_file,
+            git::git_index_file,
             git_ops::git_stage,
             git_ops::git_unstage,
             git_ops::git_discard,

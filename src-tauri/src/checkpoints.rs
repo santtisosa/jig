@@ -16,6 +16,9 @@ use crate::roots::Roots;
 const REF_PREFIX: &str = "refs/worktree/jig/checkpoints/";
 /// Prefijo de las fotos que saca Jig antes de cada turno (ver agent.ts).
 const TURN_LABEL: &str = "Antes del turno";
+/// En el cuerpo de la foto: de qué carpeta del repo es el turno. Dos proyectos del mismo monorepo
+/// comparten las fotos, pero no los turnos.
+const SCOPE_KEY: &str = "Jig-Scope: ";
 /// Se guardan los últimos N por repo; los más viejos se borran solos.
 const KEEP: usize = 40;
 
@@ -91,16 +94,28 @@ fn list_refs(repo: &Path) -> Result<Vec<(String, String)>, String> {
         .collect())
 }
 
-fn create(repo: &Path, label: &str) -> Result<Option<String>, String> {
+/// ¿Es la foto de antes de un turno de este proyecto? (no la de "antes de restaurar" ni una
+/// manual). Las de versiones anteriores no dicen de quién son: valen para todos.
+fn is_turn_of(message: &str, scope: &str) -> bool {
+    let owner = message.lines().find_map(|l| l.strip_prefix(SCOPE_KEY.trim_end()));
+    message.starts_with(TURN_LABEL) && owner.is_none_or(|o| o.trim() == scope)
+}
+
+/// `scope`: carpeta del proyecto que saca la foto (queda anotada en el cuerpo del commit).
+fn create(repo: &Path, label: &str, scope: &str) -> Result<Option<String>, String> {
     let tree = snapshot_tree(repo)?;
-    // Si es igual a la última foto, no se guarda otra.
+    // Si es igual a la última foto, no se guarda otra (40 preguntas seguidas no desalojan a las
+    // que guardaste a mano). Salvo que empiece un turno y la última no sea de un turno de este
+    // proyecto: sin esa marca, "Último turno" compararía contra una más vieja.
     if let Some((_, last)) = list_refs(repo)?.first() {
         let last_tree = git(repo, &["rev-parse", &format!("{last}^{{tree}}")])?;
-        if last_tree == tree {
+        let marks_turn = || git(repo, &["log", "-1", "--format=%B", last]).is_ok_and(|m| is_turn_of(&m, scope));
+        if last_tree == tree && (!label.starts_with(TURN_LABEL) || marks_turn()) {
             return Ok(None);
         }
     }
-    let mut args = vec!["commit-tree", tree.as_str(), "-m", label];
+    let owner = format!("{SCOPE_KEY}{scope}");
+    let mut args = vec!["commit-tree", tree.as_str(), "-m", label, "-m", &owner];
     let head = git(repo, &["rev-parse", "--verify", "-q", "HEAD"]).ok();
     if let Some(head) = head.as_deref() {
         args.extend(["-p", head]);
@@ -159,10 +174,9 @@ pub struct TurnDiff {
 
 /// Qué cambió desde la última foto (la de antes del turno de Claude) hasta ahora.
 fn turn(repo: &Path, scope: &str) -> Result<Option<TurnDiff>, String> {
-    // La foto de antes del turno (no la de "antes de restaurar" ni una manual).
     let turn_ref = list_refs(repo)?
         .into_iter()
-        .find(|(_, sha)| git(repo, &["log", "-1", "--format=%s", sha]).is_ok_and(|l| l.starts_with(TURN_LABEL)));
+        .find(|(_, sha)| git(repo, &["log", "-1", "--format=%B", sha]).is_ok_and(|m| is_turn_of(&m, scope)));
     let Some((refname, sha)) = turn_ref else { return Ok(None) };
     let current = snapshot_tree(repo)?;
     let spec = pathspec(scope);
@@ -236,27 +250,32 @@ fn is_sha(value: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn checkpoint_create(roots: State<'_, Roots>, repo: String, label: String) -> Result<Option<String>, String> {
-    let repo = roots.check(&repo)?;
-    blocking(move || create(&repo, &label)).await
+pub async fn checkpoint_create(
+    roots: State<'_, Roots>,
+    repo: String,
+    project: String,
+    label: String,
+) -> Result<Option<String>, String> {
+    let repo = roots.check_repo(&repo)?;
+    let scope = scope_of(&roots, &repo, &project)?;
+    blocking(move || create(&repo, &label, &scope)).await
 }
 
 /// Carpeta del proyecto relativa al repo ("" si el proyecto es el repo entero).
 fn scope_of(roots: &Roots, repo: &Path, project: &str) -> Result<String, String> {
-    let project = roots.check(project)?;
-    Ok(project.strip_prefix(repo).map(|r| r.to_string_lossy().into_owned()).unwrap_or_default())
+    roots.scope(repo, Some(project))
 }
 
 #[tauri::command]
 pub async fn checkpoint_list(roots: State<'_, Roots>, repo: String, project: String) -> Result<Vec<Checkpoint>, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     let scope = scope_of(&roots, &repo, &project)?;
     blocking(move || list(&repo, &scope)).await
 }
 
 #[tauri::command]
 pub async fn checkpoint_turn(roots: State<'_, Roots>, repo: String, project: String) -> Result<Option<TurnDiff>, String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     let scope = scope_of(&roots, &repo, &project)?;
     blocking(move || turn(&repo, &scope)).await
 }
@@ -268,14 +287,14 @@ pub async fn checkpoint_restore(
     project: String,
     sha: String,
 ) -> Result<(), String> {
-    let repo = roots.check(&repo)?;
+    let repo = roots.check_repo(&repo)?;
     let scope = scope_of(&roots, &repo, &project)?;
     if !is_sha(&sha) {
         return Err("checkpoint inválido".into());
     }
     blocking(move || {
         // Red de seguridad: antes de volver atrás, se guarda el estado actual.
-        create(&repo, "Antes de restaurar un checkpoint")?;
+        create(&repo, "Antes de restaurar un checkpoint", &scope)?;
         restore(&repo, &sha, &scope)
     })
     .await
@@ -298,8 +317,8 @@ mod tests {
 
         fs::write(repo.join("a.txt"), "dos").unwrap();
         fs::write(repo.join("nuevo.txt"), "n").unwrap();
-        let sha = create(&repo, "Antes del turno de Claude · 10:00").unwrap().unwrap();
-        assert!(create(&repo, "sin cambios").unwrap().is_none(), "misma foto no se repite");
+        let sha = create(&repo, "Antes del turno de Claude · 10:00", "").unwrap().unwrap();
+        assert!(create(&repo, "sin cambios", "").unwrap().is_none(), "misma foto no se repite");
         // El index no se tocó: nuevo.txt sigue sin trackear.
         assert!(git(&repo, &["status", "--porcelain"]).unwrap().contains("?? nuevo.txt"));
 
@@ -326,6 +345,38 @@ mod tests {
     }
 
     #[test]
+    fn each_turn_starts_at_its_own_photo() {
+        let repo = std::env::temp_dir().join(format!("jig-ckpt-turn-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        for dir in ["web", "api"] {
+            fs::create_dir_all(repo.join(dir)).unwrap();
+        }
+        git(&repo, &["init", "-q"]).unwrap();
+        git(&repo, &["config", "user.email", "t@t"]).unwrap();
+        git(&repo, &["config", "user.name", "t"]).unwrap();
+        let photo = |label: &str, scope: &str| {
+            std::thread::sleep(std::time::Duration::from_millis(2)); // la ref lleva la hora en ms
+            create(&repo, label, scope).unwrap()
+        };
+        let write = |rel: &str, text: &str| fs::write(repo.join(rel), text).unwrap();
+        let changed = |scope: &str| turn(&repo, scope).unwrap().unwrap().files.len();
+
+        write("web/a.txt", "1");
+        photo("Antes del turno de Claude · 10:00", "web");
+        write("web/a.txt", "2");
+        // Una foto a mano y un turno nuevo sin tocar nada: el turno empieza acá, no en el de las 10.
+        photo("Guardado a mano", "web");
+        assert!(photo("Antes del turno de Claude · 10:05", "web").is_some());
+        assert_eq!(changed("web"), 0);
+        assert!(photo("Antes del turno de Claude · 10:05", "web").is_none(), "otra pregunta sin cambios no ocupa lugar");
+        // Un turno en otro proyecto del repo no mueve el comienzo de este.
+        write("web/a.txt", "3");
+        photo("Antes del turno de Claude · 10:06", "api");
+        assert_eq!((changed("web"), changed("api")), (1, 0));
+        fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
     fn big_untracked_files_stay_out_and_survive_restore() {
         let repo = std::env::temp_dir().join(format!("jig-ckpt-big-{}", std::process::id()));
         let _ = fs::remove_dir_all(&repo);
@@ -337,7 +388,7 @@ mod tests {
         git(&repo, &["add", "-A"]).unwrap();
         git(&repo, &["commit", "-q", "-m", "base"]).unwrap();
         fs::write(repo.join("a.txt"), "dos").unwrap();
-        let sha = create(&repo, "turno").unwrap().unwrap();
+        let sha = create(&repo, "turno", "").unwrap().unwrap();
         // Aparece un dump enorme después de la foto: no entra y restaurar no lo borra.
         let big = vec![b'x'; (MAX_UNTRACKED_BYTES + 1024) as usize];
         fs::write(repo.join("dump.sql"), &big).unwrap();

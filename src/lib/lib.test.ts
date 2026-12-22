@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { PullRequest, RepoChanges } from "../api";
+import type { FileChange, PullRequest, RepoChanges } from "../api";
 import { parseFileRefs } from "../terminal/fileLinks";
 import { gutterMarks } from "./lineDiff";
 import { prGroups, prTransition, useGithub, withSiblings } from "../github";
@@ -36,15 +36,25 @@ describe("fuzzy", () => {
 });
 
 describe("gitStatus", () => {
+  const file = (rel: string, status: string, added: number | null, removed: number | null): FileChange => ({
+    path: `/p/api/${rel}`,
+    rel,
+    status,
+    added,
+    removed,
+    orig_path: null,
+    staged: { added: null, removed: null },
+    unstaged: { added, removed },
+    is_binary: added === null,
+    is_staged: false,
+    is_unstaged: true,
+    version: "1",
+  });
   const repos: RepoChanges[] = [
     {
       root: "/p/api",
       branch: { head: "main", upstream: null, ahead: 0, behind: 0 },
-      files: [
-        { path: "/p/api/src/a.rs", rel: "src/a.rs", status: "M", added: 3, removed: 1, is_staged: false, is_unstaged: true },
-        { path: "/p/api/src/new.rs", rel: "src/new.rs", status: "?", added: 10, removed: 0, is_staged: false, is_unstaged: true },
-        { path: "/p/api/x.png", rel: "x.png", status: "A", added: null, removed: null, is_staged: true, is_unstaged: false },
-      ],
+      files: [file("src/a.rs", "M", 3, 1), file("src/new.rs", "?", 10, 0), file("x.png", "A", null, null)],
     },
   ];
 

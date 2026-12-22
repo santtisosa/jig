@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(50);
@@ -122,21 +122,14 @@ pub fn run_full(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Res
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let mut child = cmd.spawn().map_err(|e| format!("no pude ejecutar: {e}"))?;
     if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        // En un hilo: un proceso que no lee su entrada trabaría la escritura antes del tope de tiempo.
+        // Si se cierra sin leer, el error que importa es el suyo, no el de la tubería rota.
+        let text = text.to_string();
+        std::thread::spawn(move || pipe.write_all(text.as_bytes()));
     }
     // stdout/stderr se leen en hilos: si el proceso escribe mucho no se traba.
-    let mut out_pipe = child.stdout.take().ok_or("sin stdout")?;
-    let mut err_pipe = child.stderr.take().ok_or("sin stderr")?;
-    let out_reader = std::thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = out_pipe.read_to_string(&mut buf);
-        buf
-    });
-    let err_reader = std::thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = err_pipe.read_to_string(&mut buf);
-        buf
-    });
+    let out_reader = Reader::spawn(child.stdout.take().ok_or("sin stdout")?);
+    let err_reader = Reader::spawn(child.stderr.take().ok_or("sin stderr")?);
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
@@ -157,9 +150,50 @@ pub fn run_full(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Res
     };
     Ok(Output {
         ok: status.success(),
-        stdout: out_reader.join().unwrap_or_default(),
-        stderr: err_reader.join().unwrap_or_default(),
+        stdout: out_reader.finish(),
+        stderr: err_reader.finish(),
     })
+}
+
+/// Cuánto se espera el final de la salida cuando el proceso ya terminó.
+const DRAIN: Duration = Duration::from_secs(1);
+
+/// Lee una tubería en un hilo. No depende de que se cierre: un hook o un `.zshrc` que deja algo
+/// corriendo con `&` hereda la salida y la mantiene abierta, y esperar ese final colgaba a Jig.
+struct Reader {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    done: mpsc::Receiver<()>,
+}
+
+impl Reader {
+    fn spawn(mut pipe: impl Read + Send + 'static) -> Reader {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let (tell, done) = mpsc::channel();
+        let sink = Arc::clone(&bytes);
+        std::thread::spawn(move || {
+            let mut chunk = [0u8; 16 * 1024];
+            loop {
+                match pipe.read(&mut chunk) {
+                    Ok(n @ 1..) => {
+                        if let Ok(mut all) = sink.lock() {
+                            all.extend_from_slice(&chunk[..n]);
+                        }
+                    }
+                    // Una señal cortó la lectura: no es el final de la salida.
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    _ => break,
+                }
+            }
+            let _ = tell.send(());
+        });
+        Reader { bytes, done }
+    }
+
+    /// Lo leído. Un byte que no es UTF-8 (un diff en latin-1) se reemplaza, no borra el resto.
+    fn finish(self) -> String {
+        let _ = self.done.recv_timeout(DRAIN);
+        self.bytes.lock().map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+    }
 }
 
 /// Corta texto largo por el final (logs): se queda con lo último, que es lo que importa.
@@ -188,6 +222,21 @@ mod tests {
         let mut cmd = Command::new("/bin/sh");
         cmd.args(["-c", "sleep 5"]);
         assert!(run(cmd, None, Duration::from_millis(200)).unwrap_err().starts_with(TIMEOUT_PREFIX));
+        let sh = |script: &str, stdin: Option<&str>| {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", script]);
+            run(cmd, stdin, Duration::from_secs(10))
+        };
+        // Un hijo en segundo plano con la salida abierta no retiene el resultado.
+        let started = Instant::now();
+        assert_eq!(sh("echo hola; sleep 8 &", None).unwrap(), "hola\n");
+        assert!(started.elapsed() < Duration::from_secs(4));
+        // Un byte que no es UTF-8 no vacía la salida.
+        assert!(sh("printf 'a\\351b'", None).unwrap().starts_with('a'));
+        // Un programa que no lee su entrada: importa lo que dice él, no la tubería rota.
+        let big = "x".repeat(1024 * 1024);
+        assert_eq!(sh("echo no >&2; exit 1", Some(&big)).unwrap_err(), "no");
+        assert_eq!(sh("cat | wc -c", Some(&big)).unwrap().trim(), "1048576");
         assert_eq!(tail_chars("abcdef", 3), "… (recortado)\ndef");
         assert_eq!(tail_chars("ab", 3), "ab");
     }

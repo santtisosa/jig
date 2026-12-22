@@ -23,13 +23,27 @@ pub struct FileChange {
     pub rel: String,
     /// M, A, D, R, U (conflicto) o ? (sin trackear).
     pub status: String,
-    /// Líneas agregadas/borradas; `None` en binarios o archivos enormes.
+    /// Renombrado: la ruta que tenía en HEAD (ahí está su versión anterior).
+    pub orig_path: Option<String>,
+    /// Líneas agregadas/borradas entre HEAD y el disco; `None` si no se pueden contar.
     pub added: Option<u32>,
     pub removed: Option<u32>,
+    /// Lo mismo, separado: lo que entra en el próximo commit y lo que todavía no.
+    pub staged: LineCount,
+    pub unstaged: LineCount,
+    pub is_binary: bool,
     /// Tiene cambios en el index (stage) listos para el próximo commit.
     pub is_staged: bool,
     /// Tiene cambios en el working tree sin stagear.
     pub is_unstaged: bool,
+    /// Cambia cuando cambia el archivo en disco: "ya lo vi" deja de valer.
+    pub version: String,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
+pub struct LineCount {
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -41,17 +55,23 @@ pub struct Branch {
     pub behind: u32,
     /// Sin upstream (rama nunca subida), `ahead` cuenta contra esta rama por defecto (`main`, `origin/main`).
     pub ahead_base: Option<String>,
+    /// Sigue a una rama que ya no está en el remoto (la borraron al mergear el PR).
+    pub is_upstream_gone: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct RepoChanges {
     pub root: String,
     pub branch: Branch,
     pub files: Vec<FileChange>,
+    /// Git no pudo leer este repo (los demás del proyecto se muestran igual).
+    pub error: Option<String>,
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = crate::tools::git()
+        // Los mensajes se comparan (`is_missing`): sin esto llegan en el idioma del sistema.
+        .env("LC_ALL", "C")
         .arg("--no-optional-locks")
         .arg("-C")
         .arg(dir)
@@ -65,9 +85,21 @@ fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     }
 }
 
-fn toplevel(dir: &Path) -> Option<PathBuf> {
-    let out = git(dir, &["rev-parse", "--show-toplevel"]).ok()?;
-    Some(PathBuf::from(String::from_utf8_lossy(&out).trim()))
+/// `None` = no es un repo. Cualquier otro error (licencia de Xcode sin aceptar, "dubious
+/// ownership") se devuelve: decir "este proyecto no usa git" sería mentira.
+fn toplevel(dir: &Path) -> Result<Option<PathBuf>, String> {
+    match git(dir, &["rev-parse", "--show-toplevel"]) {
+        Ok(out) => Ok(Some(PathBuf::from(String::from_utf8_lossy(&out).trim_end_matches('\n')))),
+        Err(e) if e.contains("not a git repository") => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// `git show` falló porque esa versión del archivo no existe (archivo nuevo, repo sin commits).
+fn is_missing(error: &str) -> bool {
+    ["does not exist", "but not in", "invalid object name", "unknown revision", "bad revision", "neither on disk nor in the index"]
+        .iter()
+        .any(|text| error.contains(text))
 }
 
 /// Repos debajo de `dir`. `.git` puede ser carpeta o archivo (worktree).
@@ -106,12 +138,14 @@ fn status_letter(xy: &str) -> String {
 fn parse_branch(raw: &[u8]) -> Branch {
     let text = String::from_utf8_lossy(raw);
     let mut branch = Branch::default();
+    let mut has_counts = false;
     for header in text.split('\0').filter_map(|t| t.strip_prefix("# branch.")) {
         let (key, value) = header.split_once(' ').unwrap_or((header, ""));
         match key {
             "head" if value != "(detached)" => branch.head = Some(value.to_string()),
             "upstream" => branch.upstream = Some(value.to_string()),
             "ab" => {
+                has_counts = true;
                 let mut nums = value.split(' ').map(|n| n.trim_start_matches(['+', '-']));
                 branch.ahead = nums.next().and_then(|n| n.parse().ok()).unwrap_or(0);
                 branch.behind = nums.next().and_then(|n| n.parse().ok()).unwrap_or(0);
@@ -119,11 +153,13 @@ fn parse_branch(raw: &[u8]) -> Branch {
             _ => {}
         }
     }
+    // Con upstream, git siempre cuenta adelante/atrás; si no lo hace es que esa rama ya no existe.
+    branch.is_upstream_gone = branch.upstream.is_some() && !has_counts;
     branch
 }
 
-/// `git diff --numstat -z`: ruta → (agregadas, borradas). Binarios = `None`.
-fn parse_numstat(raw: &[u8]) -> HashMap<String, (Option<u32>, Option<u32>)> {
+/// `git diff --numstat -z`: ruta → líneas agregadas y borradas. Binarios = `None`.
+fn parse_numstat(raw: &[u8]) -> HashMap<String, LineCount> {
     let text = String::from_utf8_lossy(raw);
     let mut tokens = text.split('\0');
     let mut out = HashMap::new();
@@ -139,23 +175,31 @@ fn parse_numstat(raw: &[u8]) -> HashMap<String, (Option<u32>, Option<u32>)> {
         } else {
             path
         };
-        out.insert(path.to_string(), (a.parse().ok(), d.parse().ok()));
+        out.insert(path.to_string(), LineCount { added: a.parse().ok(), removed: d.parse().ok() });
     }
     out
 }
 
-/// Líneas de un archivo sin trackear (todas cuentan como agregadas).
-fn count_lines(path: &Path) -> Option<u32> {
-    if fs::metadata(path).ok()?.len() > MAX_COUNTED_BYTES {
-        return None;
+/// Líneas de un archivo sin trackear (todas cuentan como agregadas) y si es binario.
+fn count_lines(path: &Path) -> (LineCount, bool) {
+    let unknown = LineCount::default();
+    if fs::metadata(path).map_or(true, |m| m.len() > MAX_COUNTED_BYTES) {
+        return (unknown, false);
     }
-    let bytes = fs::read(path).ok()?;
+    let Ok(bytes) = fs::read(path) else { return (unknown, false) };
     if bytes.contains(&0) {
-        return None;
+        return (unknown, true);
     }
     let newlines = bytes.iter().filter(|b| **b == b'\n').count();
     let unterminated = usize::from(bytes.last().is_some_and(|b| *b != b'\n'));
-    u32::try_from(newlines + unterminated).ok()
+    (LineCount { added: u32::try_from(newlines + unterminated).ok(), removed: Some(0) }, false)
+}
+
+/// Fecha y tamaño del archivo: alcanza para saber que cambió, sin leerlo. Vacío si se borró.
+fn version_of(path: &Path) -> String {
+    let Ok(meta) = fs::metadata(path) else { return String::new() };
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    format!("{}:{}", modified.map_or(0, |d| d.as_nanos()), meta.len())
 }
 
 /// Una línea de `git status --porcelain=v2`.
@@ -163,6 +207,8 @@ fn count_lines(path: &Path) -> Option<u32> {
 struct StatusEntry {
     status: String,
     path: String,
+    /// Ruta de origen de un renombre.
+    orig: Option<String>,
     is_staged: bool,
     is_unstaged: bool,
 }
@@ -183,9 +229,8 @@ fn parse_porcelain(raw: &[u8]) -> Vec<StatusEntry> {
         };
         let parts: Vec<&str> = record.splitn(fields, ' ').collect();
         let Some(path) = parts.last() else { continue };
-        if record.starts_with('2') {
-            tokens.next(); // la ruta de origen del rename viene en el token siguiente
-        }
+        // La ruta de origen del renombre viene en el token siguiente.
+        let orig = if record.starts_with('2') { tokens.next().map(str::to_string) } else { None };
         let xy = parts.get(1).copied().unwrap_or("..");
         let (x, y) = (xy.chars().next().unwrap_or('.'), xy.chars().nth(1).unwrap_or('.'));
         let is_untracked = status.as_deref() == Some("?");
@@ -194,6 +239,7 @@ fn parse_porcelain(raw: &[u8]) -> Vec<StatusEntry> {
         out.push(StatusEntry {
             status,
             path: (*path).to_string(),
+            orig,
             is_staged: !is_untracked && !is_conflict && x != '.',
             is_unstaged: is_untracked || is_conflict || y != '.',
         });
@@ -221,33 +267,51 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
         EMPTY_TREE
     };
     // Si numstat falla (raro), se muestran los cambios sin +/−.
-    let stats = git(repo, &["diff", base, "--numstat", "-z", "--", &spec])
-        .map(|raw| parse_numstat(&raw))
-        .unwrap_or_default();
-    let files = parse_porcelain(&raw)
+    let numstat = |args: &[&str]| {
+        let full: Vec<&str> = [&["diff", "-M", "--numstat", "-z"], args, &["--", &spec]].concat();
+        git(repo, &full).map(|raw| parse_numstat(&raw)).unwrap_or_default()
+    };
+    let entries = parse_porcelain(&raw);
+    let total = numstat(&[base]);
+    // Con partes en stage y partes sin stagear en el mismo archivo hacen falta los dos diffs; si
+    // no, el total ya es el del único grupo donde aparece.
+    let is_split = entries.iter().any(|e| e.is_staged && e.is_unstaged);
+    let (staged, unstaged) = if is_split { (numstat(&["--cached", base]), numstat(&[])) } else { Default::default() };
+    let files = entries
         .into_iter()
         // Un repo anidado sin trackear (worktrees de agentes en `.claude/worktrees/`, clones) no es un cambio tuyo.
         .filter(|e| !(e.status == "?" && e.path.ends_with('/') && repo.join(&e.path).join(".git").exists()))
-        .map(|StatusEntry { status, path: rel, is_staged, is_unstaged }| {
+        .map(|StatusEntry { status, path: rel, orig, is_staged, is_unstaged }| {
             let path = repo.join(&rel);
-            let (added, removed) = match stats.get(&rel) {
-                Some(stat) => *stat,
-                None if status == "?" => (count_lines(&path), Some(0)),
-                None => (None, None),
+            let (count, is_binary) = match total.get(&rel) {
+                Some(count) => (*count, count.added.is_none()),
+                None if status == "?" => count_lines(&path),
+                // Stage y disco se compensan: contra HEAD no cambió nada.
+                None => (LineCount { added: Some(0), removed: Some(0) }, false),
+            };
+            let part = |of: &HashMap<String, LineCount>, is_in_group: bool| match (is_staged && is_unstaged, is_in_group) {
+                (true, _) => of.get(&rel).copied().unwrap_or_default(),
+                (false, true) => count,
+                (false, false) => LineCount::default(),
             };
             FileChange {
+                staged: part(&staged, is_staged),
+                unstaged: part(&unstaged, is_unstaged),
                 path: path.to_string_lossy().into_owned(),
+                orig_path: orig.map(|o| repo.join(o).to_string_lossy().into_owned()),
+                version: version_of(&path),
                 rel,
                 status,
-                added,
-                removed,
+                added: count.added,
+                removed: count.removed,
+                is_binary,
                 is_staged,
                 is_unstaged,
             }
         })
         .collect();
     let mut branch = parse_branch(&raw);
-    if branch.upstream.is_none() {
+    if branch.upstream.is_none() || branch.is_upstream_gone {
         if let Some((base, ahead)) = branch.head.as_deref().and_then(|head| ahead_of_default(repo, head)) {
             branch.ahead = ahead;
             branch.ahead_base = Some(base);
@@ -257,6 +321,7 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
         root: repo.to_string_lossy().into_owned(),
         branch,
         files,
+        error: None,
     })
 }
 
@@ -321,19 +386,20 @@ fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> {
                 .map(|h| h.join().unwrap_or_else(|_| Err("git status falló".into())))
                 .collect()
         });
-        for result in results {
-            // Un repo roto (worktree huérfano, .git dañado) no tumba a los demás.
-            match result {
-                Ok(changes) => out.push(changes),
-                Err(e) => eprintln!("[git] salteo un repo: {e}"),
-            }
+        for (repo, result) in chunk.iter().zip(results) {
+            // Un repo roto (worktree huérfano, .git dañado) no tumba a los demás, pero se dice.
+            out.push(result.unwrap_or_else(|e| RepoChanges {
+                root: repo.to_string_lossy().into_owned(),
+                error: Some(e),
+                ..Default::default()
+            }));
         }
     }
     Ok(out)
 }
 
 fn status_of(dir: &Path) -> Result<Vec<RepoChanges>, String> {
-    let Some(top) = toplevel(dir) else {
+    let Some(top) = toplevel(dir)? else {
         // Carpeta sin git (acme): los repos que haya debajo.
         let mut repos = Vec::new();
         scan_down(dir, SCAN_DEPTH, &mut repos);
@@ -370,21 +436,33 @@ pub async fn git_status(roots: State<'_, Roots>, path: String) -> Result<Vec<Rep
     blocking(move || status_of(&dir)).await
 }
 
+/// `git show <rev>:./archivo`, con los límites del editor. Vacío si esa versión no existe.
+fn show_file(file: &Path, rev: &str) -> Result<String, String> {
+    let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy().into_owned();
+    // La carpeta puede no existir más (se borró o se renombró): se parte del ancestro que quede.
+    let parent = file.parent().ok_or("ruta inválida")?;
+    let dir = parent.ancestors().find(|d| d.is_dir()).ok_or("ruta inválida")?;
+    let rel = parent.strip_prefix(dir).map_err(|e| e.to_string())?.join(name);
+    // `HEAD:./x` resuelve relativo al -C, así no hace falta calcular la ruta al repo.
+    match git(dir, &["show", &format!("{rev}:./{}", rel.to_string_lossy())]) {
+        Ok(bytes) => crate::fs::editable_text(bytes),
+        Err(e) if is_missing(&e) => Ok(String::new()),
+        Err(e) => Err(e),
+    }
+}
+
 /// Contenido del archivo en HEAD. Vacío si no hay HEAD o el archivo es nuevo.
 #[tauri::command]
 pub async fn git_head_file(roots: State<'_, Roots>, path: String) -> Result<String, String> {
     let file = roots.check(&path)?;
-    blocking(move || {
-        let dir = file.parent().ok_or("ruta inválida")?;
-        let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy();
-        // `HEAD:./x` resuelve relativo al -C, así no hace falta calcular la ruta al repo.
-        // Sin versión en HEAD (archivo nuevo) = vacío; si existe, con los límites del editor.
-        match git(dir, &["show", &format!("HEAD:./{name}")]) {
-            Ok(bytes) => crate::fs::editable_text(bytes),
-            Err(_) => Ok(String::new()),
-        }
-    })
-    .await
+    blocking(move || show_file(&file, "HEAD")).await
+}
+
+/// Contenido del archivo en el index: lo que entraría en el próximo commit.
+#[tauri::command]
+pub async fn git_index_file(roots: State<'_, Roots>, path: String) -> Result<String, String> {
+    let file = roots.check(&path)?;
+    blocking(move || show_file(&file, "")).await
 }
 
 #[cfg(test)]
@@ -418,11 +496,89 @@ u UU N... 100644 100644 100644 100644 a b c conflicto.rs\0\
         assert_eq!((branch.ahead, branch.behind), (2, 1));
         assert_eq!(parse_branch(b"# branch.head (detached)\0").head, None);
 
+        let lines = |added, removed| LineCount { added, removed };
         let stats = parse_numstat(b"3\t1\tsrc/a.rs\0-\t-\tlogo.png\0" as &[u8]);
-        assert_eq!(stats["src/a.rs"], (Some(3), Some(1)));
-        assert_eq!(stats["logo.png"], (None, None));
+        assert_eq!(stats["src/a.rs"], lines(Some(3), Some(1)));
+        assert_eq!(stats["logo.png"], lines(None, None));
         let renamed = parse_numstat(b"0\t0\t\0viejo.rs\0nuevo.rs\0");
-        assert_eq!(renamed["nuevo.rs"], (Some(0), Some(0)));
+        assert_eq!(renamed["nuevo.rs"], lines(Some(0), Some(0)));
+    }
+
+    /// Repo descartable con un commit de `files` y un `git` listo para usar.
+    fn temp_repo(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let repo = std::env::temp_dir().join(format!("jig-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]).unwrap();
+        for (file, text) in files {
+            fs::write(repo.join(file), text).unwrap();
+        }
+        git(&repo, &["add", "-A"]).unwrap();
+        commit(&repo, "base");
+        repo
+    }
+
+    fn commit(repo: &Path, message: &str) {
+        git(repo, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message]).unwrap();
+    }
+
+    #[test]
+    fn staged_and_unstaged_parts_are_counted_apart() {
+        let repo = temp_repo("split", &[("a.txt", "1\n2\n3\n")]);
+        let file = repo.join("a.txt");
+        fs::write(&file, "1\n2\n3\n4\n").unwrap();
+        git(&repo, &["add", "a.txt"]).unwrap();
+        fs::write(&file, "1\n2\n3\n4\n5\n6\n").unwrap();
+        let change = repo_changes(&repo, &repo).unwrap().files.remove(0);
+        assert_eq!((change.added, change.staged.added, change.unstaged.added), (Some(3), Some(1), Some(2)));
+        assert_eq!(show_file(&file, "").unwrap(), "1\n2\n3\n4\n", "el index, no el disco");
+        // El disco volvió a HEAD: no hay líneas de diferencia, pero tampoco es un binario.
+        fs::write(&file, "1\n2\n3\n").unwrap();
+        let back = repo_changes(&repo, &repo).unwrap().files.remove(0);
+        assert_eq!((back.added, back.is_binary, back.staged.added), (Some(0), false, Some(1)));
+        assert_ne!(back.version, change.version);
+        fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn a_rename_keeps_where_it_came_from() {
+        let repo = temp_repo("rename", &[("viejo.txt", "uno\ndos\ntres\ncuatro\ncinco\n")]);
+        fs::create_dir(repo.join("sub")).unwrap();
+        git(&repo, &["mv", "viejo.txt", "sub/nuevo.txt"]).unwrap();
+        let change = repo_changes(&repo, &repo).unwrap().files.remove(0);
+        let orig = PathBuf::from(change.orig_path.unwrap());
+        assert_eq!((change.status.as_str(), &orig), ("R", &repo.join("viejo.txt")));
+        assert_eq!(show_file(&orig, "HEAD").unwrap(), "uno\ndos\ntres\ncuatro\ncinco\n");
+        assert_eq!(show_file(&repo.join("sub/nuevo.txt"), "HEAD").unwrap(), "", "en HEAD no existía");
+        assert_eq!(show_file(&repo.join("no/existe/x.txt"), "HEAD").unwrap(), "");
+        fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn a_deleted_remote_branch_does_not_hide_unpushed_commits() {
+        let repo = temp_repo("gone", &[("a.txt", "a")]);
+        git(&repo, &["checkout", "-q", "-b", "feat"]).unwrap();
+        commit(&repo, "sin subir");
+        git(&repo, &["config", "branch.feat.remote", "origin"]).unwrap();
+        git(&repo, &["config", "branch.feat.merge", "refs/heads/feat"]).unwrap();
+        git(&repo, &["config", "remote.origin.url", "/no/existe"]).unwrap();
+        git(&repo, &["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]).unwrap();
+        let branch = repo_changes(&repo, &repo).unwrap().branch;
+        assert_eq!((branch.is_upstream_gone, branch.ahead, branch.ahead_base.as_deref()), (true, 1, Some("main")));
+        fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn a_broken_repo_is_an_error_not_a_folder_without_git() {
+        let base = std::env::temp_dir().join(format!("jig-broken-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("roto")).unwrap();
+        // Un worktree cuya carpeta de git ya no está.
+        fs::write(base.join("roto/.git"), "gitdir: /no/existe/worktrees/x\n").unwrap();
+        let repos = status_of(&base).unwrap();
+        assert_eq!(repos.len(), 1);
+        assert!(repos[0].error.is_some());
+        fs::remove_dir_all(&base).unwrap();
     }
 
     /// Contra tus proyectos reales: `cargo test -- --ignored real_projects --nocapture`.

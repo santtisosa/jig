@@ -34,7 +34,11 @@ export interface OpenTab {
   /** Con `mode: "diff"`: comparar contra este commit en vez de HEAD (línea de tiempo). */
   rev?: string;
   revLabel?: string;
+  /** Con `mode: "diff"`: solo lo que está en stage, o solo lo que no. Sin esto, HEAD contra el disco. */
+  side?: DiffSide;
 }
+
+export type DiffSide = "staged" | "unstaged";
 
 export interface ProjectTabs {
   tabs: OpenTab[];
@@ -196,6 +200,8 @@ interface JigState {
   openTab: (project: string, tab: OpenTab) => void;
   closeTab: (project: string, path: string) => void;
   focusTab: (project: string, path: string) => void;
+  /** El editor ya saltó a la línea pedida: volver a la pestaña no salta (ni roba el foco) de nuevo. */
+  clearTabLine: (path: string) => void;
   toggleDir: (project: string, dir: string, isOpen?: boolean) => void;
   setLayout: (patch: Partial<Layout>) => void;
   setPrefs: (patch: Partial<Prefs>) => void;
@@ -441,6 +447,17 @@ export const useJig = create<JigState>()(
       focusTab: (project, path) =>
         set((s) => ({
           tabs: { ...s.tabs, [project]: { ...(s.tabs[project] ?? EMPTY_TABS), active: path } },
+        })),
+      clearTabLine: (path) =>
+        set((s) => ({
+          tabs: Object.fromEntries(
+            Object.entries(s.tabs).map(([project, t]) => [
+              project,
+              t.tabs.some((tab) => tab.path === path && tab.line)
+                ? { ...t, tabs: t.tabs.map((tab) => (tab.path === path ? { ...tab, line: undefined } : tab)) }
+                : t,
+            ]),
+          ),
         })),
       toggleDir: (project, dir, isOpen) =>
         set((s) => {

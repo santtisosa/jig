@@ -6,7 +6,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { AccountsState, Config, DirEntry, RepoChanges } from "../api";
+import type { AccountsState, Config, DirEntry, FileChange, RepoChanges } from "../api";
 
 const HOME = "/Users/demo";
 const ROOT = `${HOME}/code`;
@@ -114,25 +114,36 @@ const HEAD: Record<string, string> = {
   [`${ROOT}/atlas/src/App.tsx`]: FILES[`${ROOT}/atlas/src/App.tsx`].replace("      <Table rows={[]} />\n", ""),
 };
 
-function changesFor(path: string): RepoChanges[] {
-  if (path === `${ROOT}/notes`) return [];
-  const branch = { head: "main", upstream: "origin/main", ahead: 0, behind: 0 };
-  if (path === `${ROOT}/nimbus-design`) {
-    const files = Array.from({ length: 128 }, (_, i) => ({
-      path: `${path}/icons/${i}.svg`, rel: `icons/${i}.svg`, status: "M", added: 1, removed: 1, is_staged: false, is_unstaged: true,
-    }));
-    return [{ root: path, branch: { ...branch, head: "feat/rediseno-completo-de-botones" }, files }];
-  }
-  if (path !== `${ROOT}/atlas`) return [{ root: path, branch, files: [] }];
-  const f = (rel: string, status: string, added: number | null, removed: number | null, isStaged = false) => ({
-    path: `${path}/${rel}`,
+/** Un cambio de mentira, con los campos que `git.rs` calcula del resto. */
+function fakeChange(root: string, rel: string, status: string, added: number | null, removed: number | null, isStaged = false): FileChange {
+  const none = { added: null, removed: null };
+  const path = `${root}/${rel}`;
+  return {
+    path,
     rel,
     status,
     added,
     removed,
+    orig_path: null,
+    staged: isStaged ? { added, removed } : none,
+    unstaged: isStaged ? none : { added, removed },
+    is_binary: added === null,
     is_staged: isStaged,
     is_unstaged: !isStaged,
-  });
+    version: String((FILES[path] ?? "").length),
+  };
+}
+
+function changesFor(path: string): RepoChanges[] {
+  if (path === `${ROOT}/notes`) return [];
+  const branch = { head: "main", upstream: "origin/main", ahead: 0, behind: 0 };
+  if (path === `${ROOT}/nimbus-design`) {
+    const files = Array.from({ length: 128 }, (_, i) => fakeChange(path, `icons/${i}.svg`, "M", 1, 1));
+    return [{ root: path, branch: { ...branch, head: "feat/rediseno-completo-de-botones" }, files }];
+  }
+  if (path !== `${ROOT}/atlas`) return [{ root: path, branch, files: [] }];
+  const f = (rel: string, status: string, added: number | null, removed: number | null, isStaged = false) =>
+    fakeChange(path, rel, status, added, removed, isStaged);
   return [
     {
       root: path,
@@ -351,6 +362,8 @@ export function installMockBackend(): void {
         };
       case "git_status":
         return changesFor(path);
+      case "git_index_file":
+        return FILES[path] ?? "";
       case "git_head_file":
         return HEAD[path] ?? "";
       case "list_dir": {

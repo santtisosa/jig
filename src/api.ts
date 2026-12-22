@@ -31,10 +31,24 @@ export interface FileChange {
   path: string;
   rel: string;
   status: string;
+  /** Renombrado: la ruta que tenía en HEAD. */
+  orig_path: string | null;
+  /** Entre HEAD y el disco. */
   added: number | null;
   removed: number | null;
+  /** Lo que entra en el próximo commit y lo que todavía no. */
+  staged: LineCount;
+  unstaged: LineCount;
+  is_binary: boolean;
   is_staged: boolean;
   is_unstaged: boolean;
+  /** Cambia cuando cambia el archivo en disco. */
+  version: string;
+}
+
+export interface LineCount {
+  added: number | null;
+  removed: number | null;
 }
 
 export interface Branch {
@@ -44,12 +58,16 @@ export interface Branch {
   behind: number;
   /** Sin upstream: `ahead` cuenta contra esta rama (`main`, `origin/main`); la rama nunca se subió. */
   ahead_base?: string | null;
+  /** Sigue a una rama que ya no está en el remoto. */
+  is_upstream_gone?: boolean;
 }
 
 export interface RepoChanges {
   root: string;
   branch: Branch;
   files: FileChange[];
+  /** Git no pudo leer este repo. */
+  error?: string | null;
 }
 
 export interface DirEntry {
@@ -195,8 +213,8 @@ export interface Checkpoint {
   changed_files: number;
 }
 
-export const checkpointCreate = (repo: string, label: string) =>
-  invoke<string | null>("checkpoint_create", { repo, label });
+export const checkpointCreate = (repo: string, project: string, label: string) =>
+  invoke<string | null>("checkpoint_create", { repo, project, label });
 export const checkpointList = (repo: string, project: string) =>
   invoke<Checkpoint[]>("checkpoint_list", { repo, project });
 export const checkpointRestore = (repo: string, project: string, sha: string) =>
@@ -272,6 +290,8 @@ export const addAccount = (name: string) => invoke<AccountsState>("accounts_add"
 export const setActiveAccount = (slug: string | null) => invoke<AccountsState>("accounts_set_active", { slug });
 export const gitStatus = (path: string) => invoke<RepoChanges[]>("git_status", { path });
 export const gitHeadFile = (path: string) => invoke<string>("git_head_file", { path });
+/** El archivo como está en stage. */
+export const gitIndexFile = (path: string) => invoke<string>("git_index_file", { path });
 export const listDir = (path: string) => invoke<DirEntry[]>("list_dir", { path });
 export const listFiles = (path: string) => invoke<string[]>("list_files", { path });
 export const readFile = (path: string) => invoke<string>("read_file", { path });
