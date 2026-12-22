@@ -6,8 +6,10 @@
   <img src="docs/readme/banner-claro.png" width="100%" alt="Jig. Te esperan: 2 agentes. Trabajando: 2.">
 </picture>
 
-**Muchos agentes de Claude Code a la vez, y ves cuál te espera.**<br>
-App de macOS hecha con Tauri, Rust y React. Licencia MIT. La compilás desde este repo.
+**Jig es un ADE (Agentic Development Environment) para Claude Code.**<br>
+Un IDE está pensado para que escribas código. Jig, para dirigir a los agentes que lo escriben: sus terminales, sus diffs y sus tareas en segundo plano, de todos tus proyectos, en una sola ventana. Y siempre ves cuál te espera.
+
+macOS · código abierto (MIT) · Tauri, Rust y React
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/proyecto-celular.png">
