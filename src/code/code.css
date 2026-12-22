@@ -349,7 +349,7 @@
 }
 /* El botón de editar ocupa el lugar de los +/− al pasar el mouse. */
 .change-row:hover .line-stats,
-.change-row:focus-within .line-stats,
+.change-row:has(.row-actions:focus-within) .line-stats,
 .change-row:has(.is-confirming) .line-stats {
   visibility: hidden;
 }

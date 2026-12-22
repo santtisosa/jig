@@ -38,6 +38,9 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* xterm (WebGL) precarga el ASCII en un canvas suelto y dibuja el resto en uno que hereda de
+     acá: con el `antialiased` de la app las tildes salían más finas que las demás letras. */
+  -webkit-font-smoothing: auto;
 }
 
 .term-search {
