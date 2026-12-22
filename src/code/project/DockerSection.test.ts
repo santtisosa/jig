@@ -14,6 +14,6 @@ describe("belongsTo", () => {
   });
   it("sin compose, por nombre", () => {
     expect(belongsTo(c("billing-dev"), project)).toBe(true);
-    expect(belongsTo(c("romualdo-testdb"), project)).toBe(false);
+    expect(belongsTo(c("shipping-testdb"), project)).toBe(false);
   });
 });
