@@ -89,7 +89,7 @@ export function AgentRow({ project, state, now }: AgentRowProps) {
       </span>
       <span className="agent-branch mono truncate">{branch}</span>
       <span className={`agent-num tabular ${context === null ? "" : contextLevel(context)}`} title="Contexto usado">
-        {context !== null && `${Math.round(context)}%`}
+        {context !== null && `ctx ${Math.round(context)}%`}
       </span>
       <span className="agent-num agent-cost tabular" title="Costo de la sesión">
         {meter?.costUsd ? `US$ ${meter.costUsd.toFixed(2).replace(".", ",")}` : ""}

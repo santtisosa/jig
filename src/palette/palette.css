@@ -81,9 +81,19 @@
 
 .palette-section {
   padding: var(--s-2) var(--s-2) var(--s-1);
-  color: var(--text-4);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  font-weight: 500;
+  text-transform: lowercase;
+}
+.palette-section::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 
 .palette-item {

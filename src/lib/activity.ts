@@ -2,7 +2,7 @@ import type { Activity } from "../agent";
 
 const base = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
 
-/** "Bash · npm test" → "$ npm test", "Edit · /a/b/api.ts" → "✎ api.ts", etc. */
+/** "Bash · npm test" → "$ npm test", "Edit · /a/b/api.ts" → "Editando api.ts", etc. */
 export function describeActivity(a: Pick<Activity, "tool" | "target">): string {
   const target = a.target?.trim() ?? "";
   switch (a.tool) {
@@ -12,7 +12,7 @@ export function describeActivity(a: Pick<Activity, "tool" | "target">): string {
     case "MultiEdit":
     case "Write":
     case "NotebookEdit":
-      return target ? `✎ ${base(target)}` : "Editando";
+      return target ? `Editando ${base(target)}` : "Editando";
     case "Read":
       return target ? `Leyendo ${base(target)}` : "Leyendo";
     case "Grep":

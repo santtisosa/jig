@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 
 import type { StatusKind } from "../lib/gitStatus";
 import { LABEL, LETTER } from "../lib/gitStatus";
+import { AsciiField } from "./Ascii";
 import "./primitives.css";
 
 interface IconButtonProps {
@@ -110,6 +111,8 @@ interface EmptyStateProps {
 export function EmptyState({ icon: Icon, title, children, tone = "neutral" }: EmptyStateProps) {
   return (
     <div className={`empty-state tone-${tone}`}>
+      {/* Un error se lee, no se decora. */}
+      {tone === "neutral" && <AsciiField cols={36} rows={4} className="empty-art" />}
       <Icon size={22} strokeWidth={1.5} aria-hidden />
       <p className="empty-title">{title}</p>
       {children && <div className="empty-body">{children}</div>}

@@ -124,6 +124,11 @@
   text-align: center;
   color: var(--text-3);
 }
+.empty-art {
+  margin-bottom: var(--s-1);
+  mask-image: radial-gradient(ellipse 50% 60% at 50% 50%, #000 20%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 50% 60% at 50% 50%, #000 20%, transparent 100%);
+}
 .empty-state.tone-error {
   color: var(--danger);
 }

@@ -34,7 +34,8 @@ export function AgentsNav({ projects }: { projects: Project[] }) {
           </span>
         )}
       </button>
-      {blocked.length > 0 && (
+      {/* Con la vista abierta ya están ahí, con más detalle: repetirlos acá no suma. */}
+      {blocked.length > 0 && !isActive && (
         <ul className="project-list agents-inbox">
           {blocked.map((p) => (
             <InboxRow key={p.name} project={p} state={stateOf(p.name)} />

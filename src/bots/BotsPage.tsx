@@ -9,6 +9,7 @@ import { BotEditor } from "./BotEditor";
 import { BotFace } from "./BotFace";
 import { BotMenu } from "./BotMenu";
 import { BotIcon, DEFAULT_BOT_ICON, TEMPLATE_ICONS } from "./icons";
+import { EmptyState } from "../ui/primitives";
 import { useBotFiles } from "./BotView";
 import { BOT_TEMPLATES, type BotTemplate } from "./templates";
 import "../settings/settings.css";
@@ -34,6 +35,13 @@ export function BotsPage() {
         </button>
       }
     >
+      {bots.length === 0 && (
+        <div className="card">
+          <EmptyState icon={Plus} title="Todavía no hay bots">
+            Un bot es un Claude con un rol fijo, siempre prendido. Creá el primero con «Nuevo bot».
+          </EmptyState>
+        </div>
+      )}
       <ul className="bot-cards">
         {bots.map((bot) => (
           <BotCard key={bot.name} bot={bot} />
@@ -67,7 +75,7 @@ function BotCard({ bot }: { bot: Project }) {
         </ul>
       )}
       <div className="bot-card-actions">
-        <button type="button" className="btn btn-primary is-small" onClick={() => openBot(bot.name, "work")}>
+        <button type="button" className="btn btn-ghost is-small" onClick={() => openBot(bot.name, "work")}>
           Abrir
         </button>
         <button type="button" className="btn btn-ghost is-small" onClick={() => openBot(bot.name, "activity")}>

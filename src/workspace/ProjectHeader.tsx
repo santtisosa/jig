@@ -5,37 +5,30 @@ import {
   CircleCheck,
   CircleDashed,
   CircleX,
-  FolderOpen,
   GitBranch,
   GitMerge,
   GitPullRequest,
   GitPullRequestDraft,
-  MessagesSquare,
-  ArchiveRestore,
   PanelLeftOpen,
   PanelRight,
-  RotateCw,
   TriangleAlert,
 } from "lucide-react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { openLink } from "../lib/openLink";
 
 import type { Project, RepoChanges } from "../api";
 import { useGit } from "../gitStore";
 import { PR_PENDING_TTL_MS, PR_TTL_MS, useGithub } from "../github";
-import { guardRestart } from "../lib/guardRestart";
 import { useVisiblePoll } from "../lib/useVisiblePoll";
 import { relativeTime } from "../lib/time";
-import { totals } from "../lib/gitStatus";
 import { tildify } from "../lib/paths";
 import { useProfile } from "../profile";
 import { useJig } from "../store";
 import { IconButton } from "../ui/primitives";
 import { ProjectDot } from "../sidebar/ProjectRow";
 import { BranchPicker } from "./BranchPicker";
-import { CheckpointPicker } from "./CheckpointPicker";
-import { ClaudeMeter, PortsPill } from "./HeaderIndicators";
-import { SessionPicker } from "./SessionPicker";
+import { ClaudeMeter } from "./HeaderIndicators";
+import { HeaderMenu } from "./HeaderMenu";
+import { HeaderState } from "./HeaderState";
 
 function BranchInfo({ project }: { project: Project }) {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
@@ -152,70 +145,11 @@ function PullRequestPill({ project }: { project: Project }) {
   );
 }
 
-function DiffTotals({ project }: { project: Project }) {
-  const repos = useGit((s) => s.byProject[project.name]?.repos);
-  if (!repos || repos.length === 0) return null;
-  const t = totals(repos);
-  if (t.files === 0) return <span className="header-clean">Sin cambios</span>;
-  return (
-    <span className="header-totals mono tabular" title={`${t.files} archivos cambiados`}>
-      <span className="plus">+{t.added}</span>
-      <span className="minus">−{t.removed}</span>
-    </span>
-  );
-}
-
-function SessionsButton({ project }: { project: Project }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const close = useCallback(() => setIsOpen(false), []);
-  return (
-    <span className="branch-anchor">
-      <IconButton
-        icon={MessagesSquare}
-        label="Conversaciones de Claude"
-        isActive={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
-      />
-      {isOpen && <SessionPicker project={project} onClose={close} />}
-    </span>
-  );
-}
-
-function CheckpointsButton({ project }: { project: Project }) {
-  const repos = useGit((s) => s.byProject[project.name]?.repos);
-  const [isOpen, setIsOpen] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const close = useCallback(() => setIsOpen(false), []);
-  // Varios repos (billing: monorepo + backend + frontend): se elige cuál; por defecto el que tiene cambios.
-  const repo = repos?.find((r) => r.root === chosen) ?? repos?.find((r) => r.files.length > 0) ?? repos?.[0];
-  if (!repo || !repos) return null;
-  return (
-    <span className="branch-anchor">
-      <IconButton
-        icon={ArchiveRestore}
-        label="Checkpoints (volver a antes de un turno de Claude)"
-        isActive={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
-      />
-      {isOpen && (
-        <CheckpointPicker
-          key={repo.root}
-          project={project}
-          repoRoot={repo.root}
-          repos={repos.map((r) => r.root)}
-          onChooseRepo={setChosen}
-          onClose={close}
-        />
-      )}
-    </span>
-  );
-}
-
+/** Nombre, rama, PR y qué hace el agente. Lo que se usa de a ratos vive en el menú ⋯. */
 export function ProjectHeader({ project }: { project: Project; groupColor?: string }) {
   const home = useProfile((s) => s.profile?.home ?? null);
   const layout = useJig((s) => s.layout);
   const setLayout = useJig((s) => s.setLayout);
-  const restartProject = useJig((s) => s.restartProject);
 
   return (
     <header className="project-header" data-tauri-drag-region>
@@ -230,30 +164,15 @@ export function ProjectHeader({ project }: { project: Project; groupColor?: stri
         </span>
       )}
       <ProjectDot project={project} />
-      <div className="header-title" data-tauri-drag-region>
-        <h1 className="truncate">{project.name}</h1>
-        <span className="header-path mono truncate" title={project.path}>
-          {tildify(project.path, home)}
-        </span>
-      </div>
+      <h1 className="header-name truncate" title={tildify(project.path, home)} data-tauri-drag-region>
+        {project.name}
+      </h1>
       <BranchInfo project={project} />
       <PullRequestPill project={project} />
-      <DiffTotals project={project} />
-      <PortsPill project={project} />
-      <ClaudeMeter project={project} />
+      <HeaderState project={project} />
       <div className="header-actions">
-        <SessionsButton project={project} />
-        <CheckpointsButton project={project} />
-        <IconButton
-          icon={FolderOpen}
-          label="Mostrar en Finder"
-          onClick={() => void revealItemInDir(project.path).catch(console.error)}
-        />
-        <IconButton
-          icon={RotateCw}
-          label="Relanzar las terminales"
-          onClick={() => guardRestart(project.name, () => restartProject(project.name))}
-        />
+        <ClaudeMeter project={project} />
+        <HeaderMenu project={project} />
         <IconButton
           icon={PanelRight}
           label={layout.isCodeOpen ? "Ocultar panel de código" : "Mostrar panel de código"}

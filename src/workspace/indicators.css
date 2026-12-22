@@ -106,9 +106,6 @@ button.header-pill[aria-expanded="true"] {
 }
 
 /* ── servidores locales ───────────────────────── */
-.ports-pill > svg {
-  color: var(--success);
-}
 .port-row {
   display: flex;
   align-items: center;

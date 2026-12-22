@@ -124,7 +124,7 @@ export function LaunchCard() {
   const launch = async () => {
     if (!project || !prompt.trim() || isBusy) return;
     if (!repoRoot) {
-      toast.error("Ese proyecto no es un repo de git", "El harness trabaja en una rama propia: necesita git.");
+      toast.error("Ese proyecto no es un repo de git", "Cada tarea trabaja en una rama propia: necesita git.");
       return;
     }
     const spec = {

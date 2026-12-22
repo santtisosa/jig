@@ -6,7 +6,7 @@ import { gutterMarks } from "./lineDiff";
 import { prGroups, prTransition, useGithub, withSiblings } from "../github";
 import { fileIconId, folderIconId } from "./fileIcons";
 import { fuzzyMatch, fuzzyRank } from "./fuzzy";
-import { buildStatusIndex, totals } from "./gitStatus";
+import { buildStatusIndex, pickCommitRepo, totals } from "./gitStatus";
 import { relative, tildify } from "./paths";
 import { portsOf } from "../ports";
 import { reviewPrompt } from "../code/review";
@@ -57,6 +57,16 @@ describe("gitStatus", () => {
       files: [file("src/a.rs", "M", 3, 1), file("src/new.rs", "?", 10, 0), file("x.png", "A", null, null)],
     },
   ];
+
+  it("el commit va al repo elegido, y si ese falla no salta a otro", () => {
+    const [b] = repos;
+    const a: RepoChanges = { ...b, root: "/p/web", files: [] };
+    expect(pickCommitRepo([a, b], null)).toBe(b); // el primero con cambios
+    const dirtyA = { ...a, files: b.files };
+    expect(pickCommitRepo([dirtyA, b], b.root)).toBe(b); // cambió otro repo: no se mueve
+    expect(pickCommitRepo([dirtyA, { ...b, error: "index.lock" }], b.root)).toBeUndefined();
+    expect(pickCommitRepo([dirtyA], b.root)).toBe(dirtyA); // el elegido quedó limpio
+  });
 
   it("propaga el estado más importante a las carpetas", () => {
     const index = buildStatusIndex(repos, "/p");
@@ -227,7 +237,7 @@ describe("uso de Claude", () => {
 describe("actividad del agente", () => {
   it("describe la herramienta en curso", () => {
     expect(describeActivity({ tool: "Bash", target: "npm test" })).toBe("$ npm test");
-    expect(describeActivity({ tool: "Edit", target: "/a/src/api.ts" })).toBe("✎ api.ts");
+    expect(describeActivity({ tool: "Edit", target: "/a/src/api.ts" })).toBe("Editando api.ts");
     expect(describeActivity({ tool: "mcp__context7__query_docs", target: null })).toBe("context7 · query docs");
     expect(describeActivity({ tool: "Raro", target: null })).toBe("Raro");
   });

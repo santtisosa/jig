@@ -79,9 +79,22 @@
   height: 24px;
   padding: 0 6px 0 10px;
   border-radius: var(--r-sm);
-  color: var(--text-4);
+  color: var(--text-3);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  font-weight: 500;
+  text-transform: lowercase;
+}
+/* La misma línea que SectionTitle: el título de sección de toda la app. */
+.group-header::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  height: 1px;
+  margin-left: 6px;
+  background: var(--line);
+}
+.group-header > :is(.state-glyph, .group-action) {
+  order: 2;
 }
 .group-header:hover,
 .group-header.is-active {
@@ -110,10 +123,11 @@
 }
 /* Bots: el título abre la página; agregar y plegar van a la derecha. */
 .group-open {
-  flex: 1;
+  flex: none;
   height: 100%;
   color: inherit;
   font: inherit;
+  text-transform: inherit;
   text-align: left;
 }
 .group-action {

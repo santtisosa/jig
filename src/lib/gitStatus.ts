@@ -72,6 +72,17 @@ export function buildStatusIndex(repos: readonly RepoChanges[], projectRoot: str
   return { files, dirs };
 }
 
+/**
+ * El repo de la caja de commit: el elegido o, si no hay, el primero con cambios. Si el elegido
+ * no se puede leer no hay caja: saltar a otro haría commitear donde no era.
+ */
+export function pickCommitRepo(active: readonly RepoChanges[], chosen: string | null): RepoChanges | undefined {
+  const mine = active.find((r) => r.root === chosen);
+  if (mine) return mine.error ? undefined : mine;
+  const usable = active.filter((r) => !r.error);
+  return usable.find((r) => r.files.length > 0) ?? usable[0];
+}
+
 export interface Totals {
   files: number;
   added: number;

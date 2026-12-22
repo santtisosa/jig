@@ -483,11 +483,13 @@ function setReason(project: string, text: string | null): void {
 /** Hora (en segundos, la del hook) del último evento de cada proyecto. */
 const lastEventAt = new Map<string, number>();
 
-/** "Permiso: $ npm publish", "Permiso: ✎ api.ts"; una pregunta de Claude va con sus palabras. */
+/** "Permiso: $ npm publish", "Permiso: Editar api.ts"; una pregunta de Claude va con sus palabras. */
 function requestText(tool: string | null | undefined, target: string | null): string {
   if (tool === "AskUserQuestion") return target ?? "Claude te hizo una pregunta";
   if (tool === "ExitPlanMode") return `${PERMISSION_PREFIX}empezar con el plan`;
-  return `${PERMISSION_PREFIX}${tool ? describeActivity({ tool, target }) : "Claude necesita uno"}`;
+  // Lo que pide permiso todavía no pasó: "Editar api.ts", no "Editando api.ts".
+  const asked = tool ? describeActivity({ tool, target }).replace(/^Editando\b/, "Editar").replace(/^Leyendo\b/, "Leer") : "Claude necesita uno";
+  return `${PERMISSION_PREFIX}${asked}`;
 }
 
 /** Tipos de error de `StopFailure` (documentación de hooks de Claude Code). */

@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup } from "motion/react";
 import { errorText, harnessDone, type HarnessRun } from "../api";
 import { useNow } from "../lib/time";
 import { KeyBar, type KeyHint } from "../ui/primitives";
+import { SectionTitle } from "../ui/SectionTitle";
 import { toast } from "../ui/toast";
 import { Stat, ViewShell } from "../views/ViewShell";
 import { AutomationsCard } from "./AutomationsCard";
@@ -88,7 +89,7 @@ export function HarnessView() {
 
   return (
     <ViewShell
-      title="Harness"
+      title="Tareas"
       pattern="waves"
       subtitle="Agentes que trabajan solos, cada uno en su rama y con presupuesto. Vos revisás y decidís."
       footer={<KeyBar hint={selected ? selected.title : "Elegí una tarea con ↑↓"} keys={keyHints} />}
@@ -123,10 +124,7 @@ export function HarnessView() {
                   className="harness-column"
                   aria-label={col.title}
                 >
-                  <h2 className="harness-column-title">
-                    {col.title}
-                    <span className="tabular">{items.length}</span>
-                  </h2>
+                  <SectionTitle count={items.length}>{col.title}</SectionTitle>
                   {items.length === 0 && (
                     <p className="harness-empty">
                       ┊ {watchError ? `No pude leer las tareas: ${watchError}` : isReady ? col.empty : "Cargando…"}

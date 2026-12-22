@@ -207,11 +207,21 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
   height: 28px;
   padding: 0 var(--s-3);
+  border-radius: var(--r-md);
   color: var(--text-2);
   font-size: var(--text-sm);
   font-weight: 500;
+}
+.repo-header:hover {
+  background: var(--hovered);
+}
+/* El repo de la caja de commit. */
+.repo-header.is-on {
+  background: var(--wash-2);
+  color: var(--text-1);
 }
 .repo-header svg {
   color: var(--accent-text);
@@ -691,13 +701,38 @@
 }
 
 /* ── control de versiones ───────────────────────── */
+/* Al pie de la lista: mensaje y sincronizar en una línea; los botones de commit salen al escribir. */
 .commit-box {
+  flex: none;
   display: grid;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3) var(--s-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--s-2);
+  padding: 6px var(--s-3);
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+}
+.commit-repo {
+  grid-column: 1 / -1;
+  color: var(--text-3);
+  font-size: var(--text-xs);
 }
 .commit-input {
   position: relative;
+  display: flex;
+}
+.commit-sync {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.commit-repo ~ .commit-sync {
+  grid-row: 2;
+}
+/* Solo con texto: atarlo al foco movería ✦ y ↑↓ bajo el clic al perderlo. */
+.commit-box:not(.has-text) .commit-actions {
+  display: none;
 }
 .commit-input textarea {
   width: 100%;
@@ -742,12 +777,16 @@
   color: var(--text-4);
 }
 .commit-actions {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: var(--s-2);
 }
 .commit-spacer {
   flex: 1;
+}
+.file-group > .section-title {
+  padding: 0 var(--s-3);
 }
 .commit-btn {
   min-width: 96px;
@@ -758,16 +797,6 @@
 }
 .file-group + .file-group {
   margin-top: var(--s-1);
-}
-.group-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 var(--s-3);
-  color: var(--text-3);
-  font-size: var(--text-xs);
-  font-weight: 500;
 }
 .group-label-action {
   margin-left: auto;
@@ -780,6 +809,13 @@
 .file-group:hover .group-label-action,
 .group-label-action:focus-visible {
   opacity: 1;
+}
+/* Escondido no deja un hueco en la línea del título; con el teclado se sigue alcanzando. */
+.section-title .group-label-action {
+  margin: 0;
+}
+.file-group:not(:hover) .section-title .group-label-action:not(:focus-visible) {
+  position: absolute;
 }
 .group-label-action:hover {
   background: var(--surface-2);
@@ -889,7 +925,7 @@
   align-self: flex-start;
   margin: var(--s-2) var(--s-3) var(--s-1);
 }
-.changes-panel > :last-child {
+.changes-panel > :is(.changes, .empty-state) {
   flex: 1;
   min-height: 0;
 }

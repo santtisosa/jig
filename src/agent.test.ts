@@ -117,6 +117,9 @@ describe("estado real de Claude", () => {
     handleBridgeMsg(event(50, "prompt"));
     handleBridgeMsg(permission(50));
     expect(getState().reason.s0).toBe("Permiso: $ npm publish");
+    // Todavía no lo hizo: va en infinitivo.
+    handleBridgeMsg({ ...permission(50), tool: "Edit", message: "/a/src/api.ts" } as BridgeMsg);
+    expect(getState().reason.s0).toBe("Permiso: Editar api.ts");
     acknowledge("s0");
     expect(needOf(getState().status.s0, getState().reason.s0)).toBe("permission");
     // La herramienta que lo pidió arrancó antes: no significa que lo contestaste.

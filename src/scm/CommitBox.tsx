@@ -11,12 +11,19 @@ const drafts = new Map<string, string>();
 interface CommitBoxProps {
   project: Project;
   repo: RepoChanges;
+  /** Con varios repos, de cuál es este commit. */
+  repoName?: string;
+  /** Se enfocó o se tocó algo de la caja. */
+  onUse: () => void;
 }
+
+/** La caja mide una línea y crece con el mensaje hasta acá. */
+const MAX_ROWS = 6;
 
 type Busy = "commit" | "push" | "pull" | "ai" | null;
 
 /** Caja de commit estilo VS Code: mensaje, ✦ generar con Claude, commit (y push), pull/push. */
-export function CommitBox({ project, repo }: CommitBoxProps) {
+export function CommitBox({ project, repo, repoName, onUse }: CommitBoxProps) {
   // Varias pestañas comparten el repo de monorepo: cada una tiene su borrador.
   const draftKey = `${project.path}|${repo.root}`;
   // Proyecto = subcarpeta del repo: commit y mensaje solo de esa carpeta.
@@ -107,7 +114,9 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
   const Spinner = <LoaderCircle size={14} strokeWidth={2} className="spin" aria-hidden />;
 
   return (
-    <div className="commit-box">
+    // El puntero también: en macOS un clic no le da foco a un botón.
+    <div className={`commit-box ${message ? "has-text" : ""}`} onFocus={onUse} onPointerDown={onUse}>
+      {repoName && <span className="commit-repo mono truncate">{repoName}</span>}
       <div className="commit-input">
         <textarea
           value={message}
@@ -124,7 +133,7 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
               : "Mensaje de commit (se commitea todo)"
           }
           aria-label="Mensaje de commit"
-          rows={message.includes("\n") ? 4 : 2}
+          rows={Math.min(MAX_ROWS, message.split("\n").length)}
           spellCheck={false}
         />
         <button
@@ -146,7 +155,8 @@ export function CommitBox({ project, repo }: CommitBoxProps) {
         <button type="button" className="btn btn-ghost" disabled={!canCommit} onClick={() => void commit(true)} title="⌘⇧↵">
           Commit y push
         </button>
-        <span className="commit-spacer" />
+      </div>
+      <div className="commit-sync">
         <button
           type="button"
           className="btn btn-ghost is-small"

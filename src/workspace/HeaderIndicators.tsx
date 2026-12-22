@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Camera, Copy, ExternalLink, Gauge, Globe, Radio, Square } from "lucide-react";
+import { Camera, Copy, ExternalLink, Gauge, Globe, Square } from "lucide-react";
 import { openLink } from "../lib/openLink";
 
 import { errorText, killPort, portScreenshot, type ListeningPort, type Project } from "../api";
 import { askClaude } from "../lib/askClaude";
 import { freshLimits, useAgent } from "../agent";
 import { parseInstant, relativeTime, useNow } from "../lib/time";
-import { portsOf, usePorts, useTunnels } from "../ports";
+import { usePorts, useTunnels } from "../ports";
 import { Spinner } from "../ui/primitives";
 import { Popover } from "../ui/Popover";
 import { toast } from "../ui/toast";
@@ -99,11 +99,10 @@ export function ClaudeMeter({ project }: { project: Project }) {
           className={`header-pill meter-pill is-${levelOf(pct)}`}
           aria-expanded={isOpen}
           onClick={toggle}
-          title="Contexto y costo de esta conversación de Claude"
+          title={`Contexto usado${meter.costUsd ? ` · ${money(meter.costUsd)}` : ""} — clic para ver el detalle`}
         >
           {pct != null ? <Ring pct={pct} /> : <Gauge size={13} strokeWidth={1.75} aria-hidden />}
-          <span className="tabular">{pct != null ? `${Math.round(pct)}%` : (meter.model ?? "Claude")}</span>
-          {meter.costUsd != null && meter.costUsd > 0 && <span className="tabular dim">{money(meter.costUsd)}</span>}
+          <span className="tabular">{pct != null ? `ctx ${Math.round(pct)}%` : (meter.model ?? "Claude")}</span>
         </button>
       )}
     >
@@ -258,46 +257,5 @@ export function PortRow({ port, project }: { port: ListeningPort; project?: Proj
         {isConfirming ? "¿Cortar?" : "Detener"}
       </button>
     </div>
-  );
-}
-
-/** Dev servers del proyecto escuchando ahora (sale sola cuando no hay ninguno). */
-export function PortsPill({ project }: { project: Project }) {
-  const all = usePorts((s) => s.all);
-  const ports = portsOf(all, project.path);
-  if (ports.length === 0) return null;
-  const first = ports[0];
-  return (
-    <Popover
-      label="Servidores locales"
-      align="right"
-      width={380}
-      trigger={({ isOpen, toggle }) => (
-        <button
-          type="button"
-          className="header-pill ports-pill"
-          aria-expanded={isOpen}
-          onClick={toggle}
-          title={ports.map((p) => `:${p.port} ${p.command}`).join("\n")}
-        >
-          <Radio size={13} strokeWidth={1.75} aria-hidden />
-          <span className="mono">:{first.port}</span>
-          {ports.length > 1 && <span className="dim tabular">+{ports.length - 1}</span>}
-        </button>
-      )}
-    >
-      {() => (
-        <>
-          <div className="popover-head">
-            <h3>Servidores locales</h3>
-          </div>
-          <div className="popover-body">
-            {ports.map((p) => (
-              <PortRow key={`${p.pid}:${p.port}`} port={p} project={project} />
-            ))}
-          </div>
-        </>
-      )}
-    </Popover>
   );
 }

@@ -6,6 +6,7 @@ import { freshLimits, useAgent } from "../agent";
 import { useAgentStates, type AgentState } from "../agentState";
 import { parseInstant, relativeTime, shortAgo, useNow } from "../lib/time";
 import { useJig } from "../store";
+import { SectionTitle } from "../ui/SectionTitle";
 import { ViewShell } from "../views/ViewShell";
 import { AgentGlyph } from "./AgentGlyph";
 import { AgentRow } from "./AgentRow";
@@ -88,10 +89,9 @@ function BackgroundAgents() {
 
   return (
     <section>
-      <h2 className="agent-group-title" title="Sesiones en segundo plano: claude --bg y la vista de agentes de Claude Code">
+      <SectionTitle count={agents?.length || undefined} title="Sesiones en segundo plano: claude --bg y la vista de agentes de Claude Code">
         Fuera de Jig
-        {agents && agents.length > 0 && <span className="tabular">{agents.length}</span>}
-      </h2>
+      </SectionTitle>
       {error && <p className="agents-note">{error}</p>}
       {!agents && !error && <p className="agents-note">Buscando sesiones…</p>}
       {agents?.length === 0 && <p className="agents-note">No hay sesiones en segundo plano.</p>}
@@ -157,10 +157,7 @@ export function AgentsView() {
             if (members.length === 0) return null;
             return (
               <section key={title}>
-                <h2 className="agent-group-title">
-                  {title}
-                  <span className="tabular">{members.length}</span>
-                </h2>
+                <SectionTitle count={members.length}>{title}</SectionTitle>
                 <ul className="agent-list">
                   <AnimatePresence initial={false}>
                     {members.map(({ project, state }) => (

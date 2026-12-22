@@ -4,11 +4,12 @@ import { Check, CircleAlert, CircleCheck, FolderGit2, GitBranch, GitCompareArrow
 import { errorText, gitDiscard, gitStage, gitUnstage, type FileChange, type Project, type RepoChanges } from "../api";
 import { useGit } from "../gitStore";
 import { FileIcon } from "../lib/fileIcons";
-import { kindOf, totals } from "../lib/gitStatus";
+import { kindOf, pickCommitRepo, totals } from "../lib/gitStatus";
 import { basename, dirname, relative } from "../lib/paths";
 import { CommitBox } from "../scm/CommitBox";
 import { tabsOf, useJig } from "../store";
 import { EmptyState, StatusLetter } from "../ui/primitives";
+import { SectionTitle } from "../ui/SectionTitle";
 import { toast } from "../ui/toast";
 import { isViewed, sideOf, stagedOf, unstagedOf, useViewed } from "./viewed";
 
@@ -152,13 +153,16 @@ function FileGroup({ project, repo, files, isStaged }: FileGroupProps) {
       .finally(() => refresh(project));
   return (
     <div className="file-group">
-      <div className="group-label">
-        <span>{isStaged ? "En stage" : "Cambios"}</span>
-        <span className="tabular">{files.length}</span>
-        <button type="button" className="group-label-action" onClick={toggleAll}>
-          {isStaged ? "Sacar todo" : "Stagear todo"}
-        </button>
-      </div>
+      <SectionTitle
+        count={files.length}
+        action={
+          <button type="button" className="group-label-action" onClick={toggleAll}>
+            {isStaged ? "Sacar todo" : "Stagear todo"}
+          </button>
+        }
+      >
+        {isStaged ? "En stage" : "Cambios"}
+      </SectionTitle>
       <div role="list">
         {files.map((f) => (
           <ChangeRow key={`${isStaged}:${f.path}`} project={project} repo={repo} change={f} isStagedGroup={isStaged} />
@@ -168,9 +172,21 @@ function FileGroup({ project, repo, files, isStaged }: FileGroupProps) {
   );
 }
 
-function RepoSection({ project, repo, isOnly }: { project: Project; repo: RepoChanges; isOnly: boolean }) {
+const repoName = (project: Project, repo: RepoChanges): string =>
+  repo.root === project.path ? project.name : relative(repo.root, project.path) || basename(repo.root);
+
+interface RepoSectionProps {
+  project: Project;
+  repo: RepoChanges;
+  isOnly: boolean;
+  /** Es el repo de la caja de commit de abajo. */
+  isCommitting: boolean;
+  onChoose: () => void;
+}
+
+function RepoSection({ project, repo, isOnly, isCommitting, onChoose }: RepoSectionProps) {
   const t = totals([repo]);
-  const name = repo.root === project.path ? project.name : relative(repo.root, project.path) || basename(repo.root);
+  const name = repoName(project, repo);
   // Un archivo con partes en stage y partes sin stagear aparece en los dos grupos (como en VS Code).
   const staged = stagedOf(repo);
   const unstaged = unstagedOf(repo);
@@ -189,7 +205,13 @@ function RepoSection({ project, repo, isOnly }: { project: Project; repo: RepoCh
   return (
     <section className="repo-section">
       {!isOnly && (
-        <header className="repo-header">
+        <button
+          type="button"
+          className={`repo-header ${isCommitting ? "is-on" : ""}`}
+          aria-pressed={isCommitting}
+          title={isCommitting ? "El commit de abajo es de este repo" : "Commitear en este repo"}
+          onClick={onChoose}
+        >
           <FolderGit2 size={14} strokeWidth={1.75} aria-hidden />
           <span className="repo-name truncate">{name}</span>
           <span className="repo-branch mono truncate">
@@ -197,9 +219,8 @@ function RepoSection({ project, repo, isOnly }: { project: Project; repo: RepoCh
             {repo.branch.head ?? "HEAD separado"}
           </span>
           <span className="repo-count tabular">{t.files || ""}</span>
-        </header>
+        </button>
       )}
-      <CommitBox project={project} repo={repo} />
       <FileGroup project={project} repo={repo} files={staged} isStaged />
       <FileGroup project={project} repo={repo} files={unstaged} isStaged={false} />
     </section>
@@ -225,6 +246,7 @@ export function ChangesView({ project }: { project: Project }) {
   const state = useGit((s) => s.byProject[project.name]);
   const refresh = useGit((s) => s.refresh);
   const seen = useViewed((s) => s.seen);
+  const [chosenRepo, setChosenRepo] = useState<string | null>(null);
   useEffect(() => {
     if (!state) refresh(project);
   }, [state, project, refresh]);
@@ -260,37 +282,58 @@ export function ChangesView({ project }: { project: Project }) {
       </EmptyState>
     );
   }
+  const commitRepo = pickCommitRepo(active, chosenRepo);
   return (
-    <div className="changes" onKeyDown={(e) => onListKey(e, files)}>
-      {state.error && (
-        <p className="changes-alert" role="alert">
-          <CircleAlert size={14} strokeWidth={1.75} aria-hidden />
-          <span>
-            <strong>No pude actualizar los cambios.</strong> Puede que falten los últimos. {state.error}
-          </span>
-        </p>
-      )}
-      <div className="changes-summary">
-        <span>
-          {t.files} {t.files === 1 ? "archivo" : "archivos"}
-          {seenCount > 0 && (
-            <span className="seen-count tabular" title="V marca como visto el archivo elegido en la lista">
-              {seenCount === files.length ? "todos vistos" : `${seenCount} de ${files.length} vistos`}
+    <>
+      <div className="changes" onKeyDown={(e) => onListKey(e, files)}>
+        {state.error && (
+          <p className="changes-alert" role="alert">
+            <CircleAlert size={14} strokeWidth={1.75} aria-hidden />
+            <span>
+              <strong>No pude actualizar los cambios.</strong> Puede que falten los últimos. {state.error}
             </span>
-          )}
-        </span>
-        <span className="mono tabular">
-          <span className="plus">+{t.added}</span> <span className="minus">−{t.removed}</span>
-        </span>
+          </p>
+        )}
+        <div className="changes-summary">
+          <span>
+            {t.files} {t.files === 1 ? "archivo" : "archivos"}
+            {seenCount > 0 && (
+              <span className="seen-count tabular" title="V marca como visto el archivo elegido en la lista">
+                {seenCount === files.length ? "todos vistos" : `${seenCount} de ${files.length} vistos`}
+              </span>
+            )}
+          </span>
+          <span className="mono tabular">
+            <span className="plus">+{t.added}</span> <span className="minus">−{t.removed}</span>
+          </span>
+        </div>
+        {active.map((repo) => (
+          <RepoSection
+            key={repo.root}
+            project={project}
+            repo={repo}
+            isOnly={repos.length === 1}
+            isCommitting={repo === commitRepo}
+            onChoose={() => setChosenRepo(repo.root)}
+          />
+        ))}
+        {clean > 0 && (
+          <p className="repo-clean">
+            {clean} {clean === 1 ? "repo más, sin cambios" : "repos más, sin cambios"}
+          </p>
+        )}
       </div>
-      {active.map((repo) => (
-        <RepoSection key={repo.root} project={project} repo={repo} isOnly={repos.length === 1} />
-      ))}
-      {clean > 0 && (
-        <p className="repo-clean">
-          {clean} {clean === 1 ? "repo más, sin cambios" : "repos más, sin cambios"}
-        </p>
+      {/* Al pie: primero se revisa, después se commitea. Con `key`, cada repo tiene su mensaje. */}
+      {commitRepo && (
+        <CommitBox
+          key={commitRepo.root}
+          project={project}
+          repo={commitRepo}
+          repoName={repos.length > 1 ? repoName(project, commitRepo) : undefined}
+          // Al usarla queda fija: que un agente edite en otro repo no la cambia mientras escribís.
+          onUse={() => setChosenRepo(commitRepo.root)}
+        />
       )}
-    </div>
+    </>
   );
 }

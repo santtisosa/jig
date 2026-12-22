@@ -38,7 +38,7 @@ function ViewNav({ projects }: { projects: Project[] }) {
   }> = [
     {
       id: "harness",
-      label: "Harness",
+      label: "Tareas",
       icon: Workflow,
       badge:
         harnessReview > 0 ? (

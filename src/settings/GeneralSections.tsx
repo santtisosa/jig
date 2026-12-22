@@ -279,9 +279,9 @@ const SHORTCUTS: Array<[string, string]> = [
   ["⌘L", "Escribirle a Claude en el compositor (@archivos, varias líneas)"],
   ["⌘F", "Buscar en la terminal"],
   ["⌘⇧A", "Agentes: en qué está cada Claude"],
-  ["⌘⇧H", "Harness: tareas para agentes que trabajan solos"],
+  ["⌘⇧H", "Tareas: agentes que trabajan solos en segundo plano"],
   ["⌘⇧U", "Uso de Claude: tokens, costo, modelos y skills"],
-  ["⌘↵", "Lanzar la tarea (en Harness)"],
+  ["⌘↵", "Lanzar la tarea (en Tareas)"],
   ["⌘,", "Abrir ajustes"],
   ["esc", "Cerrar la búsqueda o volver de ajustes y vistas"],
 ];

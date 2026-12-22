@@ -200,7 +200,7 @@ function buildActions(active: Project | undefined): Item[] {
   const s = useJig.getState();
   const actions: Array<Omit<Item, "section" | "haystack" | "leading"> & { icon: LucideIcon }> = [
     { id: "a:agents", label: "Ver en qué está cada agente", shortcut: "⌘⇧A", icon: Activity, run: () => s.openView("agents") },
-    { id: "a:harness", label: "Harness: tareas para agentes", shortcut: "⌘⇧H", icon: Workflow, run: () => s.openView("harness") },
+    { id: "a:harness", label: "Tareas: agentes en segundo plano", shortcut: "⌘⇧H", icon: Workflow, run: () => s.openView("harness") },
     { id: "a:claude", label: "Uso de Claude: tokens, costo y skills", shortcut: "⌘⇧U", icon: Sparkles, run: () => s.openView("claude") },
     { id: "a:settings", label: "Abrir ajustes", shortcut: "⌘,", icon: Settings, run: () => s.openSettings() },
     { id: "a:profile", label: "Ver perfil", icon: User, run: () => s.openSettings("profile") },
