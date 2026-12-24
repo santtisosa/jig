@@ -54,7 +54,7 @@ export function needText(reason: string | null | undefined): string {
   return permission ? `Usar ${permission[1]}` : reason;
 }
 
-/** Turno en curso sin herramienta: con hooks es pensar de verdad; sin hooks solo se ve salida. */
+/** Turno en curso sin herramienta: con hooks es pensar de verdad; sin hooks no se sabe en qué anda. */
 export function idleWorkLabel(isHooked: boolean): string {
-  return isHooked ? "Pensando…" : "Con actividad";
+  return isHooked ? "Pensando…" : "Trabajando";
 }

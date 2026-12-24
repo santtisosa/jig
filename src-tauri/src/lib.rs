@@ -109,6 +109,7 @@ pub fn run() {
             pty::pty_flow,
             pty::pty_kill,
             herdr::herdr_stop_all,
+            herdr::herdr_statuses,
             claude_bridge::bridge_replay,
             herdr::herdr_prune,
             pty::pty_foreground,

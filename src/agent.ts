@@ -7,7 +7,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 
 import { needOf } from "./agentState";
-import { checkpointCreate, errorText } from "./api";
+import { checkpointCreate, errorText, type HerdrStatus } from "./api";
 import { isGitPush, watchCiAfterPush } from "./ciWatch";
 import { useGit } from "./gitStore";
 import { describeActivity, PERMISSION_PREFIX } from "./lib/activity";
@@ -26,6 +26,8 @@ export type AgentStatus = "idle" | "working" | "waiting" | "attention";
 const QUIET_MS = 2500;
 /** Ráfagas más cortas que esto (eco del teclado, redibujos) no cuentan como trabajo. */
 const MIN_WORK_MS = 4000;
+/** Claude espera algo y no se sabe qué. */
+const GENERIC_ASK = "Claude te está esperando.";
 
 /** Lo que el statusLine de Claude informa de cada proyecto (vía el puente de Jig). */
 export interface ClaudeMeter {
@@ -119,6 +121,8 @@ interface AgentState {
   lastInterrupt: Record<string, number>;
   /** Por qué falló el último turno (límite de uso, error de la API…), hasta que empiece otro. */
   failure: Record<string, string>;
+  /** Lo último que dijo herdr de cada Claude. Sin entrada = herdr no sabe. */
+  herdr: Record<string, HerdrStatus>;
   setStatus: (project: string, status: AgentStatus) => void;
 }
 
@@ -135,6 +139,7 @@ export const useAgent = create<AgentState>()((set) => ({
   since: {},
   lastInterrupt: {},
   failure: {},
+  herdr: {},
   setStatus: (project, status) =>
     set((s) =>
       s.status[project] === status
@@ -164,13 +169,14 @@ function isWatched(project: string): boolean {
   return shownTerminal(useJig.getState()) === project && document.hasFocus();
 }
 
-function finish(project: string): void {
+/** `quietMs`: cuánto silencio se esperó para darlo por terminado; ese rato no fue trabajo. */
+function finish(project: string, quietMs = QUIET_MS): void {
   quietTimers.delete(project);
   const startedAt = workStarted.get(project) ?? Date.now();
   workStarted.delete(project);
   const { prefs } = useJig.getState();
   const isWatching = isWatched(project);
-  const didRealWork = Date.now() - startedAt - QUIET_MS >= MIN_WORK_MS;
+  const didRealWork = Date.now() - startedAt - quietMs >= MIN_WORK_MS;
   if (didRealWork) {
     useAgent.setState((s) => ({ lastTurnEnd: { ...s.lastTurnEnd, [project]: Date.now() } }));
   }
@@ -295,9 +301,10 @@ export function reportScreen(project: string, title: string | null): void {
     clearTimeout(silenceTimers.get(project));
     silenceTimers.delete(project);
     // Si Claude ya dijo qué pide ("Bash · npm publish"), eso dice más que el título del diálogo.
-    if (!useAgent.getState().reason[project]) setReason(project, title || null);
+    const { [project]: known } = useAgent.getState().reason;
+    if (!known || (known === GENERIC_ASK && title)) setReason(project, title || null);
     if (status !== "waiting") useAgent.getState().setStatus(project, "waiting");
-    notifyAsk(project, useAgent.getState().reason[project] ?? "Claude te está esperando.");
+    notifyAsk(project, useAgent.getState().reason[project] ?? GENERIC_ASK);
     return;
   }
   if (status === "waiting") resumeAfterAnswer(project);
@@ -311,7 +318,58 @@ function resumeAfterAnswer(project: string): void {
   // Rechazarlo corta el turno, y un Claude viejo no avisa: sin salida, el reloj lo descubre.
   if (!isMidTurn) return;
   if (hooked.has(project)) watchSilence(project);
-  else quietTimers.set(project, setTimeout(() => finish(project), QUIET_MS));
+  // Con herdr no se adivina: lo dice su próxima lectura.
+  else if (!useAgent.getState().herdr[project]) quietTimers.set(project, setTimeout(() => finish(project), QUIET_MS));
+}
+
+/**
+ * Lo último que herdr supo de cada proyecto. Sobrevive a una consulta sin dato: así un hueco en
+ * pleno turno no se confunde con la primera lectura al abrir Jig, que no avisa.
+ */
+const lastHerdr = new Map<string, HerdrStatus>();
+
+/**
+ * Lo que herdr lee en la pantalla de un Claude que no manda avisos (los que restaura al
+ * reiniciar). Llega en cada consulta, cambie o no; `null` = herdr no sabe. Con hooks no se
+ * usa: dicen lo mismo con más detalle.
+ */
+export function reportHerdr(project: string, seen: HerdrStatus | null): void {
+  const { [project]: before } = useAgent.getState().herdr;
+  if (seen !== (before ?? null)) {
+    useAgent.setState((s) => ({ herdr: seen ? { ...s.herdr, [project]: seen } : without(s.herdr, project) }));
+  }
+  const last = lastHerdr.get(project);
+  if (seen) lastHerdr.set(project, seen);
+  if (hooked.has(project)) return;
+  const { status, setStatus } = useAgent.getState();
+  // Con un diálogo en pantalla manda reportScreen, que además sabe qué pregunta.
+  if (status[project] === "waiting") return;
+  if (seen === "blocked") {
+    clearTimeout(quietTimers.get(project));
+    // Recién abierto Jig, o si ya preguntaba antes de un hueco, no es una novedad: no notifica.
+    if (!before && (!last || last === "blocked")) askNotified.add(project);
+    needsYou(project, null, false);
+    return;
+  }
+  // Dejó de preguntar.
+  if (isAsking(project)) resumeAfterAnswer(project);
+  if (!seen) {
+    // Se perdió el dato en pleno turno: se vuelve a adivinar por la salida.
+    if (before && workStarted.has(project)) reportActivity(project);
+    return;
+  }
+  clearTimeout(quietTimers.get(project));
+  quietTimers.delete(project);
+  if (seen === "working") {
+    if (!workStarted.has(project)) workStarted.set(project, Date.now());
+    setStatus(project, "working");
+    return;
+  }
+  // `idle` o `done`: si venía trabajando, terminó el turno. En la primera lectura lo que hay es
+  // una sospecha por los redibujos del arranque, no un turno.
+  if (last && workStarted.has(project)) return finish(project, 0);
+  workStarted.delete(project);
+  if (status[project] === "working") setStatus(project, "idle");
 }
 
 /** La terminal principal de `project` recibió salida. */
@@ -323,6 +381,8 @@ export function reportActivity(project: string): void {
     if (useAgent.getState().status[project] === "working") watchSilence(project);
     return;
   }
+  // herdr lee el estado en la pantalla: no hace falta adivinarlo por la salida.
+  if (useAgent.getState().herdr[project]) return;
   const isEcho = Date.now() - (lastInput.get(project) ?? 0) < ECHO_WINDOW_MS;
   if (isEcho && !workStarted.has(project)) return;
   if (!workStarted.has(project)) workStarted.set(project, Date.now());
@@ -342,13 +402,14 @@ export function resetAgent(project: string): void {
   clearTurn(project);
   setHooked(project, false);
   typed.delete(project);
+  lastHerdr.delete(project);
   lastEventAt.delete(project);
   clearTimeout(silenceTimers.get(project));
   silenceTimers.delete(project);
   useAgent.setState((s) => {
     const { [project]: _meter, ...meter } = s.meter;
     const { [project]: _reason, ...reason } = s.reason;
-    return { meter, reason, failure: without(s.failure, project) };
+    return { meter, reason, failure: without(s.failure, project), herdr: without(s.herdr, project) };
   });
   askNotified.delete(project);
   clearTimeout(quietTimers.get(project));
@@ -364,6 +425,8 @@ export function renameAgent(from: string, to: string): void {
   const startedAt = workStarted.get(from);
   for (const [pty, project] of ptyProject) if (project === from) ptyProject.set(pty, to);
   if (hooked.has(from)) setHooked(to, true);
+  const seen = lastHerdr.get(from);
+  if (seen) lastHerdr.set(to, seen);
   resetAgent(from);
   if (startedAt !== undefined) workStarted.set(to, startedAt);
   if (oldReason) setReason(to, oldReason);
@@ -407,6 +470,9 @@ function setHooked(project: string, isOn: boolean): void {
   if (isOn) hooked.add(project);
   else hooked.delete(project);
   useAgent.setState((s) => ({ live: { ...s.live, [project]: isOn } }));
+  // Hasta acá lo dijo herdr, y desde ahora no se lo escucha: un «Trabajando» suyo no queda pegado.
+  const { herdr, status } = useAgent.getState();
+  if (isOn && herdr[project] && status[project] === "working") watchSilence(project);
 }
 
 /** Proyecto (o bot) cuya terminal principal es `pty`. */
@@ -511,7 +577,7 @@ const FAILURES: Record<string, string> = {
  * notificación (y el aviso de los 6 s no repite la del permiso que ya se avisó).
  */
 function needsYou(project: string, message: string | null, isExact: boolean): void {
-  const text = message ?? "Claude te está esperando.";
+  const text = message ?? GENERIC_ASK;
   // El permiso dice qué quiere hacer; el aviso genérico de después no lo pisa.
   if (isExact || !useAgent.getState().reason[project]) setReason(project, text);
   // Con el diálogo a la vista ya es "waiting", que se apaga solo al contestarlo en la pantalla.
@@ -545,7 +611,12 @@ function onEvent(project: string, msg: Extract<BridgeMsg, { kind: "event" }>, is
     return;
   }
   setHooked(project, true);
-  if (event === "start") return;
+  if (event === "start") {
+    // Lo que preguntaba según herdr era de antes de esta sesión (ej. confiar en la carpeta).
+    const { herdr, status } = useAgent.getState();
+    if (herdr[project] && status[project] !== "waiting" && isAsking(project)) resumeAfterAnswer(project);
+    return;
+  }
   const isRequest = event === "permission" || event === "notification";
   // Repetido al abrir Jig, un permiso pudo contestarse: es un turno sin terminar. Si sigue
   // pendiente lo ve reportScreen; si no hay nadie trabajando, lo descubre el reloj de silencio.

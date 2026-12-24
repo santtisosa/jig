@@ -8,6 +8,7 @@
 //! La CLI responde una línea JSON (o nada, en comandos como `pane run`); los errores vienen
 //! como `{"error":{code,message}}` por stdout o stderr, a veces con exit 0: se leen del JSON.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -18,6 +19,8 @@ use serde_json::Value;
 const SESSION: &str = "jig";
 /// Prefijo de las etiquetas: un workspace sin él no es de Jig y no se toca.
 const LABEL_PREFIX: &str = "jig:";
+/// Final del `key` de la terminal principal de un proyecto (`MAIN_PANE` en splitLayout.ts).
+const MAIN_SUFFIX: &str = "/main";
 /// Ids de `JIG_PTY` para paneles de herdr: lejos de los de una ejecución (1, 2, 3…).
 const STABLE_ID_BASE: u32 = 1_000_000;
 const STABLE_ID_SPAN: u32 = 1_000_000_000;
@@ -277,6 +280,40 @@ fn sessions_of(workspaces: &Value, agents: &Value, project: &str) -> Vec<String>
         .collect()
 }
 
+/// Estado de Claude en la terminal principal de cada proyecto (ruta → `idle`, `working`,
+/// `blocked`, `done`), según lo que herdr lee en su pantalla. `unknown` no se incluye: es no saber.
+fn main_statuses(snapshot: &Value) -> HashMap<String, String> {
+    let list = |key: &str| snapshot[key].as_array().into_iter().flatten();
+    let projects: HashMap<&str, &str> = list("workspaces")
+        .filter_map(|w| {
+            let key = w["label"].as_str()?.strip_prefix(LABEL_PREFIX)?;
+            // `<proyecto>/main`: los splits y las terminales de la config no cuentan.
+            Some((w["workspace_id"].as_str()?, key.strip_suffix(MAIN_SUFFIX)?))
+        })
+        .collect();
+    list("agents")
+        // Una terminal sin Claude figura como agente `jig` (ver `mark_attachable`).
+        .filter(|a| a["agent"].as_str() == Some("claude"))
+        .filter_map(|a| {
+            let project = projects.get(a["workspace_id"].as_str()?)?;
+            let status = a["agent_status"].as_str().filter(|s| *s != "unknown")?;
+            Some((project.to_string(), status.to_string()))
+        })
+        .collect()
+}
+
+/// Para los Claude que no mandan avisos a Jig (los que restaura herdr). Vacío si herdr no
+/// está o su servidor no corre: preguntar no lo arranca.
+#[tauri::command]
+pub async fn herdr_statuses() -> Result<HashMap<String, String>, String> {
+    let Some(bin) = binary() else { return Ok(HashMap::new()) };
+    crate::git::blocking(move || match cli(&bin, &["api", "snapshot"]) {
+        Err(e) if is_not_running(&e) => Ok(HashMap::new()),
+        reply => Ok(main_statuses(&reply?["snapshot"])),
+    })
+    .await
+}
+
 /// «Detener todos los agentes»: para el servidor de la sesión `jig` (y todo lo que corre ahí).
 pub fn stop_all(bin: &Path) -> Result<(), String> {
     let mut cmd = Command::new(bin);
@@ -376,6 +413,46 @@ mod tests {
         assert_eq!(sessions_of(&workspaces, &agents, "/x/a"), ["uno"]);
         assert_eq!(sessions_of(&workspaces, &agents, "/x/a/b"), ["dos"]);
         assert!(sessions_of(&workspaces, &Value::Null, "/x/a").is_empty());
+    }
+
+    #[test]
+    fn statuses_come_only_from_claude_in_the_main_terminal() {
+        let snapshot = serde_json::json!({
+            "workspaces": [
+                { "label": "jig:/x/a/main", "workspace_id": "w1" },
+                { "label": "jig:/x/a/b/main", "workspace_id": "w2" },
+                { "label": "jig:/x/a/split:1", "workspace_id": "w3" },
+                { "label": "jig:/x/shell/main", "workspace_id": "w4" },
+                { "label": "jig:/x/raro/main", "workspace_id": "w5" },
+                { "label": "/x/ajeno/main", "workspace_id": "w6" }
+            ],
+            "agents": [
+                { "workspace_id": "w1", "agent": "claude", "agent_status": "idle" },
+                { "workspace_id": "w2", "agent": "claude", "agent_status": "working" },
+                { "workspace_id": "w3", "agent": "claude", "agent_status": "blocked" },
+                { "workspace_id": "w4", "agent": "jig", "agent_status": "idle" },
+                { "workspace_id": "w5", "agent": "claude", "agent_status": "unknown" },
+                { "workspace_id": "w6", "agent": "claude", "agent_status": "done" }
+            ]
+        });
+        let expected = [("/x/a", "idle"), ("/x/a/b", "working")].map(|(p, s)| (p.to_string(), s.to_string()));
+        assert_eq!(main_statuses(&snapshot), HashMap::from(expected));
+        assert!(main_statuses(&Value::Null).is_empty());
+    }
+
+    /// Solo lee: `cargo test -- --ignored statuses_of_the_real_herdr --nocapture`.
+    #[test]
+    #[ignore]
+    fn statuses_of_the_real_herdr() {
+        let bin = binary().expect("herdr instalado");
+        let statuses = main_statuses(&cli(&bin, &["api", "snapshot"]).unwrap()["snapshot"]);
+        // Sin rutas: son proyectos de verdad.
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for status in statuses.values() {
+            *counts.entry(status).or_default() += 1;
+        }
+        eprintln!("{counts:?}");
+        assert!(!statuses.is_empty());
     }
 
     /// Contra un herdr real (sesión `jig`): `cargo test -- --ignored herdr_roundtrip`.

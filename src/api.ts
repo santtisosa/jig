@@ -291,6 +291,10 @@ export const globalHooksInstall = () => invoke<void>("global_hooks_install");
 export const globalHooksUninstall = () => invoke<void>("global_hooks_uninstall");
 /** Corta todo lo que corre en herdr (sesión `jig`). Sin herdr instalado no hace nada. */
 export const herdrStopAll = () => invoke<void>("herdr_stop_all");
+/** Lo que herdr lee en la pantalla de un Claude. `done`: terminó y nadie lo miró en herdr. */
+export type HerdrStatus = "idle" | "working" | "blocked" | "done";
+/** Estado de Claude en la terminal principal de cada proyecto, por ruta. Sin entrada = herdr no sabe. */
+export const herdrStatuses = () => invoke<Record<string, HerdrStatus>>("herdr_statuses");
 /** Último estado guardado de una terminal de herdr (al reabrir Jig, para no esperar al próximo hook). */
 export const bridgeReplay = (pty: number) => invoke<import("./agent").BridgeMsg[]>("bridge_replay", { pty });
 /** Cierra en herdr las terminales cuyo key ya no está en `keep`; devuelve cuántas cerró. */

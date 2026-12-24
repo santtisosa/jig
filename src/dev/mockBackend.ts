@@ -6,7 +6,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { AccountsState, Config, DirEntry, FileChange, Followed, RepoChanges } from "../api";
+import type { AccountsState, Config, DirEntry, FileChange, Followed, HerdrStatus, RepoChanges } from "../api";
 
 const HOME = "/Users/demo";
 const ROOT = `${HOME}/code`;
@@ -246,6 +246,18 @@ function listFilesUnder(root: string): string[] {
 
 let harnessChannel: Channel<unknown> | null = null;
 let mockGlobalHooks = false;
+
+/** Un proyecto por estado; Nimbus API alterna para ver terminar un turno. Notes no figura: "Sin señal". */
+function herdrStatusesNow(): Record<string, HerdrStatus> {
+  const isWorking = Math.floor(Date.now() / 10_000) % 2 === 0;
+  return {
+    [`${ROOT}/atlas`]: "idle",
+    [`${ROOT}/marketing`]: "working",
+    [`${ROOT}/nimbus`]: isWorking ? "working" : "idle",
+    [`${ROOT}/nimbus-app`]: "blocked",
+    [`${ROOT}/nimbus-design`]: "done",
+  };
+}
 let mockAccounts: AccountsState = {
   active: null,
   principal_email: "alex@example.com",
@@ -435,7 +447,8 @@ export function installMockBackend(): void {
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         const id = nextPty++;
         if (!startup) shells.add(id);
-        if (startup.startsWith("claude")) {
+        // `?sinavisos`: como los Claude que restaura herdr, sin hooks ni statusline.
+        if (startup.startsWith("claude") && !location.search.includes("sinavisos")) {
           setTimeout(
             () =>
               window.__jigBridge?.({
@@ -798,6 +811,8 @@ export function installMockBackend(): void {
         return ["Dia", "Google Chrome", "Safari"];
       case "herdr_prune":
         return 0;
+      case "herdr_statuses":
+        return herdrStatusesNow();
       case "bridge_replay":
         return [];
       case "global_hooks_status":

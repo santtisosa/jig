@@ -15,6 +15,7 @@ import { startAutomations } from "./harness/AutomationsCard";
 import { startHarnessWatch } from "./harness/store";
 import { followActiveProject, reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
+import { startHerdrStatus } from "./herdrStatus";
 import { togglePaletteActions } from "./palette/actionsBridge";
 import { orderedProjects } from "./sidebar/Sidebar";
 import { clamp, DEFAULT_FONT_SIZE, LIMITS, shownTerminal, tabsOf, useJig } from "./store";
@@ -209,6 +210,8 @@ export function useGlobalHotkeys(): void {
       handlePeerMsg(msg);
     }).catch((e: unknown) => console.warn("[bridge]", errorText(e)));
   }, []);
+  // Los Claude que no mandan avisos: su estado lo lee herdr.
+  useEffect(startHerdrStatus, []);
   // Roster de jig-send (quiénes pueden recibir pedidos) al día con la config.
   useEffect(startPeers, []);
   // Bots siempre prendidos, listos para recibir pedidos.

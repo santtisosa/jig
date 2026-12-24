@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { useAgent } from "./agent";
-import { agentStateOf, needOf, nextNeedy, type AgentSignals } from "./agentState";
+import { agentStateOf, hasSignal, needOf, nextNeedy, type AgentSignals } from "./agentState";
 
 const signals = (over: Partial<AgentSignals>): AgentSignals => ({
   isStarted: true,
@@ -52,6 +52,13 @@ describe("agentStateOf", () => {
     expect(walk).toEqual(["c", "b", "d", "a", "c"]);
     expect(nextNeedy(["a"], "a")).toBeNull();
     expect(nextNeedy(["e"], null)).toBeNull();
+  });
+
+  it("sin avisos de Claude alcanza con lo que lee herdr", () => {
+    const store = { live: { conAvisos: true, sinNada: false }, herdr: { conHerdr: "idle" as const } };
+    expect(hasSignal(store, "conAvisos")).toBe(true);
+    expect(hasSignal(store, "conHerdr")).toBe(true);
+    expect(hasSignal(store, "sinNada")).toBe(false);
   });
 
   it("un turno terminado no cuenta como algo que te frena", () => {
