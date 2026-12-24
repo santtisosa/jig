@@ -1,5 +1,5 @@
 import { reportHerdr } from "./agent";
-import { errorText, herdrStatuses, type HerdrStatus } from "./api";
+import { errorText, herdrStatuses, type HerdrClaude } from "./api";
 import { useJig } from "./store";
 
 /** herdr contesta en milisegundos: preguntar seguido sale barato. */
@@ -7,12 +7,19 @@ const POLL_MS = 2_000;
 /** Un dato más viejo que esto ya no dice qué hace Claude ahora. */
 const STALE_MS = 10_000;
 
+/** Última consulta que sirve: vacía si herdr no contesta hace rato. */
+let latest: Record<string, HerdrClaude> = {};
+
+/** Lo último que dijo herdr del Claude de `path`, con su número de cambio. Puede tener 2 segundos. */
+export const herdrReading = (path: string): HerdrClaude | undefined => latest[path];
+
 /** Reparte lo que dijo herdr (ruta → estado) entre los proyectos abiertos en Jig. */
-function deliver(statuses: Record<string, HerdrStatus>): void {
+function deliver(statuses: Record<string, HerdrClaude>): void {
+  latest = statuses;
   const { config, started } = useJig.getState();
   for (const { name, path } of config?.projects ?? []) {
     // Sin abrir en Jig sigue «Sin abrir», aunque su terminal viva en herdr.
-    if (started.includes(name)) reportHerdr(name, statuses[path] ?? null);
+    if (started.includes(name)) reportHerdr(name, statuses[path]?.status ?? null);
   }
 }
 

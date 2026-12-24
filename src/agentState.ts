@@ -74,17 +74,6 @@ type AgentStore = Pick<ReturnType<typeof useAgent.getState>, "status" | "reason"
 export const hasSignal = ({ live, herdr }: Pick<AgentStore, "live" | "herdr">, name: string): boolean =>
   Boolean(live[name] || herdr[name]);
 
-/**
- * Por qué no se entregan los pedidos en cola, o `undefined` si solo esperan su turno: un Claude
- * que no abrió Jig arrancó sin las instrucciones para responderlos (ver `isFree` en peers.ts).
- */
-export function useQueueHint(name: string): string | undefined {
-  const isHooked = useAgent((s) => s.live[name] ?? false);
-  const queued = usePeers((s) => s.queue[name]?.length ?? 0);
-  if (isHooked || queued === 0) return undefined;
-  return "Este Claude no recibe pedidos: arrancó sin los avisos de Jig. Prendé «Avisos de cualquier Claude» en Ajustes → Claude Code y reabrilo.";
-}
-
 /** Estado de `name` con lo que hay en los stores ahora. */
 function stateIn(name: string, started: readonly string[], agent: AgentStore, queued: number): AgentState {
   return agentStateOf({

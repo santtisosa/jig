@@ -3,7 +3,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
-import { STATE_LABEL, useAgentState, useQueueHint } from "../agentState";
+import { STATE_LABEL, useAgentState } from "../agentState";
 import { BotFace } from "../bots/BotFace";
 import { useGit, workRepos } from "../gitStore";
 import { useGithub } from "../github";
@@ -118,7 +118,6 @@ export function RowDetail({ project, hasLabel = false }: RowDetailProps) {
   const reason = useAgent((s) => s.reason[project.name]);
   const failure = useAgent((s) => s.failure[project.name]);
   const queued = usePeers((s) => s.queue[project.name]?.length ?? 0);
-  const queueHint = useQueueHint(project.name);
   switch (state) {
     case "working":
       return <WorkingDetail project={project} />;
@@ -138,14 +137,10 @@ export function RowDetail({ project, hasLabel = false }: RowDetailProps) {
     case "done":
       return <span className="row-detail is-done">Terminó</span>;
     case "queued":
-      return (
-        <span className="row-detail" title={queueHint}>
-          {queued} en cola
-        </span>
-      );
+      return <span className="row-detail">{queued} en cola</span>;
     case "offline":
       return (
-        <span className="row-detail" title={queueHint ?? "La terminal está abierta, pero no se sabe qué hace Claude"}>
+        <span className="row-detail" title="La terminal está abierta, pero no se sabe qué hace Claude">
           {queued > 0 ? `${queued} en cola` : "Sin señal"}
         </span>
       );

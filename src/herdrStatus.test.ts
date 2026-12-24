@@ -27,7 +27,7 @@ beforeEach(() => {
     started: ["a", "b"],
     prefs: { ...s.prefs, useHerdr: true },
   }));
-  herdrStatuses.mockReset().mockResolvedValue({ "/x/a": "idle", "/x/cerrado": "working" });
+  herdrStatuses.mockReset().mockResolvedValue({ "/x/a": { status: "idle", seq: 1 }, "/x/cerrado": { status: "working", seq: 2 } });
 });
 afterEach(() => {
   stop();
@@ -45,7 +45,7 @@ it("cada proyecto abierto recibe lo suyo; los que no abriste, nada", async () =>
 it("un cambio se ve en menos de 3 segundos", async () => {
   stop = startHerdrStatus();
   await wait(0);
-  herdrStatuses.mockResolvedValue({ "/x/a": "working" });
+  herdrStatuses.mockResolvedValue({ "/x/a": { status: "working", seq: 3 } });
   await wait(2_900);
   expect(useAgent.getState().status.a).toBe("working");
 });

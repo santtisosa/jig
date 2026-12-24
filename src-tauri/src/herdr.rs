@@ -280,9 +280,18 @@ fn sessions_of(workspaces: &Value, agents: &Value, project: &str) -> Vec<String>
         .collect()
 }
 
-/// Estado de Claude en la terminal principal de cada proyecto (ruta → `idle`, `working`,
-/// `blocked`, `done`), según lo que herdr lee en su pantalla. `unknown` no se incluye: es no saber.
-fn main_statuses(snapshot: &Value) -> HashMap<String, String> {
+/// Lo que herdr lee en la pantalla de un Claude.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct ClaudeStatus {
+    /// `idle`, `working`, `blocked` o `done`.
+    status: String,
+    /// Sube con cada cambio de estado: delata un turno que cupo entre dos consultas. 0 = no informa.
+    seq: u64,
+}
+
+/// Estado de Claude en la terminal principal de cada proyecto, por ruta. `unknown` no se
+/// incluye: es no saber.
+fn main_statuses(snapshot: &Value) -> HashMap<String, ClaudeStatus> {
     let list = |key: &str| snapshot[key].as_array().into_iter().flatten();
     let projects: HashMap<&str, &str> = list("workspaces")
         .filter_map(|w| {
@@ -297,7 +306,8 @@ fn main_statuses(snapshot: &Value) -> HashMap<String, String> {
         .filter_map(|a| {
             let project = projects.get(a["workspace_id"].as_str()?)?;
             let status = a["agent_status"].as_str().filter(|s| *s != "unknown")?;
-            Some((project.to_string(), status.to_string()))
+            let seq = a["state_change_seq"].as_u64().unwrap_or(0);
+            Some((project.to_string(), ClaudeStatus { status: status.to_string(), seq }))
         })
         .collect()
 }
@@ -305,7 +315,7 @@ fn main_statuses(snapshot: &Value) -> HashMap<String, String> {
 /// Para los Claude que no mandan avisos a Jig (los que restaura herdr). Vacío si herdr no
 /// está o su servidor no corre: preguntar no lo arranca.
 #[tauri::command]
-pub async fn herdr_statuses() -> Result<HashMap<String, String>, String> {
+pub async fn herdr_statuses() -> Result<HashMap<String, ClaudeStatus>, String> {
     let Some(bin) = binary() else { return Ok(HashMap::new()) };
     crate::git::blocking(move || match cli(&bin, &["api", "snapshot"]) {
         Err(e) if is_not_running(&e) => Ok(HashMap::new()),
@@ -427,7 +437,8 @@ mod tests {
                 { "label": "/x/ajeno/main", "workspace_id": "w6" }
             ],
             "agents": [
-                { "workspace_id": "w1", "agent": "claude", "agent_status": "idle" },
+                { "workspace_id": "w1", "agent": "claude", "agent_status": "idle", "state_change_seq": 43 },
+                // Un herdr que no informa el número de cambio.
                 { "workspace_id": "w2", "agent": "claude", "agent_status": "working" },
                 { "workspace_id": "w3", "agent": "claude", "agent_status": "blocked" },
                 { "workspace_id": "w4", "agent": "jig", "agent_status": "idle" },
@@ -435,7 +446,8 @@ mod tests {
                 { "workspace_id": "w6", "agent": "claude", "agent_status": "done" }
             ]
         });
-        let expected = [("/x/a", "idle"), ("/x/a/b", "working")].map(|(p, s)| (p.to_string(), s.to_string()));
+        let expected = [("/x/a", "idle", 43), ("/x/a/b", "working", 0)]
+            .map(|(path, status, seq)| (path.to_string(), ClaudeStatus { status: status.to_string(), seq }));
         assert_eq!(main_statuses(&snapshot), HashMap::from(expected));
         assert!(main_statuses(&Value::Null).is_empty());
     }
@@ -448,11 +460,12 @@ mod tests {
         let statuses = main_statuses(&cli(&bin, &["api", "snapshot"]).unwrap()["snapshot"]);
         // Sin rutas: son proyectos de verdad.
         let mut counts: HashMap<&str, usize> = HashMap::new();
-        for status in statuses.values() {
-            *counts.entry(status).or_default() += 1;
+        for claude in statuses.values() {
+            *counts.entry(&claude.status).or_default() += 1;
         }
         eprintln!("{counts:?}");
         assert!(!statuses.is_empty());
+        assert!(statuses.values().any(|claude| claude.seq > 0), "herdr dejó de informar state_change_seq");
     }
 
     /// Contra un herdr real (sesión `jig`): `cargo test -- --ignored herdr_roundtrip`.

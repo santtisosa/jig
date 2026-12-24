@@ -6,7 +6,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { AccountsState, Config, DirEntry, FileChange, Followed, HerdrStatus, RepoChanges } from "../api";
+import type { AccountsState, Config, DirEntry, FileChange, Followed, HerdrClaude, RepoChanges } from "../api";
 
 const HOME = "/Users/demo";
 const ROOT = `${HOME}/code`;
@@ -248,14 +248,14 @@ let harnessChannel: Channel<unknown> | null = null;
 let mockGlobalHooks = false;
 
 /** Un proyecto por estado; Nimbus API alterna para ver terminar un turno. Notes no figura: "Sin señal". */
-function herdrStatusesNow(): Record<string, HerdrStatus> {
-  const isWorking = Math.floor(Date.now() / 10_000) % 2 === 0;
+function herdrStatusesNow(): Record<string, HerdrClaude> {
+  const turn = Math.floor(Date.now() / 10_000);
   return {
-    [`${ROOT}/atlas`]: "idle",
-    [`${ROOT}/marketing`]: "working",
-    [`${ROOT}/nimbus`]: isWorking ? "working" : "idle",
-    [`${ROOT}/nimbus-app`]: "blocked",
-    [`${ROOT}/nimbus-design`]: "done",
+    [`${ROOT}/atlas`]: { status: "idle", seq: 1 },
+    [`${ROOT}/marketing`]: { status: "working", seq: 2 },
+    [`${ROOT}/nimbus`]: { status: turn % 2 === 0 ? "working" : "idle", seq: turn },
+    [`${ROOT}/nimbus-app`]: { status: "blocked", seq: 3 },
+    [`${ROOT}/nimbus-design`]: { status: "done", seq: 4 },
   };
 }
 let mockAccounts: AccountsState = {

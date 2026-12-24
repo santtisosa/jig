@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
-import { isBlocked, STATE_LABEL, useQueueHint, type AgentState } from "../agentState";
+import { isBlocked, STATE_LABEL, type AgentState } from "../agentState";
 import { useGit } from "../gitStore";
 import { describeActivity, elapsed, idleWorkLabel, needText } from "../lib/activity";
 import { relativeTime, shortAgo } from "../lib/time";
@@ -26,14 +26,13 @@ function useHeadline(name: string, state: AgentState, now: number): string {
   const failure = useAgent((s) => s.failure[name]);
   const servingFor = usePeers((s) => s.servingFor[name]);
   const queued = usePeers((s) => s.queue[name]?.length ?? 0);
-  const queueHint = useQueueHint(name);
   if (isBlocked(state)) return `${STATE_LABEL[state]} · ${needText(reason)}`;
   if (state === "failed") return `El último turno se cortó · ${failure}`;
   if (state === "working") {
     const doing = activity ? describeActivity(activity) : idleWorkLabel(isHooked(name));
     return servingFor ? `Para ${servingFor} · ${doing}` : doing;
   }
-  if (queued > 0) return [`${queued} ${queued === 1 ? "pedido" : "pedidos"} en cola`, queueHint].filter(Boolean).join(" · ");
+  if (queued > 0) return `${queued} ${queued === 1 ? "pedido" : "pedidos"} en cola`;
   if (state === "offline") return "La terminal está abierta, pero no se sabe qué hace Claude";
   return lastTurn ? `Terminó ${relativeTime(lastTurn, now)}` : "Sin turnos todavía";
 }
