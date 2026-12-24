@@ -249,6 +249,34 @@ pub fn keys(bin: &Path) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// Conversaciones abiertas en las terminales de `project` (su ruta tal como está en la config).
+pub fn sessions(bin: &Path, project: &str) -> Result<Vec<String>, String> {
+    let workspaces = match cli(bin, &["workspace", "list"]) {
+        // Todavía no abriste ninguna terminal.
+        Err(e) if is_not_running(&e) => return Ok(Vec::new()),
+        reply => reply?,
+    };
+    Ok(sessions_of(&workspaces, &cli(bin, &["agent", "list"])?, project))
+}
+
+fn sessions_of(workspaces: &Value, agents: &Value, project: &str) -> Vec<String> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let ids: Vec<Value> = list(&workspaces["workspaces"])
+        .into_iter()
+        // El `key` es `<proyecto>/<terminal>`: se compara entero, para no confundir `/a` con `/a/b`.
+        .filter(|w| {
+            let key = w["label"].as_str().and_then(|l| l.strip_prefix(LABEL_PREFIX));
+            key.and_then(|k| k.rsplit_once('/')).is_some_and(|(owner, _)| owner == project)
+        })
+        .map(|w| w["workspace_id"].clone())
+        .collect();
+    list(&agents["agents"])
+        .iter()
+        .filter(|a| ids.contains(&a["workspace_id"]))
+        .filter_map(|a| a["agent_session"]["value"].as_str().map(str::to_string))
+        .collect()
+}
+
 /// «Detener todos los agentes»: para el servidor de la sesión `jig` (y todo lo que corre ahí).
 pub fn stop_all(bin: &Path) -> Result<(), String> {
     let mut cmd = Command::new(bin);
@@ -330,6 +358,24 @@ mod tests {
         .unwrap();
         assert_eq!(first_pane_of(&panes, "w2").as_deref(), Some("w2:p1"));
         assert_eq!(first_pane_of(&panes, "w3"), None);
+    }
+
+    #[test]
+    fn sessions_belong_to_the_exact_project() {
+        let workspaces = serde_json::json!({ "workspaces": [
+            { "label": "jig:/x/a/main", "workspace_id": "w1" },
+            { "label": "jig:/x/a/b/main", "workspace_id": "w2" },
+            { "label": "a mano", "workspace_id": "w3" }
+        ]});
+        let agents = serde_json::json!({ "agents": [
+            { "workspace_id": "w1", "agent_session": { "value": "uno" } },
+            { "workspace_id": "w2", "agent_session": { "value": "dos" } },
+            { "workspace_id": "w1", "agent_session": null },
+            { "workspace_id": "w3", "agent_session": { "value": "tres" } }
+        ]});
+        assert_eq!(sessions_of(&workspaces, &agents, "/x/a"), ["uno"]);
+        assert_eq!(sessions_of(&workspaces, &agents, "/x/a/b"), ["dos"]);
+        assert!(sessions_of(&workspaces, &Value::Null, "/x/a").is_empty());
     }
 
     /// Contra un herdr real (sesión `jig`): `cargo test -- --ignored herdr_roundtrip`.

@@ -24,7 +24,8 @@ const KEEP: usize = 40;
 
 fn git_with(repo: &Path, index: Option<&Path>, args: &[&str]) -> Result<String, String> {
     let mut cmd = crate::tools::git();
-    cmd.arg("-C").arg(repo).args(args).env("GIT_TERMINAL_PROMPT", "0");
+    // UTC: las horas del reflog se comparan con las de la conversación (ver `committed_since`).
+    cmd.arg("-C").arg(repo).args(args).env("GIT_TERMINAL_PROMPT", "0").env("TZ", "UTC");
     if let Some(index) = index {
         // Index temporal: el `git add -A` de la foto no toca tu stage.
         cmd.env("GIT_INDEX_FILE", index);
@@ -178,10 +179,19 @@ fn turn(repo: &Path, scope: &str) -> Result<Option<TurnDiff>, String> {
         .into_iter()
         .find(|(_, sha)| git(repo, &["log", "-1", "--format=%B", sha]).is_ok_and(|m| is_turn_of(&m, scope)));
     let Some((refname, sha)) = turn_ref else { return Ok(None) };
-    let current = snapshot_tree(repo)?;
-    let spec = pathspec(scope);
-    let status = git(repo, &["diff-tree", "-r", "-z", "--name-status", "--no-renames", &sha, &current, "--", spec])?;
-    let numstat = git(repo, &["diff-tree", "-r", "-z", "--numstat", "--no-renames", &sha, &current, "--", spec])?;
+    let files = tree_diff(repo, &sha, &snapshot_tree(repo)?, pathspec(scope))?;
+    Ok(Some(TurnDiff {
+        created_ms: refname.trim_start_matches(REF_PREFIX).parse().unwrap_or(0),
+        label: git(repo, &["log", "-1", "--format=%s", &sha]).unwrap_or_default(),
+        sha,
+        files,
+    }))
+}
+
+/// Archivos distintos entre dos versiones, con sus líneas.
+fn tree_diff(repo: &Path, from: &str, to: &str, spec: &str) -> Result<Vec<TurnFile>, String> {
+    let status = git(repo, &["diff-tree", "-r", "-z", "--name-status", "--no-renames", from, to, "--", spec])?;
+    let numstat = git(repo, &["diff-tree", "-r", "-z", "--numstat", "--no-renames", from, to, "--", spec])?;
     // -z: "estado\0ruta\0" y "agregadas\tquitadas\truta\0".
     let mut counts = std::collections::HashMap::new();
     for rec in numstat.split('\0').filter(|r| !r.is_empty()) {
@@ -190,7 +200,7 @@ fn turn(repo: &Path, scope: &str) -> Result<Option<TurnDiff>, String> {
         counts.insert(path.to_string(), (a.parse().unwrap_or(0), r.parse().unwrap_or(0)));
     }
     let fields: Vec<&str> = status.split('\0').filter(|f| !f.is_empty()).collect();
-    let files = fields
+    Ok(fields
         .chunks(2)
         .filter_map(|pair| {
             let (st, rel) = (pair.first()?, pair.get(1)?);
@@ -203,13 +213,60 @@ fn turn(repo: &Path, scope: &str) -> Result<Option<TurnDiff>, String> {
                 removed,
             })
         })
+        .collect())
+}
+
+/// Lo commiteado en un repo durante el turno.
+#[derive(Debug, Serialize)]
+pub struct Committed {
+    pub root: String,
+    /// Dónde estaba HEAD antes del primer commit del turno: contra eso se compara.
+    pub base: String,
+    pub files: Vec<TurnFile>,
+}
+
+/// Cuántos movimientos de HEAD se miran para encontrar los commits del turno.
+const REFLOG_ENTRIES: &str = "-n200";
+/// "2026-12-23T19:00:00": hasta los segundos, y así se compara como texto.
+const ISO_SECONDS: usize = 19;
+
+/// Commits hechos en este worktree desde `since` (ISO en UTC). Salen del reflog, que es propio de
+/// cada worktree: lo que trajo un `git pull` o un cambio de rama no cuenta como hecho en el turno.
+/// `keep` decide qué rutas (relativas al repo) interesan.
+pub fn committed_since(repo: &Path, since: &str, keep: impl Fn(&str) -> bool) -> Result<Option<Committed>, String> {
+    let since = since.get(..ISO_SECONDS).ok_or("hora del turno inválida")?;
+    // Repo sin commits: no hay nada que mirar, y `git log` fallaría.
+    if git(repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
+        return Ok(None);
+    }
+    let log = git(repo, &["log", "-g", REFLOG_ENTRIES, "--date=iso-strict-local", "--format=%H%x09%gd%x09%gs", "HEAD"])?;
+    // Del más nuevo al más viejo: (commit, hora, qué pasó).
+    let moves: Vec<(&str, &str, &str)> = log
+        .lines()
+        .filter_map(|l| {
+            let mut parts = l.splitn(3, '\t');
+            let (sha, at, what) = (parts.next()?, parts.next()?, parts.next()?);
+            Some((sha, at.strip_prefix("HEAD@{")?.get(..ISO_SECONDS)?, what))
+        })
         .collect();
-    Ok(Some(TurnDiff {
-        created_ms: refname.trim_start_matches(REF_PREFIX).parse().unwrap_or(0),
-        label: git(repo, &["log", "-1", "--format=%s", &sha]).unwrap_or_default(),
-        sha,
-        files,
-    }))
+    let made: Vec<usize> = (0..moves.len())
+        .filter(|&i| moves[i].1 >= since && ["commit", "cherry-pick", "revert"].iter().any(|w| moves[i].2.starts_with(w)))
+        .collect();
+    let Some(&first) = made.last() else { return Ok(None) };
+    let base = match moves.get(first + 1) {
+        _ if moves[first].2.starts_with("commit (initial)") => crate::git::EMPTY_TREE.to_string(),
+        // La posición anterior de HEAD y no el padre: con `--amend`, el padre traería de más.
+        Some((sha, _, _)) => sha.to_string(),
+        None => git(repo, &["rev-parse", "--verify", &format!("{}^", moves[first].0)])?,
+    };
+    let mut args = vec!["log", "--no-walk", "--name-only", "--no-renames", "-z", "--format="];
+    args.extend(made.iter().map(|&i| moves[i].0));
+    let names = git(repo, &args)?;
+    let touched: std::collections::HashSet<&str> = names.split('\0').map(str::trim).filter(|n| !n.is_empty()).collect();
+    let mut files = tree_diff(repo, &base, "HEAD", ".")?;
+    files.retain(|f| touched.contains(f.rel.as_str()) && keep(&f.rel));
+    let root = repo.to_string_lossy().into_owned();
+    Ok(Some(Committed { root, base, files }).filter(|c| !c.files.is_empty()))
 }
 
 /// Vuelve el working tree a la foto: restaura todo y borra los archivos que no
@@ -341,6 +398,52 @@ mod tests {
         assert!(repo.join("nuevo.txt").exists());
         assert!(!repo.join("basura.txt").exists());
         assert!(!repo.join("migración.sql").exists(), "rutas no ASCII también se limpian");
+        fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn only_commits_made_here_during_the_turn_count() {
+        let repo = std::env::temp_dir().join(format!("jig-turn-commits-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(&repo).unwrap();
+        // Con hora fija, para saber qué cae adentro del turno.
+        let at = |minute: u8, args: &[&str]| {
+            let date = format!("2026-01-01T10:{minute:02}:00Z");
+            let mut cmd = crate::tools::git();
+            cmd.arg("-C").arg(&repo).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args);
+            let out = cmd.env("GIT_COMMITTER_DATE", &date).env("GIT_AUTHOR_DATE", &date).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        let commit = |minute: u8, file: &str, text: &str, extra: &[&str]| {
+            fs::write(repo.join(file), text).unwrap();
+            at(minute, &["add", "."]);
+            at(minute, &[&["commit", "-qm", file], extra].concat());
+        };
+        let since = |minute: u8| {
+            let found = committed_since(&repo, &format!("2026-01-01T10:{minute:02}:00.500Z"), |_| true).unwrap();
+            found.map(|c| c.files.into_iter().map(|f| (f.rel, f.status, f.added)).collect::<Vec<_>>())
+        };
+        let file = |rel: &str, status: &str, added: u64| (rel.to_string(), status.to_string(), added);
+
+        at(0, &["init", "-q", "-b", "main"]);
+        assert!(since(0).is_none(), "sin commits");
+        commit(1, "a.txt", "1\n", &[]);
+        assert_eq!(since(0).unwrap(), [file("a.txt", "A", 1)], "el primer commit del repo");
+        assert!(since(2).is_none(), "fue antes del turno");
+
+        // Lo que hizo otro en su rama y llega con un merge no es de este turno.
+        at(2, &["switch", "-qc", "otra"]);
+        commit(3, "de-otro.txt", "x\n", &[]);
+        at(4, &["switch", "-q", "main"]);
+        at(6, &["merge", "-q", "--ff-only", "otra"]);
+        assert!(since(5).is_none());
+
+        // `--amend` sobre un commit de antes: solo lo que se agregó ahora.
+        commit(7, "b.txt", "1\n2\n", &["--amend"]);
+        assert_eq!(since(6).unwrap(), [file("b.txt", "A", 2)]);
+        // Hecho y deshecho en el mismo turno: no quedó nada para mostrar.
+        at(8, &["reset", "-q", "--hard", "HEAD@{1}"]);
+        assert!(since(6).is_none());
         fs::remove_dir_all(&repo).unwrap();
     }
 

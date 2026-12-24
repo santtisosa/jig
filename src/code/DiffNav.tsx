@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
-import type { Project, RepoChanges } from "../api";
-import { useGit } from "../gitStore";
+import type { Project } from "../api";
+import { useGit, workRepos } from "../gitStore";
 import { useJig, type OpenTab } from "../store";
 import { IconButton } from "../ui/primitives";
 import type { monaco } from "./monaco";
@@ -31,8 +31,6 @@ function moveInFile(step: Step): boolean {
   return true;
 }
 
-const NO_REPOS: RepoChanges[] = [];
-
 function open(project: string, item: ReviewItem): void {
   useJig.getState().openTab(project, { path: item.change.path, mode: "diff", side: item.side });
 }
@@ -40,7 +38,7 @@ function open(project: string, item: ReviewItem): void {
 /** F7 / ⇧F7: el cambio siguiente o anterior; al llegar al borde del archivo, pasa al de al lado. */
 export function goToChange(project: string, tab: OpenTab, step: Step): void {
   if (moveInFile(step)) return;
-  const items = reviewItems(useGit.getState().byProject[project]?.repos ?? NO_REPOS);
+  const items = reviewItems(workRepos(useGit.getState().byProject[project]));
   const next = neighbor(items, tab.path, tab.side, step);
   if (next) open(project, next);
 }
@@ -52,10 +50,10 @@ interface DiffNavProps {
 
 /** Barra de revisión del diff: moverse entre cambios y marcar el archivo como visto. */
 export function DiffNav({ project, tab }: DiffNavProps) {
-  const repos = useGit((s) => s.byProject[project.name]?.repos ?? NO_REPOS);
+  const git = useGit((s) => s.byProject[project.name]);
   const seen = useViewed((s) => s.seen);
   const toggle = useViewed((s) => s.toggle);
-  const items = reviewItems(repos);
+  const items = reviewItems(workRepos(git));
   const change = items.find((i) => i.change.path === tab.path)?.change;
   const isSeen = change ? isViewed(seen, change) : false;
 

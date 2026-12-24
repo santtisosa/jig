@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
-import { useGit } from "../gitStore";
-import { totals } from "../lib/gitStatus";
+import { useGit, workRepos } from "../gitStore";
+import { allFiles } from "../lib/gitStatus";
 import { useProfile } from "../profile";
 import { Avatar } from "../sidebar/ProfileButton";
 import { useGithub } from "../github";
@@ -27,11 +27,12 @@ export function ProfileSection() {
   useEffect(load, [load]);
 
   const projects = config?.projects ?? [];
-  const withChanges = projects.filter((p) => totals(byProject[p.name]?.repos ?? []).files > 0);
+  const withChanges = projects.filter((p) => allFiles(workRepos(byProject[p.name])).length > 0);
   // "Todo commiteado" solo si se pudo leer git en al menos un proyecto y en ninguno falló.
   const readRepos = projects.filter((p) => (byProject[p.name]?.repos?.length ?? 0) > 0).length;
   const failed = projects.filter((p) => byProject[p.name]?.error).length;
-  const pendingFiles = projects.reduce((sum, p) => sum + totals(byProject[p.name]?.repos ?? []).files, 0);
+  // Sin repetir: dos proyectos pueden estar trabajando en el mismo worktree.
+  const pendingFiles = new Set(projects.flatMap((p) => allFiles(workRepos(byProject[p.name])).map((f) => f.path))).size;
 
   return (
     <div className="settings-page">

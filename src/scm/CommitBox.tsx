@@ -13,6 +13,8 @@ interface CommitBoxProps {
   repo: RepoChanges;
   /** Con varios repos, de cuál es este commit. */
   repoName?: string;
+  /** `false` en un repo de afuera del proyecto: ahí solo se commitea, sin subir ni bajar nada. */
+  canSync: boolean;
   /** Se enfocó o se tocó algo de la caja. */
   onUse: () => void;
 }
@@ -23,7 +25,7 @@ const MAX_ROWS = 6;
 type Busy = "commit" | "push" | "pull" | "ai" | null;
 
 /** Caja de commit estilo VS Code: mensaje, ✦ generar con Claude, commit (y push), pull/push. */
-export function CommitBox({ project, repo, repoName, onUse }: CommitBoxProps) {
+export function CommitBox({ project, repo, repoName, canSync, onUse }: CommitBoxProps) {
   // Varias pestañas comparten el repo de monorepo: cada una tiene su borrador.
   const draftKey = `${project.path}|${repo.root}`;
   // Proyecto = subcarpeta del repo: commit y mensaje solo de esa carpeta.
@@ -124,7 +126,8 @@ export function CommitBox({ project, repo, repoName, onUse }: CommitBoxProps) {
           onKeyDown={(e) => {
             if (e.key === "Enter" && e.metaKey && canCommit) {
               e.preventDefault();
-              void commit(e.shiftKey);
+              // ⌘⇧↵ pide subirlo: donde no se puede, no commitea a medias.
+              if (canSync || !e.shiftKey) void commit(e.shiftKey);
             }
           }}
           placeholder={
@@ -152,11 +155,13 @@ export function CommitBox({ project, repo, repoName, onUse }: CommitBoxProps) {
           {busy === "commit" ? Spinner : <Check size={14} strokeWidth={2} aria-hidden />}
           Commit
         </button>
-        <button type="button" className="btn btn-ghost" disabled={!canCommit} onClick={() => void commit(true)} title="⌘⇧↵">
-          Commit y push
-        </button>
+        {canSync && (
+          <button type="button" className="btn btn-ghost" disabled={!canCommit} onClick={() => void commit(true)} title="⌘⇧↵">
+            Commit y push
+          </button>
+        )}
       </div>
-      <div className="commit-sync">
+      {canSync && <div className="commit-sync">
         <button
           type="button"
           className="btn btn-ghost is-small"
@@ -177,7 +182,7 @@ export function CommitBox({ project, repo, repoName, onUse }: CommitBoxProps) {
           {busy === "push" ? Spinner : <ArrowUp size={13} strokeWidth={2} aria-hidden />}
           {ahead > 0 && <span className="tabular">{ahead}</span>}
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

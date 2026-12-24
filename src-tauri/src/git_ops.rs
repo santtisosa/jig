@@ -39,12 +39,19 @@ pub(crate) fn git_cmd(repo: &Path, args: &[&str]) -> Command {
     cmd
 }
 
-/// Valida repo y archivos, y devuelve las rutas de los archivos relativas al repo.
-fn rel_paths(roots: &Roots, repo: &Path, files: &[String]) -> Result<Vec<String>, String> {
+/// Repo y rutas relativas de lo que se va a stagear. Vale también en un repo seguido.
+fn stage_paths(roots: &Roots, repo: &str, files: &[String]) -> Result<(PathBuf, Vec<String>), String> {
+    let (repo, is_followed) = roots.commit_repo(repo)?;
+    let rels = rel_paths(&repo, files, |f| if is_followed { roots.check_followed(f) } else { roots.check(f) })?;
+    Ok((repo, rels))
+}
+
+/// Valida los archivos con `check` y devuelve sus rutas relativas al repo.
+fn rel_paths(repo: &Path, files: &[String], check: impl Fn(&str) -> Result<PathBuf, String>) -> Result<Vec<String>, String> {
     files
         .iter()
         .map(|f| {
-            let path = roots.check(f)?;
+            let path = check(f)?;
             path.strip_prefix(repo)
                 .map(|rel| rel.to_string_lossy().into_owned())
                 .map_err(|_| format!("{f} no está dentro del repo"))
@@ -64,15 +71,13 @@ fn with_paths<'a>(base: &[&'a str], rels: &'a [String]) -> Vec<&'a str> {
 
 #[tauri::command]
 pub async fn git_stage(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
-    let repo = roots.check_repo(&repo)?;
-    let rels = rel_paths(&roots, &repo, &files)?;
+    let (repo, rels) = stage_paths(&roots, &repo, &files)?;
     blocking(move || run(git_cmd(&repo, &with_paths(&["add", "-A"], &rels)), None, LOCAL_TIMEOUT).map(|_| ())).await
 }
 
 #[tauri::command]
 pub async fn git_unstage(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
-    let repo = roots.check_repo(&repo)?;
-    let rels = rel_paths(&roots, &repo, &files)?;
+    let (repo, rels) = stage_paths(&roots, &repo, &files)?;
     blocking(move || {
         // `restore --staged` necesita HEAD; en un repo sin commits se usa `rm --cached`.
         let has_head = run(git_cmd(&repo, &["rev-parse", "--verify", "-q", "HEAD"]), None, LOCAL_TIMEOUT).is_ok();
@@ -84,11 +89,12 @@ pub async fn git_unstage(roots: State<'_, Roots>, repo: String, files: Vec<Strin
 
 /// Descarta los cambios SIN stagear (como VS Code): el disco vuelve a lo que hay
 /// en el index, así lo que ya estaba en stage se conserva. Los archivos nuevos
-/// sin trackear van a la Papelera. La UI pide confirmación antes.
+/// sin trackear van a la Papelera. La UI pide confirmación antes. En un repo seguido no se
+/// puede: `check` lo rechaza.
 #[tauri::command]
 pub async fn git_discard(roots: State<'_, Roots>, repo: String, files: Vec<String>) -> Result<(), String> {
     let repo = roots.check_repo(&repo)?;
-    let rels = rel_paths(&roots, &repo, &files)?;
+    let rels = rel_paths(&repo, &files, |f| roots.check(f))?;
     blocking(move || discard(&repo, &rels, |path| crate::macos::move_to_trash(path).map(drop))).await
 }
 
@@ -117,9 +123,15 @@ fn staged_outside(repo: &Path, scope: &str) -> Result<Vec<String>, String> {
     Ok(staged.split('\0').filter(|f| !f.is_empty() && !f.starts_with(&prefix)).map(str::to_string).collect())
 }
 
-/// Carpeta del proyecto relativa al repo, si es una subcarpeta (None = el repo entero).
-fn scope_of(roots: &Roots, repo: &Path, scope: Option<String>) -> Result<Option<String>, String> {
-    Ok(Some(roots.scope(repo, scope.as_deref())?).filter(|rel| !rel.is_empty()))
+/// Repo donde se commitea y carpeta del proyecto relativa a él, si es una subcarpeta (None = el
+/// repo entero; uno seguido siempre va entero).
+fn commit_target(roots: &Roots, repo: &str, scope: Option<&str>) -> Result<(PathBuf, Option<String>), String> {
+    let (repo, is_followed) = roots.commit_repo(repo)?;
+    if is_followed {
+        return Ok((repo, None));
+    }
+    let rel = roots.scope(&repo, scope)?;
+    Ok((repo, Some(rel).filter(|rel| !rel.is_empty())))
 }
 
 /// `scope`: carpeta del proyecto cuando es una subcarpeta del repo (billing dentro
@@ -132,11 +144,10 @@ pub async fn git_commit(
     amend: bool,
     scope: Option<String>,
 ) -> Result<(), String> {
-    let repo = roots.check_repo(&repo)?;
+    let (repo, scope_rel) = commit_target(&roots, &repo, scope.as_deref())?;
     if message.trim().is_empty() {
         return Err("escribí un mensaje de commit".into());
     }
-    let scope_rel = scope_of(&roots, &repo, scope)?;
     blocking(move || {
         if let Some(scope) = scope_rel {
             let outside = staged_outside(&repo, &scope)?;
@@ -390,16 +401,10 @@ pub struct Commit {
     pub subject: String,
 }
 
-fn repo_of(file: &Path) -> Result<PathBuf, String> {
-    let dir = file.parent().ok_or("ruta inválida")?;
-    let top = run(git_cmd(dir, &["rev-parse", "--show-toplevel"]), None, LOCAL_TIMEOUT)?;
-    Ok(PathBuf::from(top.trim()))
-}
-
 /// Historial de un archivo (sigue renombres), para la línea de tiempo.
 #[tauri::command]
 pub async fn git_file_log(roots: State<'_, Roots>, path: String) -> Result<Vec<Commit>, String> {
-    let file = roots.check(&path)?;
+    let file = roots.check_followed(&path)?;
     blocking(move || {
         let dir = file.parent().ok_or("ruta inválida")?;
         let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy().into_owned();
@@ -424,35 +429,29 @@ pub async fn git_file_log(roots: State<'_, Roots>, path: String) -> Result<Vec<C
     .await
 }
 
-/// Contenido del archivo en un commit dado (sha validado como hex).
+/// Contenido del archivo en un commit dado (sha validado como hex). Vacío si ahí no existía.
 #[tauri::command]
 pub async fn git_file_at(roots: State<'_, Roots>, path: String, rev: String) -> Result<String, String> {
-    let file = roots.check(&path)?;
+    let file = roots.check_followed(&path)?;
     if rev.len() < 7 || rev.len() > 40 || !rev.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("revisión inválida".into());
     }
-    blocking(move || {
-        let repo = repo_of(&file)?;
-        let real = file.canonicalize().unwrap_or_else(|_| file.clone());
-        let real_repo = repo.canonicalize().unwrap_or_else(|_| repo.clone());
-        let rel = real.strip_prefix(&real_repo).map_err(|_| "fuera del repo")?;
-        let mut cmd = git_cmd(&repo, &["show", &format!("{rev}:{}", rel.to_string_lossy())]);
-        cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        let out = cmd.output().map_err(|e| format!("no pude correr git: {e}"))?;
-        if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
-        }
-        crate::fs::editable_text(out.stdout)
-    })
-    .await
+    blocking(move || file_at(&file, &rev)).await
+}
+
+fn file_at(file: &Path, rev: &str) -> Result<String, String> {
+    let dir = file.ancestors().skip(1).find(|d| d.is_dir()).ok_or("ruta inválida")?;
+    // Se mira aparte: si la versión ya no está, un "antes" vacío mostraría todo como nuevo.
+    run(git_cmd(dir, &["cat-file", "-e", &format!("{rev}^{{tree}}")]), None, LOCAL_TIMEOUT)
+        .map_err(|_| "esa versión ya no está en el repo")?;
+    crate::git::show_file(file, rev)
 }
 
 /// Mensaje de commit escrito por Claude (`claude -p`, modelo chico) a partir del
 /// diff staged y los últimos mensajes del repo (para copiar su estilo e idioma).
 #[tauri::command]
 pub async fn ai_commit_message(roots: State<'_, Roots>, repo: String, scope: Option<String>) -> Result<String, String> {
-    let repo = roots.check_repo(&repo)?;
-    let scope_rel = scope_of(&roots, &repo, scope)?;
+    let (repo, scope_rel) = commit_target(&roots, &repo, scope.as_deref())?;
     blocking(move || {
         // Proyecto que es subcarpeta del repo: solo se describe lo de esa carpeta.
         let spec = scope_rel.unwrap_or_else(|| ".".into());
@@ -584,6 +583,50 @@ mod tests {
         assert_eq!(std::fs::read_to_string(repo.join("ñandú.txt")).unwrap(), "base\n");
         assert!(!repo.join("nuevo.txt").exists());
         std::fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_did_not_exist_yet_is_empty_but_a_lost_version_is_an_error() {
+        let repo = temp_repo("file-at");
+        let g = |args: &[&str]| run(git_cmd(&repo, args), None, LOCAL_TIMEOUT).unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/viejo.txt"), "uno\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "uno"]);
+        let before = g(&["rev-parse", "HEAD"]).trim().to_string();
+        // Creado y commiteado en el turno: contra "antes" es todo nuevo, no un diff vacío.
+        std::fs::write(repo.join("nuevo.txt"), "dos\n").unwrap();
+        g(&["rm", "-rq", "src"]);
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "dos"]);
+        assert_eq!(file_at(&repo.join("nuevo.txt"), &before).unwrap(), "");
+        assert_eq!(file_at(&repo.join("nuevo.txt"), crate::git::EMPTY_TREE).unwrap(), "");
+        // Se borró con su carpeta: igual se puede ver cómo era.
+        assert_eq!(file_at(&repo.join("src/viejo.txt"), &before).unwrap(), "uno\n");
+        assert!(file_at(&repo.join("nuevo.txt"), &"a".repeat(40)).is_err());
+        std::fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn a_followed_repo_can_be_staged_and_committed_but_not_the_one_around_the_project() {
+        let home = temp_repo("seguido").canonicalize().unwrap();
+        let (project, other) = (home.join("mono/clientes/uno"), home.join("otro"));
+        for dir in [&project, &other, &home.join("mono/.git"), &other.join(".git")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let mono = home.join("mono");
+        let roots = Roots(std::sync::Mutex::new(crate::roots::build(std::slice::from_ref(&project), &home)));
+        let text = |p: &Path| p.to_string_lossy().into_owned();
+        roots.follow(&project, vec![mono.clone(), other.clone()], &home).unwrap();
+        let stage = |repo: &Path, file: &Path| stage_paths(&roots, &text(repo), &[text(file)]).map(|(_, rels)| rels);
+        assert_eq!(stage(&other, &other.join("a.ts")).unwrap(), ["a.ts"]);
+        assert!(stage(&other, &project.join("a.ts")).is_err(), "de otro repo");
+        assert_eq!(stage(&mono, &project.join("a.ts")).unwrap(), ["clientes/uno/a.ts"]);
+        assert!(stage(&mono, &mono.join("app/a.ts")).is_err(), "se ve, pero no se stagea");
+        assert_eq!(commit_target(&roots, &text(&other), None).unwrap().1, None);
+        assert_eq!(commit_target(&roots, &text(&mono), Some(&text(&project))).unwrap().1.as_deref(), Some("clientes/uno"));
+        assert!(commit_target(&roots, &text(&mono), None).is_err());
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

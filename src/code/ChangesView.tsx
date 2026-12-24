@@ -1,16 +1,27 @@
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Check, CircleAlert, CircleCheck, FolderGit2, GitBranch, GitCompareArrows, Minus, Plus, SquarePen, Undo2 } from "lucide-react";
 
-import { errorText, gitDiscard, gitStage, gitUnstage, type FileChange, type Project, type RepoChanges } from "../api";
-import { useGit } from "../gitStore";
+import {
+  errorText,
+  gitDiscard,
+  gitStage,
+  gitUnstage,
+  type Committed,
+  type FileChange,
+  type Followed,
+  type Project,
+  type RepoChanges,
+} from "../api";
+import { useGit, workRepos } from "../gitStore";
 import { FileIcon } from "../lib/fileIcons";
 import { kindOf, pickCommitRepo, totals } from "../lib/gitStatus";
-import { basename, dirname, relative } from "../lib/paths";
+import { basename, dirname, isInside, relative } from "../lib/paths";
 import { CommitBox } from "../scm/CommitBox";
 import { tabsOf, useJig } from "../store";
 import { EmptyState, StatusLetter } from "../ui/primitives";
 import { SectionTitle } from "../ui/SectionTitle";
 import { toast } from "../ui/toast";
+import { TurnFileRow } from "./TurnFileRow";
 import { isViewed, sideOf, stagedOf, unstagedOf, useViewed } from "./viewed";
 
 /** Ventana para confirmar "descartar" con un segundo clic (sin modal). */
@@ -31,14 +42,22 @@ function LineStats({ change, isStagedGroup }: { change: FileChange; isStagedGrou
 /** Un renombre son dos rutas: con una sola, sacarlo del stage dejaba el borrado del otro. */
 const pathsOf = (change: FileChange): string[] => (change.orig_path ? [change.path, change.orig_path] : [change.path]);
 
+/**
+ * Qué se puede hacer en un repo: en los del proyecto, todo; en uno de afuera, ver y commitear
+ * (descartar no se puede deshacer, y es una carpeta que no agregaste vos); en el que contiene al
+ * proyecto, solo ver, porque su stage es de varios proyectos.
+ */
+type Access = "full" | "commit" | "view";
+
 interface RowProps {
   project: Project;
   repo: RepoChanges;
   change: FileChange;
   isStagedGroup: boolean;
+  access: Access;
 }
 
-function ChangeRow({ project, repo, change, isStagedGroup }: RowProps) {
+function ChangeRow({ project, repo, change, isStagedGroup, access }: RowProps) {
   const side = sideOf(change, isStagedGroup ? "staged" : "unstaged");
   const isSelected = useJig((s) => {
     const { tabs, active } = tabsOf(s, project.name);
@@ -89,7 +108,7 @@ function ChangeRow({ project, repo, change, isStagedGroup }: RowProps) {
         <StatusLetter kind={kind} />
       </button>
       <span className={`row-actions ${isConfirming ? "is-confirming" : ""}`}>
-        {kind !== "deleted" && (
+        {access === "full" && kind !== "deleted" && (
           <button
             type="button"
             className="row-action"
@@ -100,7 +119,7 @@ function ChangeRow({ project, repo, change, isStagedGroup }: RowProps) {
             <SquarePen size={13} strokeWidth={1.75} aria-hidden />
           </button>
         )}
-        {!isStagedGroup && (
+        {access === "full" && !isStagedGroup && (
           <button
             type="button"
             className={`row-action ${isConfirming ? "is-danger" : ""}`}
@@ -118,19 +137,21 @@ function ChangeRow({ project, repo, change, isStagedGroup }: RowProps) {
             {isConfirming && <span className="confirm-label">¿Descartar?</span>}
           </button>
         )}
-        <button
-          type="button"
-          className="row-action"
-          aria-label={isStagedGroup ? `Sacar ${name} del stage` : `Stagear ${name}`}
-          title={isStagedGroup ? "Sacar del stage" : "Agregar al stage"}
-          onClick={() =>
-            void (isStagedGroup
-              ? act(gitUnstage(repo.root, pathsOf(change)), `No se pudo sacar ${name} del stage`)
-              : act(gitStage(repo.root, [change.path]), `No se pudo stagear ${name}`))
-          }
-        >
-          {isStagedGroup ? <Minus size={13} strokeWidth={2} aria-hidden /> : <Plus size={13} strokeWidth={2} aria-hidden />}
-        </button>
+        {access !== "view" && (
+          <button
+            type="button"
+            className="row-action"
+            aria-label={isStagedGroup ? `Sacar ${name} del stage` : `Stagear ${name}`}
+            title={isStagedGroup ? "Sacar del stage" : "Agregar al stage"}
+            onClick={() =>
+              void (isStagedGroup
+                ? act(gitUnstage(repo.root, pathsOf(change)), `No se pudo sacar ${name} del stage`)
+                : act(gitStage(repo.root, [change.path]), `No se pudo stagear ${name}`))
+            }
+          >
+            {isStagedGroup ? <Minus size={13} strokeWidth={2} aria-hidden /> : <Plus size={13} strokeWidth={2} aria-hidden />}
+          </button>
+        )}
       </span>
     </div>
   );
@@ -141,9 +162,10 @@ interface FileGroupProps {
   repo: RepoChanges;
   files: FileChange[];
   isStaged: boolean;
+  access: Access;
 }
 
-function FileGroup({ project, repo, files, isStaged }: FileGroupProps) {
+function FileGroup({ project, repo, files, isStaged, access }: FileGroupProps) {
   const refresh = useGit((s) => s.refresh);
   if (files.length === 0) return null;
   const paths = isStaged ? files.flatMap(pathsOf) : files.map((f) => f.path);
@@ -156,49 +178,58 @@ function FileGroup({ project, repo, files, isStaged }: FileGroupProps) {
       <SectionTitle
         count={files.length}
         action={
-          <button type="button" className="group-label-action" onClick={toggleAll}>
-            {isStaged ? "Sacar todo" : "Stagear todo"}
-          </button>
+          access !== "view" && (
+            <button type="button" className="group-label-action" onClick={toggleAll}>
+              {isStaged ? "Sacar todo" : "Stagear todo"}
+            </button>
+          )
         }
       >
         {isStaged ? "En stage" : "Cambios"}
       </SectionTitle>
       <div role="list">
         {files.map((f) => (
-          <ChangeRow key={`${isStaged}:${f.path}`} project={project} repo={repo} change={f} isStagedGroup={isStaged} />
+          <ChangeRow key={`${isStaged}:${f.path}`} project={project} repo={repo} change={f} isStagedGroup={isStaged} access={access} />
         ))}
       </div>
     </div>
   );
 }
 
-const repoName = (project: Project, repo: RepoChanges): string =>
-  repo.root === project.path ? project.name : relative(repo.root, project.path) || basename(repo.root);
+/** De afuera, las dos últimas carpetas: `worktrees/uno` dice más que `uno`, y la ruta entera no entra. */
+function repoName(project: Project, root: string): string {
+  if (root === project.path) return project.name;
+  if (isInside(root, project.path)) return relative(root, project.path);
+  if (isInside(project.path, root)) return basename(root);
+  return root.split("/").slice(-2).join("/");
+}
 
 interface RepoSectionProps {
   project: Project;
   repo: RepoChanges;
+  access: Access;
   isOnly: boolean;
   /** Es el repo de la caja de commit de abajo. */
   isCommitting: boolean;
   onChoose: () => void;
 }
 
-function RepoSection({ project, repo, isOnly, isCommitting, onChoose }: RepoSectionProps) {
+function RepoSection({ project, repo, access, isOnly, isCommitting, onChoose }: RepoSectionProps) {
   const t = totals([repo]);
-  const name = repoName(project, repo);
+  const name = repoName(project, repo.root);
+  const hint =
+    access === "view"
+      ? "Lo que Claude tocó en otra carpeta de este repo. Se commitea desde el proyecto de esa carpeta."
+      : isCommitting
+        ? "El commit de abajo es de este repo"
+        : "Commitear en este repo";
   // Un archivo con partes en stage y partes sin stagear aparece en los dos grupos (como en VS Code).
   const staged = stagedOf(repo);
   const unstaged = unstagedOf(repo);
   if (repo.error) {
     return (
       <section className="repo-section">
-        <p className="changes-alert" role="alert">
-          <CircleAlert size={14} strokeWidth={1.75} aria-hidden />
-          <span>
-            <strong>No pude leer {name}.</strong> {repo.error}
-          </span>
-        </p>
+        <Alert title={`No pude leer ${name}.`}>{repo.error}</Alert>
       </section>
     );
   }
@@ -209,7 +240,8 @@ function RepoSection({ project, repo, isOnly, isCommitting, onChoose }: RepoSect
           type="button"
           className={`repo-header ${isCommitting ? "is-on" : ""}`}
           aria-pressed={isCommitting}
-          title={isCommitting ? "El commit de abajo es de este repo" : "Commitear en este repo"}
+          title={`${repo.root}\n${hint}`}
+          disabled={access === "view"}
           onClick={onChoose}
         >
           <FolderGit2 size={14} strokeWidth={1.75} aria-hidden />
@@ -221,9 +253,73 @@ function RepoSection({ project, repo, isOnly, isCommitting, onChoose }: RepoSect
           <span className="repo-count tabular">{t.files || ""}</span>
         </button>
       )}
-      <FileGroup project={project} repo={repo} files={staged} isStaged />
-      <FileGroup project={project} repo={repo} files={unstaged} isStaged={false} />
+      <FileGroup project={project} repo={repo} files={staged} isStaged access={access} />
+      <FileGroup project={project} repo={repo} files={unstaged} isStaged={false} access={access} />
     </section>
+  );
+}
+
+/** Lo que Claude ya commiteó en este turno: sin esto, después de un commit no queda nada para ver. */
+function CommittedSection({ project, committed }: { project: Project; committed: readonly Committed[] }) {
+  if (committed.length === 0) return null;
+  return (
+    <section className="repo-section">
+      <SectionTitle count={committed.reduce((n, c) => n + c.files.length, 0)}>Commiteado en este turno</SectionTitle>
+      {committed.map((c) => (
+        <div key={c.root}>
+          <p className="repo-clean mono truncate" title={c.root}>
+            {repoName(project, c.root)}
+          </p>
+          {c.files.map((f) => (
+            <TurnFileRow key={f.path} project={project.name} file={f} rev={c.base} />
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Lugares donde editó Claude y de los que no hay diff para mostrar. */
+function PathList({ title, paths }: { title: string; paths: readonly string[] }) {
+  if (paths.length === 0) return null;
+  return (
+    <section className="repo-section">
+      <SectionTitle count={paths.length}>{title}</SectionTitle>
+      {paths.map((path) => (
+        <p key={path} className="repo-clean mono truncate" title={path}>
+          {path}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+/** Sin cambios a la vista: "todo limpio" solo si se sabe dónde trabaja Claude. */
+function NothingPending({ followed }: { followed: Followed | null | undefined }) {
+  if (followed?.is_known) {
+    return (
+      <EmptyState icon={CircleCheck} title="Todo limpio">
+        No hay cambios sin commitear acá ni en los repos donde editó Claude.
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState icon={GitCompareArrows} title="Sin cambios en esta carpeta">
+      {followed
+        ? "Jig no encuentra la conversación de este proyecto: no sabe si Claude está trabajando en otra carpeta."
+        : "Buscando si Claude está trabajando en otra carpeta…"}
+    </EmptyState>
+  );
+}
+
+function Alert({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <p className="changes-alert" role="alert">
+      <CircleAlert size={14} strokeWidth={1.75} aria-hidden />
+      <span>
+        <strong>{title}</strong> {children}
+      </span>
+    </p>
   );
 }
 
@@ -251,7 +347,8 @@ export function ChangesView({ project }: { project: Project }) {
     if (!state) refresh(project);
   }, [state, project, refresh]);
 
-  if (!state) return null;
+  // Lo de afuera puede llegar antes que lo propio: todavía no se sabe si el proyecto usa git.
+  if (!state || (!state.repos && !state.error)) return null;
   // Con cambios ya conocidos, un error pasajero (git ocupado) se avisa arriba y no los esconde.
   if (state.error && !state.repos) {
     return (
@@ -260,8 +357,12 @@ export function ChangesView({ project }: { project: Project }) {
       </EmptyState>
     );
   }
-  const repos = state.repos ?? [];
-  if (repos.length === 0) {
+  const { followed, followedError } = state;
+  const committed = followed?.committed ?? [];
+  const withoutGit = followed?.without_git ?? [];
+  const repos = workRepos(state);
+  const skipped = followed?.skipped ?? [];
+  if (repos.length + committed.length + withoutGit.length + skipped.length === 0 && !followedError) {
     return (
       <EmptyState icon={GitCompareArrows} title="Este proyecto no usa git">
         Los cambios aparecen acá cuando la carpeta (o alguna de sus subcarpetas) es un repositorio.
@@ -271,28 +372,35 @@ export function ChangesView({ project }: { project: Project }) {
   }
   const t = totals(repos);
   // Con muchos repos (acme) solo se listan los que tienen cambios o commits sin subir.
-  const active = repos.filter((r) => r.files.length > 0 || r.branch.ahead > 0 || r.error);
-  const clean = repos.length - active.length;
+  const own = (state.repos ?? []).filter((r) => r.files.length > 0 || r.branch.ahead > 0 || r.error);
+  // De los de afuera, solo con cambios: tener commits sin subir es lo normal en un worktree.
+  const outside = (followed?.repos ?? []).filter((r) => r.files.length > 0 || r.error);
+  const clean = repos.length - own.length - outside.length;
   const files = repos.flatMap((r) => r.files);
   const seenCount = files.filter((f) => isViewed(seen, f)).length;
-  if (active.length === 0 && !state.error) {
-    return (
-      <EmptyState icon={CircleCheck} title="Todo limpio">
-        No hay cambios sin commitear. Cuando Claude toque un archivo, aparece acá al instante.
-      </EmptyState>
-    );
-  }
-  const commitRepo = pickCommitRepo(active, chosenRepo);
+  const isEmpty = own.length + outside.length + committed.length + withoutGit.length + skipped.length === 0;
+  if (isEmpty && !state.error && !followedError) return <NothingPending followed={followed} />;
+  const commitRepo = pickCommitRepo([...own, ...outside.filter((r) => !r.is_partial)], chosenRepo);
+  const section = (repo: RepoChanges, access: Access) => (
+    <RepoSection
+      // El repo que contiene al proyecto puede estar dos veces: lo propio y lo de otra carpeta.
+      key={`${access}:${repo.root}`}
+      project={project}
+      repo={repo}
+      access={access}
+      isOnly={access === "full" && repos.length === 1}
+      isCommitting={repo === commitRepo}
+      onChoose={() => setChosenRepo(repo.root)}
+    />
+  );
   return (
     <>
       <div className="changes" onKeyDown={(e) => onListKey(e, files)}>
         {state.error && (
-          <p className="changes-alert" role="alert">
-            <CircleAlert size={14} strokeWidth={1.75} aria-hidden />
-            <span>
-              <strong>No pude actualizar los cambios.</strong> Puede que falten los últimos. {state.error}
-            </span>
-          </p>
+          <Alert title="No pude actualizar los cambios.">Puede que falten los últimos. {state.error}</Alert>
+        )}
+        {followedError && (
+          <Alert title="No sé dónde está trabajando Claude.">Puede que falten cambios de otras carpetas. {followedError}</Alert>
         )}
         <div className="changes-summary">
           <span>
@@ -307,19 +415,15 @@ export function ChangesView({ project }: { project: Project }) {
             <span className="plus">+{t.added}</span> <span className="minus">−{t.removed}</span>
           </span>
         </div>
-        {active.map((repo) => (
-          <RepoSection
-            key={repo.root}
-            project={project}
-            repo={repo}
-            isOnly={repos.length === 1}
-            isCommitting={repo === commitRepo}
-            onChoose={() => setChosenRepo(repo.root)}
-          />
-        ))}
+        {own.map((repo) => section(repo, "full"))}
+        {outside.length > 0 && <SectionTitle>Donde trabaja Claude</SectionTitle>}
+        {outside.map((repo) => section(repo, repo.is_partial ? "view" : "commit"))}
+        <CommittedSection project={project} committed={committed} />
+        <PathList title="Sin git, no hay diff" paths={withoutGit} />
+        <PathList title="Claude editó acá y Jig no lo mira" paths={skipped} />
         {clean > 0 && (
           <p className="repo-clean">
-            {clean} {clean === 1 ? "repo más, sin cambios" : "repos más, sin cambios"}
+            {clean} {clean === 1 ? "repo sin cambios" : "repos sin cambios"}
           </p>
         )}
       </div>
@@ -329,7 +433,8 @@ export function ChangesView({ project }: { project: Project }) {
           key={commitRepo.root}
           project={project}
           repo={commitRepo}
-          repoName={repos.length > 1 ? repoName(project, commitRepo) : undefined}
+          repoName={repos.length > 1 || !own.includes(commitRepo) ? repoName(project, commitRepo.root) : undefined}
+          canSync={own.includes(commitRepo)}
           // Al usarla queda fija: que un agente edite en otro repo no la cambia mientras escribís.
           onUse={() => setChosenRepo(commitRepo.root)}
         />

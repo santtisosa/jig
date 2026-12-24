@@ -6,7 +6,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { AccountsState, Config, DirEntry, FileChange, RepoChanges } from "../api";
+import type { AccountsState, Config, DirEntry, FileChange, Followed, RepoChanges } from "../api";
 
 const HOME = "/Users/demo";
 const ROOT = `${HOME}/code`;
@@ -157,6 +157,22 @@ function changesFor(path: string): RepoChanges[] {
       ],
     },
   ];
+}
+
+/** Atlas trabaja en un worktree de afuera; notes (sin git), en ninguno que se conozca. */
+function followedFor(path: string): Followed {
+  const nothing: Followed = { is_known: path !== `${ROOT}/notes`, repos: [], committed: [], without_git: [], skipped: [], fingerprint: path };
+  if (path !== `${ROOT}/atlas`) return nothing;
+  const root = `${ROOT}/worktrees/atlas-pagos`;
+  const branch = { head: "feat/pagos", upstream: null, ahead: 2, behind: 0 };
+  const files = [fakeChange(root, "src/pagos/cuotas.ts", "M", 28, 9), fakeChange(root, "src/pagos/cuotas.test.ts", "?", 41, 0)];
+  const done = { path: `${root}/src/pagos/api.ts`, rel: "src/pagos/api.ts", status: "M", added: 15, removed: 3 };
+  return {
+    ...nothing,
+    repos: [{ root, branch, files, is_partial: false }],
+    committed: [{ root, base: "b".repeat(40), files: [done] }],
+    without_git: [`${HOME}/borradores/ideas.md`],
+  };
 }
 
 const BANNER = [
@@ -362,6 +378,8 @@ export function installMockBackend(): void {
         };
       case "git_status":
         return changesFor(path);
+      case "git_followed":
+        return args.seen === path ? null : followedFor(path);
       case "git_index_file":
         return FILES[path] ?? "";
       case "git_head_file":

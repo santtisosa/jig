@@ -4,8 +4,9 @@ import { Crosshair, RefreshCw } from "lucide-react";
 import { useAgent } from "../agent";
 
 import type { Project } from "../api";
-import { useGit } from "../gitStore";
+import { useGit, workRepos } from "../gitStore";
 import { totals } from "../lib/gitStatus";
+import { isInside } from "../lib/paths";
 import { clamp, LIMITS, tabsOf, useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
 import { ChangesView } from "./ChangesView";
@@ -20,8 +21,7 @@ import "./code.css";
 function ViewSwitch({ project }: { project: Project }) {
   const view = useJig((s) => s.codeView);
   const setView = useJig((s) => s.setCodeView);
-  const repos = useGit((s) => s.byProject[project.name]?.repos);
-  const count = repos ? totals(repos).files : 0;
+  const count = useGit((s) => totals(workRepos(s.byProject[project.name])).files);
   return (
     <div className="segmented is-large" role="tablist" aria-label="Vista">
       <button
@@ -80,7 +80,7 @@ function ProjectAlert({ project }: { project: Project }) {
 const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
 /**
- * Seguir al agente: cada archivo que Claude edita (dentro del proyecto) se abre
+ * Seguir al agente: cada archivo que Claude edita (en el proyecto o en un repo seguido) se abre
  * en el editor mostrando el diff, sin robar el foco de la terminal.
  */
 function useFollowAgent(project: Project): void {
@@ -90,7 +90,9 @@ function useFollowAgent(project: Project): void {
   useEffect(() => {
     if (!isOn || !activity || !EDIT_TOOLS.has(activity.tool) || !activity.target) return;
     const path = activity.target;
-    if (path !== project.path && !path.startsWith(`${project.path}/`)) return;
+    // Afuera, solo donde ya se sabe que trabaja: el resto no se puede abrir.
+    const followed = useGit.getState().byProject[project.name]?.followed?.repos ?? [];
+    if (![project.path, ...followed.map((r) => r.root)].some((root) => isInside(path, root))) return;
     openTab(project.name, { path, mode: "diff" });
   }, [isOn, activity, project.name, project.path, openTab]);
 }

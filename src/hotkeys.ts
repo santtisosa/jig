@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge } from "./agent";
+import { acknowledge, handleBridgeMsg, reconcileAgents, syncDockBadge, useAgent } from "./agent";
 import { nextNeedy } from "./agentState";
-import { claudeBridgeStart, errorText } from "./api";
+import { claudeBridgeStart, errorText, type Project } from "./api";
 import { startBots } from "./bots/start";
 import { goToChange } from "./code/DiffNav";
 import { startFileDrop } from "./terminal/fileDrop";
@@ -13,7 +13,7 @@ import { handlePeerMsg, startPeers } from "./peers";
 import { startPortsWatcher, useTunnels } from "./ports";
 import { startAutomations } from "./harness/AutomationsCard";
 import { startHarnessWatch } from "./harness/store";
-import { reconcileActiveGit, useGit } from "./gitStore";
+import { followActiveProject, reconcileActiveGit, useGit } from "./gitStore";
 import { startPrWatcher } from "./github";
 import { togglePaletteActions } from "./palette/actionsBridge";
 import { orderedProjects } from "./sidebar/Sidebar";
@@ -25,6 +25,12 @@ const MENU_EVENT = "jig://menu";
 
 /** ⌘+ y ⌘- cambian el tamaño de letra; ⌘0 lo restablece. `=`: el + sin Shift en teclados US. */
 const ZOOM_KEYS: Record<string, number | undefined> = { "+": 1, "=": 1, "-": -1, "0": 0 };
+
+/** El proyecto que estás mirando. */
+function activeProjectOf(): Project | undefined {
+  const { config, activeProject } = useJig.getState();
+  return config?.projects.find((p) => p.name === activeProject);
+}
 
 /**
  * Atajos globales. Se escuchan en captura para ganarle a xterm y a Monaco:
@@ -168,13 +174,21 @@ export function useGlobalHotkeys(): void {
   useEffect(syncDockBadge, []);
   useEffect(startPortsWatcher, []);
   // Al volver a la ventana se reconcilia con la realidad: git y si Claude sigue vivo.
+  useEffect(() => followActiveProject(activeProjectOf), []);
+  // De los que no estás mirando, al terminar cada turno: su contador también tiene que ser real.
+  useEffect(
+    () =>
+      useAgent.subscribe(({ lastTurnEnd }, prev) => {
+        if (lastTurnEnd === prev.lastTurnEnd) return;
+        const ended = useJig.getState().config?.projects.filter((p) => lastTurnEnd[p.name] !== prev.lastTurnEnd[p.name]);
+        for (const project of ended ?? []) useGit.getState().refresh(project);
+      }),
+    [],
+  );
   useEffect(
     () =>
       reconcileActiveGit(
-        () => {
-          const { config, activeProject } = useJig.getState();
-          return config?.projects.find((p) => p.name === activeProject);
-        },
+        activeProjectOf,
         (listener) => useJig.subscribe((s, prev) => s.activeProject !== prev.activeProject && listener()),
       ),
     [],

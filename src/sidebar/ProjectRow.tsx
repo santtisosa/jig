@@ -5,7 +5,7 @@ import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
 import { STATE_LABEL, useAgentState } from "../agentState";
 import { BotFace } from "../bots/BotFace";
-import { useGit } from "../gitStore";
+import { useGit, workRepos } from "../gitStore";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
@@ -72,6 +72,7 @@ const DEFAULT_BRANCHES = ["main", "master"];
 function ProjectFact({ project }: { project: Project }) {
   const port = usePorts((s) => portsOf(s.all, project.path)[0]?.port);
   const repos = useGit((s) => s.byProject[project.name]?.repos);
+  const files = useGit((s) => totals(workRepos(s.byProject[project.name])).files);
   const pr = useGithub((s) => s.prs[project.name]?.pr);
   if (project.bot) return null;
   if (pr?.state === "OPEN") {
@@ -94,7 +95,6 @@ function ProjectFact({ project }: { project: Project }) {
     );
   }
   if (port) return <span className="row-fact mono row-port">:{port}</span>;
-  const files = repos ? totals(repos).files : 0;
   if (files > 0)
     return (
       <span className="row-fact tabular" title={`${files} ${files === 1 ? "cambio" : "cambios"} sin commitear`}>
@@ -158,7 +158,7 @@ function useRowTitle(project: Project, shortcut: string | undefined): string {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const lastTurn = useAgent((s) => s.lastTurnEnd[project.name]);
   const queued = usePeers((s) => s.queue[project.name]?.length ?? 0);
-  const files = repos ? totals(repos).files : 0;
+  const files = useGit((s) => totals(workRepos(s.byProject[project.name])).files);
   return [
     shortcut ? `${project.path}  ·  ${shortcut}` : project.path,
     !project.bot && repos?.length === 1 && `Rama ${repos[0].branch.head}`,

@@ -93,7 +93,7 @@ pub async fn list_files(roots: State<'_, Roots>, path: String) -> Result<Vec<Str
 
 #[tauri::command]
 pub async fn read_file(roots: State<'_, Roots>, path: String) -> Result<String, String> {
-    let file = roots.check(&path)?;
+    let file = roots.check_followed(&path)?;
     blocking(move || {
         let size = fs::metadata(&file)
             .map_err(|e| format!("no pude leer: {e}"))?

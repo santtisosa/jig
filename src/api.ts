@@ -70,6 +70,32 @@ export interface RepoChanges {
   error?: string | null;
 }
 
+/** Repo fuera de la carpeta del proyecto donde la conversación editó archivos. */
+export interface FollowedRepo extends RepoChanges {
+  /** Contiene a este proyecto o a otro de Jig: solo los archivos que tocó Claude, y solo para ver. */
+  is_partial: boolean;
+}
+
+/** Lo commiteado en un repo durante el turno. */
+export interface Committed {
+  root: string;
+  /** Contra esa versión se compara cada archivo. */
+  base: string;
+  files: { path: string; rel: string; status: string; added: number; removed: number }[];
+}
+
+export interface Followed {
+  /** Hay una conversación abierta para leer; si no, no se sabe si Claude edita en otro lado. */
+  is_known: boolean;
+  repos: FollowedRepo[];
+  committed: Committed[];
+  /** Editados fuera de cualquier repo. */
+  without_git: string[];
+  /** Repos donde editó y que Jig no mira: puede haber cambios que no se ven. */
+  skipped: string[];
+  fingerprint: string;
+}
+
 export interface DirEntry {
   name: string;
   path: string;
@@ -289,6 +315,8 @@ export const listAccounts = () => invoke<AccountsState>("accounts_list");
 export const addAccount = (name: string) => invoke<AccountsState>("accounts_add", { name });
 export const setActiveAccount = (slug: string | null) => invoke<AccountsState>("accounts_set_active", { slug });
 export const gitStatus = (path: string) => invoke<RepoChanges[]>("git_status", { path });
+/** Dónde edita Claude fuera del proyecto. Con `seen` (el último `fingerprint`), `null` si no hay novedades. */
+export const gitFollowed = (path: string, seen: string | null) => invoke<Followed | null>("git_followed", { path, seen });
 export const gitHeadFile = (path: string) => invoke<string>("git_head_file", { path });
 /** El archivo como está en stage. */
 export const gitIndexFile = (path: string) => invoke<string>("git_index_file", { path });
