@@ -254,8 +254,11 @@ export function TerminalPane({
     host.addEventListener("paste", onPaste, true);
     // ⌘C: el texto como se ve, no como lo guarda xterm (ver copyText.ts). Captura = antes que él.
     const onCopy = (e: ClipboardEvent) => {
-      if (!e.clipboardData || !term.hasSelection() || !term.element?.contains(e.target as Node)) return;
-      e.clipboardData.setData("text/plain", selectedText(term, Boolean(agentRef.current)));
+      // Movida con la historia de herdr puede haber quedado fuera de la vista: se copia igual.
+      const scrolled = mouse.selection();
+      const hasText = scrolled !== null || term.hasSelection();
+      if (!e.clipboardData || !hasText || !term.element?.contains(e.target as Node)) return;
+      e.clipboardData.setData("text/plain", selectedText(term, Boolean(agentRef.current), scrolled));
       e.preventDefault();
       e.stopPropagation();
     };

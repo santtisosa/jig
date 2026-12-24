@@ -1,5 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 
+import type { ScrolledSelection } from "./scrolledSelection";
+
 /** Marcos y bloques que dibujan las apps: una fila de tabla nunca continúa en la siguiente. */
 const BOX = /[\u2500-\u259f]/;
 /** "- ", "• ", "❯ ", "1. ": empieza algo nuevo. */
@@ -34,22 +36,24 @@ export function joinerOf(row: string, next: string, cols: number, isClaude: bool
  * El texto seleccionado, como se lee en pantalla. `term.getSelection()` no sirve acá: al
  * angostar el panel xterm deja las filas con su ancho viejo y copia también las celdas que ya
  * no se ven, además de los espacios con que las apps rellenan cada fila.
+ * `scrolled`: la selección que se movió con la historia de herdr; tiene filas que xterm ya no.
  */
-export function selectedText(term: Terminal, isClaude: boolean): string {
-  const range = term.getSelectionPosition();
+export function selectedText(term: Terminal, isClaude: boolean, scrolled: ScrolledSelection | null = null): string {
+  const range = scrolled?.range() ?? term.getSelectionPosition();
   if (!range) return "";
   const { start, end } = range;
   const buffer = term.buffer.active;
   // Fuera de la pantalla alternativa xterm ya sabe qué filas cortó él (`isWrapped`).
-  const isPainted = isClaude || buffer.type === "alternate";
-  const read = (y: number, from = 0, to = term.cols) =>
-    (buffer.getLine(y)?.translateToString(false, from, Math.min(to, term.cols)) ?? "").replace(/\u00a0/g, " ");
+  const isPainted = isClaude || scrolled !== null || buffer.type === "alternate";
+  const cells = (y: number, from: number, to: number) =>
+    scrolled ? scrolled.read(y, from, to) : (buffer.getLine(y)?.translateToString(false, from, to) ?? "");
+  const read = (y: number, from = 0, to = term.cols) => cells(y, from, Math.min(to, term.cols)).replace(/\u00a0/g, " ");
 
   let text = "";
   for (let y = start.y; y <= end.y; y++) {
     const part = read(y, y === start.y ? start.x : 0, y === end.y ? end.x : term.cols);
     if (y === start.y) text = part;
-    else if (buffer.getLine(y)?.isWrapped) text += part;
+    else if (!scrolled && buffer.getLine(y)?.isWrapped) text += part;
     else {
       const joiner = isPainted ? joinerOf(read(y - 1).trimEnd(), read(y).trimEnd(), term.cols, isClaude) : "\n";
       const isSameLine = joiner !== "\n";
