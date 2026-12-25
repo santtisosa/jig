@@ -32,6 +32,10 @@ export function isClaudeProcess(name: string | null): boolean {
   return name !== null && /claude|node/i.test(name);
 }
 
+/** Un agente que recibe mensajes: Claude o Codex. */
+export const isAgentProcess = (name: string | null): boolean =>
+  isClaudeProcess(name) || (name !== null && /(^|\/)codex$/i.test(name));
+
 /** Un shell esperando un comando (con o sin ruta; los de login llevan `-` adelante: `-zsh`). */
 export function isShellProcess(name: string | null): boolean {
   return name !== null && /(^|\/)-?(zsh|bash|fish|sh|nu)$/.test(name);
@@ -71,22 +75,36 @@ export async function isClaudeReady(projectPath: string): Promise<boolean> {
   return foreground ? isClaudeProcess(await foreground()) : false;
 }
 
+/** ¿Hay un agente (Claude o Codex) en primer plano en la terminal del proyecto? */
+export async function isAgentReady(projectPath: string): Promise<boolean> {
+  return isAgentProcess((await foregrounds.get(projectPath)?.()) ?? null);
+}
+
 /** Como `isClaudeReady`, pero distingue "no es Claude" (`false`) de "no se sabe" (`null`). */
 export async function claudeForeground(projectPath: string): Promise<boolean | null> {
   const name = (await foregrounds.get(projectPath)?.()) ?? null;
   return name === null ? null : isClaudeProcess(name);
 }
 
+/** Bracketed paste: los saltos de línea quedan dentro del mensaje en vez de enviarse como Enter. */
+const asPaste = (text: string): string => `\x1b[200~${sanitizeForPaste(text)}\x1b[201~`;
+
+/** Deja un texto de varias líneas en el input del agente, sin enviarlo ni mover el foco. */
+export function pasteToAgent(projectPath: string, text: string): boolean {
+  const write = writers.get(projectPath);
+  write?.(asPaste(text));
+  return write !== undefined;
+}
+
 /**
- * Manda un mensaje completo a Claude: bracketed paste (los saltos de línea quedan
- * dentro del mensaje en vez de enviarse como Enter) y después Enter.
- * Solo si Claude está en primer plano: si ya salió, ese Enter ejecutaría el
+ * Manda un mensaje completo al agente (Claude o Codex): lo pega y después Enter.
+ * Solo si está en primer plano: si ya salió, ese Enter ejecutaría el
  * texto (un issue, un log) en el shell.
  */
 export async function sendRawToClaude(projectPath: string, text: string, shouldFocus = true): Promise<boolean> {
   const write = writers.get(projectPath);
-  if (!write || !(await isClaudeReady(projectPath))) return false;
-  write(`\x1b[200~${sanitizeForPaste(text)}\x1b[201~`);
+  if (!write || !(await isAgentReady(projectPath))) return false;
+  write(asPaste(text));
   // El Enter va aparte: si llega pegado al paste, algunas versiones lo toman como parte del texto.
   setTimeout(() => write("\r"), 60);
   // Un pedido entre agentes llega en segundo plano: no te saca de donde estás.

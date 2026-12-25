@@ -1,8 +1,10 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Columns2, FileText, Folder, SquarePen } from "lucide-react";
 
+import { AGENT_NAME, agentOf } from "../agentKind";
 import { errorText, type Project } from "../api";
 import { useJig } from "../store";
+import { AgentPicker } from "./AgentPicker";
 import { Kbd } from "../ui/primitives";
 import { toast } from "../ui/toast";
 import { mentionText, sendToClaude } from "./registry";
@@ -18,6 +20,7 @@ export function ClaudeBar({ project }: { project: Project }) {
   const openSplit = useJig((s) => s.openSplit);
   const splitCount = useJig((s) => (s.splits[project.name] ? leafIds(s.splits[project.name]).length - 1 : 0));
   const isSplitFull = splitCount >= MAX_SPLITS;
+  const agent = AGENT_NAME[agentOf(project)];
 
   const pick = async (directory: boolean) => {
     try {
@@ -25,7 +28,7 @@ export function ClaudeBar({ project }: { project: Project }) {
         directory,
         multiple: !directory,
         defaultPath: project.path,
-        title: directory ? "Elegí una carpeta para Claude" : "Elegí archivos para Claude",
+        title: directory ? `Elegí una carpeta para ${agent}` : `Elegí archivos para ${agent}`,
       });
       if (picked === null) return; // canceló
       const paths = Array.isArray(picked) ? picked : [picked];
@@ -39,12 +42,13 @@ export function ClaudeBar({ project }: { project: Project }) {
   };
 
   return (
-    <div className="claude-bar" role="toolbar" aria-label="Agregar a Claude">
-      <button type="button" className="btn btn-ghost is-small" onClick={() => void pick(false)} title="Escribe la ruta en el chat de Claude">
+    <div className="claude-bar" role="toolbar" aria-label={`Agregar a ${agent}`}>
+      <AgentPicker project={project} />
+      <button type="button" className="btn btn-ghost is-small" onClick={() => void pick(false)} title={`Escribe la ruta en el chat de ${agent}`}>
         <FileText size={12} strokeWidth={2} aria-hidden />
         Archivo
       </button>
-      <button type="button" className="btn btn-ghost is-small" onClick={() => void pick(true)} title="Escribe la ruta en el chat de Claude">
+      <button type="button" className="btn btn-ghost is-small" onClick={() => void pick(true)} title={`Escribe la ruta en el chat de ${agent}`}>
         <Folder size={12} strokeWidth={2} aria-hidden />
         Carpeta
       </button>

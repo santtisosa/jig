@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
 
+import { agentOf, type AgentKind } from "./agentKind";
 import type { Config } from "./api";
 import type { Accent, SidebarDensity, SidebarGlass } from "./appearance";
 import type { CursorStyle, TerminalFontId, TerminalThemeId } from "./terminal/theme";
@@ -135,6 +136,9 @@ interface JigState {
   /** Comando de arranque elegido para la terminal de Claude (retomar una conversación). */
   sessionStartup: Record<string, string>;
   setSessionStartup: (project: string, startup: string) => void;
+  /** Por carpeta: la conversación que dejó cada agente al cambiar al otro, para retomarla al volver. */
+  conversations: Record<string, Partial<Record<AgentKind, string>>>;
+  setConversation: (path: string, agent: AgentKind, id: string) => void;
   mainRestarts: Record<string, number>;
   taskPanes: Record<string, TaskPane[]>;
   /** Pestaña de terminal extra elegida por proyecto (`cfg:<i>` o el id de la tarea). */
@@ -193,8 +197,8 @@ interface JigState {
   /** Relanza solo el Claude del proyecto (en un bot: conversación nueva). */
   restartClaude: (project: string) => void;
   restartProject: (project: string) => void;
-  /** Relanza la terminal de Claude de cada proyecto abierto (ej. al cambiar de cuenta). */
-  restartAllClaude: () => void;
+  /** Relanza la terminal de Claude de cada proyecto abierto (ej. al cambiar de cuenta). `all`: las de Codex también. */
+  restartAllClaude: (scope?: "claude" | "all") => void;
   toggleGroup: (group: string) => void;
   setCodeView: (view: CodeView) => void;
   openTab: (project: string, tab: OpenTab) => void;
@@ -327,14 +331,21 @@ export const useJig = create<JigState>()(
           // Solo la terminal de Claude se relanza (las extra, ej. factory, siguen).
           mainRestarts: { ...s.mainRestarts, [project]: (s.mainRestarts[project] ?? 0) + 1 },
         })),
+      conversations: {},
+      setConversation: (path, agent, id) =>
+        set((s) => ({ conversations: { ...s.conversations, [path]: { ...s.conversations[path], [agent]: id } } })),
       mainRestarts: {},
-      restartAllClaude: () =>
-        set((s) => ({
-          mainRestarts: {
-            ...s.mainRestarts,
-            ...Object.fromEntries(s.started.map((p) => [p, (s.mainRestarts[p] ?? 0) + 1])),
-          },
-        })),
+      restartAllClaude: (scope = "claude") =>
+        set((s) => {
+          const isCodex = (name: string) => agentOf(s.config?.projects.find((p) => p.name === name)) === "codex";
+          const names = s.started.filter((name) => scope === "all" || !isCodex(name));
+          return {
+            mainRestarts: {
+              ...s.mainRestarts,
+              ...Object.fromEntries(names.map((p) => [p, (s.mainRestarts[p] ?? 0) + 1])),
+            },
+          };
+        }),
       collapsedGroups: [],
       codeView: "changes",
       tabs: {},
@@ -496,6 +507,7 @@ export const useJig = create<JigState>()(
         prefs: s.prefs,
         splits: s.splits,
         focusedSplit: s.focusedSplit,
+        conversations: s.conversations,
       }),
       migrate: migrateSession,
       // Lo guardado se mezcla con los defaults: un campo nuevo nunca queda `undefined`.

@@ -214,7 +214,7 @@ export function TerminalPane({
       const name = await invoke<string | null>("pty_foreground", { id }).catch(() => null);
       if (ptyId !== id) return;
       if (!isShellProcess(name)) {
-        toast.error("No limpié la terminal: hay un programa corriendo. En Claude, usá /clear.");
+        toast.error("No limpié la terminal: hay un programa corriendo. En Claude o Codex, usá /clear.");
         return;
       }
       // Fuera de herdr el historial es de xterm; en herdr la pantalla la dibuja él.

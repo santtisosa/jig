@@ -10,6 +10,7 @@ import {
   type HerdrStatus,
   type Project,
 } from "./api";
+import { agentOf } from "./agentKind";
 import { hasDraft, isAsking, isHooked, projectOfPty, snapshotBeforeTurn, useAgent, type BridgeMsg } from "./agent";
 import { herdrReading } from "./herdrStatus";
 import { loadPeers, savePeers, type SavedRequest } from "./peersStorage";
@@ -107,6 +108,9 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 const projectNamed = (name: string): Project | undefined =>
   useJig.getState().config?.projects.find((p) => p.name === name);
 
+/** Con Codex no se entregan pedidos: esperan en cola a que el proyecto vuelva a Claude. */
+const isWithCodex = (name: string): boolean => agentOf(projectNamed(name)) === "codex";
+
 /** Proyecto dueño de `cwd` (la carpeta más larga que la contiene): para pedidos desde un split. */
 function projectAt(cwd: string | null): string | undefined {
   if (!cwd) return undefined;
@@ -136,6 +140,7 @@ const isResting = (seen: HerdrStatus | undefined): boolean => seen === "idle" ||
 
 /** Libre = Claude vivo (lo dicen sus hooks o herdr), sin turno en curso y sin un diálogo/permiso esperándote. */
 function isFree(name: string): boolean {
+  if (isWithCodex(name)) return false;
   const { status, reason, herdr } = useAgent.getState();
   const last = Math.max(0, ...(deliveredAt.get(name) ?? []));
   // Terminal recién abierta: todavía sin estado = idle.
@@ -199,6 +204,10 @@ function enqueue(to: string, item: Omit<Pending, "id" | "queuedAt">): void {
     queue: { ...s.queue, [to]: [...(s.queue[to] ?? []), pending] },
     log: [...s.log, entry].slice(-MAX_LOG),
   }));
+  if (isWithCodex(to)) {
+    toast.error(`${to} está trabajando con Codex`, `El pedido de ${item.from} queda en cola hasta que lo pases a Claude.`);
+    return;
+  }
   // Destino sin terminal abierta: arranca en segundo plano (sin sacarte de donde estás).
   useJig.getState().startInBackground(to);
 }
@@ -348,6 +357,7 @@ function settleInFlight(): void {
 /** Por qué `name` todavía no recibe lo que tiene en cola. */
 function waitReason(name: string): string {
   const { status, herdr } = useAgent.getState();
+  if (isWithCodex(name)) return "Está con Codex: pasalo a Claude para que los reciba.";
   if (blocked.has(name)) return "Lo frené por recibir demasiados pedidos: abrilo para reanudar.";
   if (isAsking(name)) return "Te está preguntando algo: contestale en su terminal.";
   if (hasDraft(name)) return "Tenés un mensaje a medio escribir en su terminal: mandalo o borralo.";
@@ -435,7 +445,7 @@ function restore(config: Config | null): void {
   }
   if (old.length > 0) toast.error(`No entregué ${countOf(old)} de hace más de un día`, `Para: ${targetsOf(old)}.`);
   // Su terminal arranca en segundo plano, como cuando llega un pedido nuevo.
-  for (const name of Object.keys(queue)) if (projectNamed(name)) useJig.getState().startInBackground(name);
+  for (const name of Object.keys(queue)) if (projectNamed(name) && !isWithCodex(name)) useJig.getState().startInBackground(name);
   deliverPending();
 }
 

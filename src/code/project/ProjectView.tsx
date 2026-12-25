@@ -1,3 +1,4 @@
+import { agentOf } from "../../agentKind";
 import type { Project } from "../../api";
 import { PortRow } from "../../workspace/HeaderIndicators";
 import { portsOf, usePorts } from "../../ports";
@@ -29,7 +30,8 @@ function PortsSection({ project }: { project: Project }) {
 export function ProjectView({ project }: { project: Project }) {
   return (
     <div className="project-view">
-      <ChatsSection project={project} />
+      {/* Son conversaciones de Claude: con Codex, retomar una abriría Claude en su terminal. */}
+      {agentOf(project) === "claude" && <ChatsSection project={project} />}
       <PortsSection project={project} />
       <DockerSection project={project} />
       <CiSection project={project} />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArchiveRestore, Copy, FolderOpen, MessagesSquare, MoreHorizontal, RotateCw, type LucideIcon } from "lucide-react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
+import { agentOf } from "../agentKind";
 import { errorText, type Project } from "../api";
 import { useGit } from "../gitStore";
 import { guardRestart } from "../lib/guardRestart";
@@ -91,7 +92,10 @@ function Menu({ project, hasRepo, onView, onClose }: MenuProps) {
   }, [onClose]);
 
   const items: MenuItem[] = [
-    { label: "Conversaciones de Claude…", icon: MessagesSquare, run: () => onView("sessions"), isNested: true },
+    // Con Codex, elegir una abriría Claude en su terminal.
+    ...(agentOf(project) === "claude"
+      ? [{ label: "Conversaciones de Claude…", icon: MessagesSquare, run: () => onView("sessions"), isNested: true }]
+      : []),
     ...(hasRepo ? [{ label: "Checkpoints…", icon: ArchiveRestore, run: () => onView("checkpoints"), isNested: true }] : []),
     {
       label: "Mostrar en Finder",

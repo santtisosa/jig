@@ -40,6 +40,10 @@ const CONFIG: Config = {
 /** Árbol: carpeta → hijos [nombre, esCarpeta]. Las rutas sin entrada son carpetas vacías. */
 /** PTYs sin comando de arranque: en primer plano corre el shell. */
 const shells = new Set<number>();
+/** Carpetas con Codex en la terminal principal → cuándo se abrió. */
+const codexSince = new Map<string, number>();
+/** Terminales de Codex. */
+const codexPtys = new Set<number>();
 
 const TREE: Record<string, Array<[string, boolean]>> = {
   [`${ROOT}/atlas`]: [
@@ -250,6 +254,13 @@ let mockGlobalHooks = false;
 /** Un proyecto por estado; Nimbus API alterna para ver terminar un turno. Notes no figura: "Sin señal". */
 function herdrStatusesNow(): Record<string, HerdrClaude> {
   const turn = Math.floor(Date.now() / 10_000);
+  const codex = [...codexSince].filter(([, since]) => Date.now() - since > 2_500);
+  return {
+    ...claudeStatuses(turn),
+    ...Object.fromEntries(codex.map(([path]) => [path, { agent: "codex", status: "idle", seq: 1 }])),
+  };
+}
+function claudeStatuses(turn: number): Record<string, HerdrClaude> {
   return {
     [`${ROOT}/atlas`]: { status: "idle", seq: 1 },
     [`${ROOT}/marketing`]: { status: "working", seq: 2 },
@@ -447,6 +458,10 @@ export function installMockBackend(): void {
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         const id = nextPty++;
         if (!startup) shells.add(id);
+        else if (startup.startsWith("codex")) {
+          codexSince.set(args.cwd as string, Date.now());
+          codexPtys.add(id);
+        } else codexSince.delete(args.cwd as string);
         // `?sinavisos`: como los Claude que restaura herdr, sin hooks ni statusline.
         if (startup.startsWith("claude") && !location.search.includes("sinavisos")) {
           setTimeout(
@@ -640,7 +655,18 @@ export function installMockBackend(): void {
           { id: "c2", title: "Migrar auth a sesiones con cookies", updated_ms: Date.now() - 86_400_000 * 2, messages: null, prompts: 7 },
         ];
       case "pty_foreground":
-        return shells.has(args.id as number) ? "zsh" : "claude";
+        return shells.has(args.id as number) ? "zsh" : codexPtys.has(args.id as number) ? "codex" : "claude";
+      // `?sincodex`: el CLI no está instalado.
+      case "codex_installed":
+        return !location.search.includes("sincodex");
+      case "codex_logged_in":
+        return true;
+      case "agent_conversation":
+        return args.isCodex
+          ? { id: "01a2ae68-3ef5-7040-b4df-48d0ef0eb7df", last_prompt: "Revisá el cálculo del IVA" }
+          : { id: "2bc2918d-778f-4090-9b83-50a5c16aa73a", last_prompt: "Pasá los precios a pesos uruguayos" };
+      case "agent_conversation_exists":
+        return true;
       case "claude_bridge_start": {
         const channel = args.onMsg as Channel<unknown>;
         window.__jigBridge = (msg) => channel.onmessage(msg);

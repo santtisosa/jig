@@ -230,6 +230,26 @@ describe("pedidos a un Claude sin avisos (lo ve herdr)", () => {
     }
   });
 
+  it("con Codex espera en cola, sin abrirlo, y se entrega al volver a Claude", async () => {
+    const error = vi.spyOn(toast, "error").mockImplementation(() => 0 as never);
+    const atlas = { name: "Atlas", path: "/p/atlas" };
+    const withAgent = (agent?: string) =>
+      useJig.setState({ config: { groups: [], projects: [atlas, { name: "cx", path: "/p/cx", agent }] } });
+    withAgent("codex");
+    useJig.setState({ started: [] });
+    reportHerdr("cx", "idle");
+    now("cx", "idle");
+    ask("cx", "x");
+    await vi.advanceTimersByTimeAsync(0);
+    expect([sentTo("cx"), queuedFor("cx"), useJig.getState().started]).toEqual([0, ["x"], []]);
+    expect(error.mock.calls[0][0]).toBe("cx está trabajando con Codex");
+
+    withAgent();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([sentTo("cx"), queuedFor("cx")]).toEqual([1, []]);
+    error.mockRestore();
+  });
+
   it("si al volver a preguntar ya no está libre, sigue en cola, en su lugar y sin gastar el tope", async () => {
     reportHerdr("s6", "idle");
     now("s6", "working");

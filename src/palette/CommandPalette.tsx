@@ -36,6 +36,7 @@ import {
   type Project,
 } from "../api";
 import { useAgent } from "../agent";
+import { agentOf } from "../agentKind";
 import { isBlocked, nextNeedy, STATE_LABEL, useAgentState } from "../agentState";
 import { needText } from "../lib/activity";
 import { StateGlyph } from "../ui/StateGlyph";
@@ -133,6 +134,8 @@ function useClaudeCommands(project: Project | undefined, isEnabled: boolean): Cl
   const [commands, setCommands] = useState<ClaudeCommand[] | null>(null);
   useEffect(() => {
     if (!project || !isEnabled) return;
+    // Los comandos y skills de Claude no existen en Codex.
+    if (agentOf(project) === "codex") return setCommands([]);
     let isCurrent = true;
     setCommands(null);
     claudeCommands(project.path)
@@ -420,7 +423,7 @@ function PaletteDialog() {
     if (mode === "memory") {
       const missingClaudeMd = memory?.find((f) => f.label.startsWith("CLAUDE.md del proyecto") && !f.exists);
       const create: Item[] =
-        missingClaudeMd && active
+        missingClaudeMd && active && agentOf(active) === "claude"
           ? [
               {
                 id: "m:init",
@@ -687,7 +690,9 @@ function PaletteDialog() {
                     : isCommandMode
                       ? commands === null
                         ? "Leyendo comandos…"
-                        : "Sin comandos que coincidan."
+                        : agentOf(active) === "codex"
+                          ? "Son comandos de Claude, y este proyecto está con Codex."
+                          : "Sin comandos que coincidan."
                       : query.trim()
                       ? "Nada coincide con tu búsqueda."
                       : "Este proyecto no tiene archivos para mostrar."}

@@ -27,7 +27,7 @@ export function startHerdrPrune(): () => void {
 export async function stopAllAgents(): Promise<void> {
   try {
     await herdrStopAll();
-    useJig.getState().restartAllClaude();
+    useJig.getState().restartAllClaude("all");
   } catch (e) {
     toast.error("No pude detener los agentes", errorText(e));
   }

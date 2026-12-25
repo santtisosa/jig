@@ -6,6 +6,7 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 
+import { AGENT_NAME, agentOf } from "./agentKind";
 import { needOf } from "./agentState";
 import { checkpointCreate, errorText, type HerdrStatus } from "./api";
 import { isGitPush, watchCiAfterPush } from "./ciWatch";
@@ -26,8 +27,11 @@ export type AgentStatus = "idle" | "working" | "waiting" | "attention";
 const QUIET_MS = 2500;
 /** Ráfagas más cortas que esto (eco del teclado, redibujos) no cuentan como trabajo. */
 const MIN_WORK_MS = 4000;
-/** Claude espera algo y no se sabe qué. */
-const GENERIC_ASK = "Claude te está esperando.";
+/** «Claude» o «Codex»: con quién trabaja `project`. */
+const agentName = (project: string): string =>
+  AGENT_NAME[agentOf(useJig.getState().config?.projects.find((p) => p.name === project))];
+/** Espera algo y no se sabe qué. */
+const genericAsk = (project: string): string => `${agentName(project)} te está esperando.`;
 
 /** Lo que el statusLine de Claude informa de cada proyecto (vía el puente de Jig). */
 export interface ClaudeMeter {
@@ -155,7 +159,7 @@ const lastInput = new Map<string, number>();
 const quietTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const workStarted = new Map<string, number>();
 
-async function notify(project: string, body = "Claude terminó y está esperando."): Promise<void> {
+async function notify(project: string, body = `${agentName(project)} terminó y está esperando.`): Promise<void> {
   try {
     const isGranted = (await isPermissionGranted()) || (await requestPermission()) === "granted";
     if (isGranted) sendNotification({ title: project, body });
@@ -206,7 +210,7 @@ export function snapshotBeforeTurn(project: string): void {
   if (now - (lastSnapshot.get(project) ?? 0) < SNAPSHOT_MIN_GAP_MS) return;
   lastSnapshot.set(project, now);
   const repos = useGit.getState().byProject[project]?.repos ?? [];
-  const label = `Antes del turno de Claude · ${new Date().toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" })}`;
+  const label = `Antes del turno de ${agentName(project)} · ${new Date().toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" })}`;
   const path = useJig.getState().config?.projects.find((p) => p.name === project)?.path;
   if (!path) return;
   for (const repo of repos) {
@@ -302,9 +306,9 @@ export function reportScreen(project: string, title: string | null): void {
     silenceTimers.delete(project);
     // Si Claude ya dijo qué pide ("Bash · npm publish"), eso dice más que el título del diálogo.
     const { [project]: known } = useAgent.getState().reason;
-    if (!known || (known === GENERIC_ASK && title)) setReason(project, title || null);
+    if (!known || (known === genericAsk(project) && title)) setReason(project, title || null);
     if (status !== "waiting") useAgent.getState().setStatus(project, "waiting");
-    notifyAsk(project, useAgent.getState().reason[project] ?? GENERIC_ASK);
+    notifyAsk(project, useAgent.getState().reason[project] ?? genericAsk(project));
     return;
   }
   if (status === "waiting") resumeAfterAnswer(project);
@@ -577,7 +581,7 @@ const FAILURES: Record<string, string> = {
  * notificación (y el aviso de los 6 s no repite la del permiso que ya se avisó).
  */
 function needsYou(project: string, message: string | null, isExact: boolean): void {
-  const text = message ?? GENERIC_ASK;
+  const text = message ?? genericAsk(project);
   // El permiso dice qué quiere hacer; el aviso genérico de después no lo pisa.
   if (isExact || !useAgent.getState().reason[project]) setReason(project, text);
   // Con el diálogo a la vista ya es "waiting", que se apaga solo al contestarlo en la pantalla.
@@ -691,7 +695,9 @@ function correctFromTool(project: string, msg: Extract<BridgeMsg, { kind: "tool"
 }
 
 export function handleBridgeMsg(msg: BridgeMsg, isReplay = false): void {
-  const project = ptyProject.get(msg.pty);
+  const owner = ptyProject.get(msg.pty);
+  // Codex no manda avisos: es uno tardío del Claude que se cerró en esa misma terminal.
+  const project = owner && agentName(owner) === AGENT_NAME.codex ? undefined : owner;
   if (msg.kind === "tool") {
     if (!project) return;
     if (!isReplay) correctFromTool(project, msg);

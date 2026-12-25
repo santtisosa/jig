@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AtSign, CornerDownLeft, X } from "lucide-react";
 
+import { AGENT_NAME, agentOf } from "../agentKind";
 import { errorText, listFiles, type Project } from "../api";
 import { FileIcon } from "../lib/fileIcons";
 import { fuzzyRank } from "../lib/fuzzy";
@@ -109,15 +110,16 @@ export function Composer({ project, onClose }: { project: Project; onClose: () =
     }
   };
 
+  const agent = AGENT_NAME[agentOf(project)];
   return (
-    <div className="composer" role="dialog" aria-label="Escribir a Claude">
+    <div className="composer" role="dialog" aria-label={`Escribir a ${agent}`}>
       <div className="composer-box">
         <textarea
           ref={inputRef}
           value={text}
           rows={Math.min(10, Math.max(3, text.split("\n").length))}
-          placeholder="Escribile a Claude… @ para citar archivos, ⌘↵ para enviar"
-          aria-label="Prompt para Claude"
+          placeholder={`Escribile a ${agent}… @ para citar archivos, ⌘↵ para enviar`}
+          aria-label={`Prompt para ${agent}`}
           spellCheck={false}
           onChange={(e) => {
             setText(e.target.value);

@@ -1,4 +1,6 @@
 import { useAgent, type AgentStatus } from "./agent";
+import { agentOf } from "./agentKind";
+import type { Project } from "./api";
 import { usePeers } from "./peers";
 import { useJig } from "./store";
 
@@ -26,9 +28,15 @@ export const STATE_LABEL: Record<AgentState, string> = {
   failed: "Falló",
   done: "Terminó",
   queued: "Con pedidos en cola",
-  offline: "Sin señal de Claude",
+  offline: "Sin señal del agente",
   idle: "En reposo",
 };
+
+/** Por qué no hay estado. Codex no manda avisos a Jig: su estado sale solo de herdr. */
+export const offlineText = (project: Project | undefined): string =>
+  agentOf(project) === "codex"
+    ? "Codex está abierto, pero su estado no está disponible: Jig lo lee de herdr"
+    : "La terminal está abierta, pero no se sabe qué hace Claude";
 
 /**
  * Lo que arma agent.ts ("Permiso: $ npm publish"), el aviso de Claude ("…permission to use Bash")

@@ -1,9 +1,10 @@
 import { CircleDashed, CircleX, GitPullRequest } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
+import { AGENT_NAME, agentOf } from "../agentKind";
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
-import { STATE_LABEL, useAgentState } from "../agentState";
+import { offlineText, STATE_LABEL, useAgentState } from "../agentState";
 import { BotFace } from "../bots/BotFace";
 import { useGit, workRepos } from "../gitStore";
 import { useGithub } from "../github";
@@ -140,8 +141,8 @@ export function RowDetail({ project, hasLabel = false }: RowDetailProps) {
       return <span className="row-detail">{queued} en cola</span>;
     case "offline":
       return (
-        <span className="row-detail" title="La terminal está abierta, pero no se sabe qué hace Claude">
-          {queued > 0 ? `${queued} en cola` : "Sin señal"}
+        <span className="row-detail" title={offlineText(project)}>
+          {queued > 0 ? `${queued} en cola` : agentOf(project) === "codex" ? "Sin estado" : "Sin señal"}
         </span>
       );
     default:
@@ -164,7 +165,7 @@ function useRowTitle(project: Project, shortcut: string | undefined): string {
     !project.bot && repos?.length === 1 && `Rama ${repos[0].branch.head}`,
     files > 0 && `${files} sin commitear`,
     queued > 0 && `${queued} en cola`,
-    lastTurn && `Claude terminó ${relativeTime(lastTurn)}`,
+    lastTurn && `${AGENT_NAME[agentOf(project)]} terminó ${relativeTime(lastTurn)}`,
   ]
     .filter(Boolean)
     .join("\n");

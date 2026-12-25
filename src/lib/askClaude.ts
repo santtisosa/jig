@@ -1,7 +1,8 @@
 import type { Project } from "../api";
 import { hasDraft, isAsking, snapshotBeforeTurn } from "../agent";
 import { useJig } from "../store";
-import { isClaudeReady, sendRawToClaude } from "../terminal/registry";
+import { AGENT_NAME, agentOf } from "../agentKind";
+import { isAgentReady, sendRawToClaude } from "../terminal/registry";
 import { toast } from "../ui/toast";
 
 /**
@@ -15,16 +16,17 @@ export async function askClaude(project: Project, prompt: string): Promise<boole
 
 /** Lo que comparten los botones y el compositor. `false` = no salió, y ya se avisó por qué. */
 export async function sendPrompt(project: Project, prompt: string): Promise<boolean> {
-  if (!(await isClaudeReady(project.path))) {
+  const agent = AGENT_NAME[agentOf(project)];
+  if (!(await isAgentReady(project.path))) {
     toast.error(
-      "Claude no está corriendo en este proyecto",
+      `${agent} no está corriendo en este proyecto`,
       "Esperá a que arranque (o relanzá la terminal) e intentá de nuevo.",
     );
     return false;
   }
   // El Enter del final elegiría la opción marcada: aprobaría un permiso que no leíste.
   if (isAsking(project.name)) {
-    toast.error("Claude está esperando tu respuesta", "Contestale en la terminal y mandá el mensaje de nuevo.");
+    toast.error(`${agent} está esperando tu respuesta`, "Contestale en la terminal y mandá el mensaje de nuevo.");
     return false;
   }
   if (hasDraft(project.name)) {

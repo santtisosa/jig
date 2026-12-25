@@ -12,6 +12,8 @@ export interface Project {
   path: string;
   color?: string;
   command?: string;
+  /** Agente de la terminal principal; sin esto, Claude (ver `agentOf`). */
+  agent?: string;
   extra_panes?: string[];
   /** Bot = trabajador; `path` es su carpeta en `~/.config/jig/bots/`. */
   bot?: boolean;
@@ -297,8 +299,23 @@ export type HerdrStatus = "idle" | "working" | "blocked" | "done";
 export interface HerdrClaude {
   status: HerdrStatus;
   seq: number;
+  /** Qué agente es: `claude` o `codex`. */
+  agent?: string;
 }
-/** Estado de Claude en la terminal principal de cada proyecto, por ruta. Sin entrada = herdr no sabe. */
+/** La conversación abierta en una terminal y tu último pedido en ella. */
+export interface AgentConversation {
+  id: string;
+  last_prompt: string | null;
+}
+/** `key`: identidad de la terminal (`terminalKey`). `null` = todavía no hay ninguna conversación. */
+export const agentConversation = (path: string, key: string, isCodex: boolean, useHerdr: boolean) =>
+  invoke<AgentConversation | null>("agent_conversation", { path, key, isCodex, useHerdr });
+export const agentConversationExists = (path: string, id: string, isCodex: boolean) =>
+  invoke<boolean>("agent_conversation_exists", { path, id, isCodex });
+export const codexInstalled = () => invoke<boolean>("codex_installed");
+/** ¿Hay una cuenta iniciada en el CLI? (`codex login status`) */
+export const codexLoggedIn = () => invoke<boolean>("codex_logged_in");
+/** Estado del agente en la terminal principal de cada proyecto, por ruta. Sin entrada = herdr no sabe. */
 export const herdrStatuses = () => invoke<Record<string, HerdrClaude>>("herdr_statuses");
 /** Último estado guardado de una terminal de herdr (al reabrir Jig, para no esperar al próximo hook). */
 export const bridgeReplay = (pty: number) => invoke<import("./agent").BridgeMsg[]>("bridge_replay", { pty });
