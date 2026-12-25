@@ -2,6 +2,7 @@
 //! `Channel<InvokeResponseBody>` y llega a JS como `ArrayBuffer`.
 
 use crate::claude_bridge;
+use crate::codex_sessions;
 use crate::herdr;
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -66,6 +67,8 @@ impl Flow {
 struct HerdrPane {
     bin: PathBuf,
     pane: String,
+    /// Argumentos de herdr para mostrar el panel.
+    attach: Vec<String>,
     /// `JIG_PTY` estable del panel.
     agent_id: u32,
     /// Prefijo de herdr (ver `herdr::prefix_byte`): esa tecla sola se manda dos veces.
@@ -204,6 +207,9 @@ fn bridged_command(injected: &str, env_prefix: Option<&str>) -> String {
 /// cuando termina, `exec` deja un shell normal en su lugar, como en Warp.
 /// El comando de arranque tal como se corre: `--continue` si corresponde y el puente.
 fn startup_command(command: &str, cwd: &Path, bridge: bool) -> String {
+    if codex_sessions::is_codex(command) {
+        return codex_sessions::resolve_startup(command, cwd);
+    }
     let command = resolve_startup(command, cwd);
     if bridge { with_bridge(&command) } else { command }
 }
@@ -249,10 +255,15 @@ fn herdr_pane_for(bin: &Path, key: &str, cwd: &Path, startup: Option<&str>, brid
     let _lock = HERDR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     herdr::ensure_server(bin)?;
     let agent_id = herdr::stable_id(key);
-    let pane = match herdr::find_pane(bin, key)? {
-        // Se vuelve a marcar: corrige paneles creados con la marca vieja (`idle`).
+    let is_codex = startup.is_some_and(codex_sessions::is_codex);
+    let existing = herdr::find_pane(bin, key)?;
+    let is_new = existing.is_none();
+    let pane = match existing {
         Some(pane) => {
-            herdr::mark_attachable(bin, &pane)?;
+            // Se vuelve a marcar: corrige paneles creados con la marca vieja (`idle`).
+            if !is_codex {
+                herdr::mark_attachable(bin, &pane)?;
+            }
             pane
         }
         None => {
@@ -265,19 +276,28 @@ fn herdr_pane_for(bin: &Path, key: &str, cwd: &Path, startup: Option<&str>, brid
                 env.push(("CLAUDE_CONFIG_DIR".to_string(), dir.to_string_lossy().into_owned()));
             }
             let command = startup.map(|c| startup_command(c, cwd, bridge));
-            herdr::create_pane(bin, key, cwd, &env, command.as_deref())?
+            herdr::create_pane(bin, key, cwd, &env, command.as_deref(), !is_codex)?
         }
     };
+    let attach = if is_codex { herdr::attach_terminal_args(bin, &pane) } else { Ok(herdr::attach_args(&pane)) };
+    let attach = attach.inspect_err(|_| {
+        // Jig sigue con la PTY directa: el recién creado quedaría corriendo la misma conversación a la vez.
+        if is_new {
+            if let Err(e) = herdr::close_pane(bin, &pane) {
+                eprintln!("[pty] no pude cerrar el panel {pane} de herdr: {e}");
+            }
+        }
+    })?;
     // Si herdr restaura el panel sin nuestro entorno, los hooks sacan el id de acá.
     if let Err(e) = claude_bridge::map_herdr_pane(&pane, agent_id) {
         eprintln!("[pty] no pude anotar el panel {pane} de herdr: {e}");
     }
-    Ok(HerdrPane { bin: bin.to_path_buf(), pane, agent_id, prefix: herdr::prefix_byte() })
+    Ok(HerdrPane { bin: bin.to_path_buf(), pane, attach, agent_id, prefix: herdr::prefix_byte() })
 }
 
 fn attach_command(herdr: &HerdrPane, cwd: &Path) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(&herdr.bin);
-    cmd.args(herdr::attach_args(&herdr.pane));
+    cmd.args(&herdr.attach);
     cmd.cwd(cwd);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");

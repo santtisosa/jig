@@ -16,6 +16,7 @@ mod claude_stats;
 mod claude_assets;
 mod claude_memory;
 mod clipboard;
+mod codex_sessions;
 mod config;
 mod fs;
 mod git;
@@ -110,6 +111,10 @@ pub fn run() {
             pty::pty_kill,
             herdr::herdr_stop_all,
             herdr::herdr_statuses,
+            codex_sessions::agent_conversation,
+            codex_sessions::agent_conversation_exists,
+            codex_sessions::codex_installed,
+            codex_sessions::codex_logged_in,
             claude_bridge::bridge_replay,
             herdr::herdr_prune,
             pty::pty_foreground,

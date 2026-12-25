@@ -188,13 +188,14 @@ pub fn mark_attachable(bin: &Path, pane: &str) -> Result<(), String> {
 }
 
 /// Crea la terminal `key` en `cwd` con `env` y corre `startup` (si hay) en su shell.
-/// Devuelve el id del panel.
+/// Devuelve el id del panel. `is_marked`: ver `mark_attachable`; Codex va sin marca.
 pub fn create_pane(
     bin: &Path,
     key: &str,
     cwd: &Path,
     env: &[(String, String)],
     startup: Option<&str>,
+    is_marked: bool,
 ) -> Result<String, String> {
     let cwd = cwd.to_str().ok_or("carpeta con caracteres inválidos")?;
     let label = label_for(key);
@@ -205,7 +206,9 @@ pub fn create_pane(
     }
     let created = cli(bin, &args)?;
     let pane = created["root_pane"]["pane_id"].as_str().ok_or("herdr no devolvió el panel")?.to_string();
-    mark_attachable(bin, &pane)?;
+    if is_marked {
+        mark_attachable(bin, &pane)?;
+    }
     if let Some(command) = startup {
         cli(bin, &["pane", "run", &pane, command])?;
     }
@@ -215,6 +218,28 @@ pub fn create_pane(
 /// Lo que corre la PTY de Jig para mostrar el panel.
 pub fn attach_args(pane: &str) -> Vec<String> {
     ["--session", SESSION, "agent", "attach", pane].map(str::to_string).to_vec()
+}
+
+/// Como `attach_args`, pero por terminal: no exige un agente, así que el panel no se marca. La marca
+/// le tapa a herdr el estado de Codex (el de Claude no: lo informa la integración de herdr).
+pub fn attach_terminal_args(bin: &Path, pane: &str) -> Result<Vec<String>, String> {
+    let info = cli(bin, &["pane", "get", pane])?;
+    let terminal = info["pane"]["terminal_id"].as_str().ok_or("herdr no dijo qué terminal es")?;
+    Ok(["--session", SESSION, "terminal", "attach", terminal].map(str::to_string).to_vec())
+}
+
+/// Procesos en primer plano del panel. Son varios si el programa se lanza con otro (npm → node → codex).
+pub fn foreground_pids(bin: &Path, pane: &str) -> Vec<u32> {
+    let info = cli(bin, &["pane", "process-info", "--pane", pane]).unwrap_or_default();
+    let processes = info["process_info"]["foreground_processes"].as_array().into_iter().flatten();
+    processes.filter_map(|p| p["pid"].as_u64()?.try_into().ok()).collect()
+}
+
+/// Conversación que informa la integración de herdr para el agente del panel.
+pub fn session_in(bin: &Path, pane: &str) -> Option<String> {
+    let agents = cli(bin, &["agent", "list"]).ok()?;
+    let agent = agents["agents"].as_array()?.iter().find(|a| a["pane_id"].as_str() == Some(pane))?;
+    agent["agent_session"]["value"].as_str().map(str::to_string)
 }
 
 /// Cierra el panel (y con él su proceso). Si ya no existe, no es error.
@@ -280,18 +305,20 @@ fn sessions_of(workspaces: &Value, agents: &Value, project: &str) -> Vec<String>
         .collect()
 }
 
-/// Lo que herdr lee en la pantalla de un Claude.
+/// Lo que herdr lee en la pantalla de un agente.
 #[derive(Debug, PartialEq, serde::Serialize)]
-pub struct ClaudeStatus {
+pub struct AgentStatus {
+    /// `claude` o `codex`.
+    agent: String,
     /// `idle`, `working`, `blocked` o `done`.
     status: String,
     /// Sube con cada cambio de estado: delata un turno que cupo entre dos consultas. 0 = no informa.
     seq: u64,
 }
 
-/// Estado de Claude en la terminal principal de cada proyecto, por ruta. `unknown` no se
+/// Estado del agente en la terminal principal de cada proyecto, por ruta. `unknown` no se
 /// incluye: es no saber.
-fn main_statuses(snapshot: &Value) -> HashMap<String, ClaudeStatus> {
+fn main_statuses(snapshot: &Value) -> HashMap<String, AgentStatus> {
     let list = |key: &str| snapshot[key].as_array().into_iter().flatten();
     let projects: HashMap<&str, &str> = list("workspaces")
         .filter_map(|w| {
@@ -301,21 +328,21 @@ fn main_statuses(snapshot: &Value) -> HashMap<String, ClaudeStatus> {
         })
         .collect();
     list("agents")
-        // Una terminal sin Claude figura como agente `jig` (ver `mark_attachable`).
-        .filter(|a| a["agent"].as_str() == Some("claude"))
         .filter_map(|a| {
+            // Una terminal sin agente figura como `jig` (ver `mark_attachable`).
+            let agent = a["agent"].as_str().filter(|name| ["claude", "codex"].contains(name))?.to_string();
             let project = projects.get(a["workspace_id"].as_str()?)?;
             let status = a["agent_status"].as_str().filter(|s| *s != "unknown")?;
             let seq = a["state_change_seq"].as_u64().unwrap_or(0);
-            Some((project.to_string(), ClaudeStatus { status: status.to_string(), seq }))
+            Some((project.to_string(), AgentStatus { agent, status: status.to_string(), seq }))
         })
         .collect()
 }
 
-/// Para los Claude que no mandan avisos a Jig (los que restaura herdr). Vacío si herdr no
-/// está o su servidor no corre: preguntar no lo arranca.
+/// Para los agentes que no mandan avisos a Jig (Codex y los Claude que restaura herdr). Vacío si
+/// herdr no está o su servidor no corre: preguntar no lo arranca.
 #[tauri::command]
-pub async fn herdr_statuses() -> Result<HashMap<String, ClaudeStatus>, String> {
+pub async fn herdr_statuses() -> Result<HashMap<String, AgentStatus>, String> {
     let Some(bin) = binary() else { return Ok(HashMap::new()) };
     crate::git::blocking(move || match cli(&bin, &["api", "snapshot"]) {
         Err(e) if is_not_running(&e) => Ok(HashMap::new()),
@@ -426,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn statuses_come_only_from_claude_in_the_main_terminal() {
+    fn statuses_come_only_from_agents_in_the_main_terminal() {
         let snapshot = serde_json::json!({
             "workspaces": [
                 { "label": "jig:/x/a/main", "workspace_id": "w1" },
@@ -434,7 +461,8 @@ mod tests {
                 { "label": "jig:/x/a/split:1", "workspace_id": "w3" },
                 { "label": "jig:/x/shell/main", "workspace_id": "w4" },
                 { "label": "jig:/x/raro/main", "workspace_id": "w5" },
-                { "label": "/x/ajeno/main", "workspace_id": "w6" }
+                { "label": "/x/ajeno/main", "workspace_id": "w6" },
+                { "label": "jig:/x/codex/main", "workspace_id": "w7" }
             ],
             "agents": [
                 { "workspace_id": "w1", "agent": "claude", "agent_status": "idle", "state_change_seq": 43 },
@@ -443,11 +471,14 @@ mod tests {
                 { "workspace_id": "w3", "agent": "claude", "agent_status": "blocked" },
                 { "workspace_id": "w4", "agent": "jig", "agent_status": "idle" },
                 { "workspace_id": "w5", "agent": "claude", "agent_status": "unknown" },
-                { "workspace_id": "w6", "agent": "claude", "agent_status": "done" }
+                { "workspace_id": "w6", "agent": "claude", "agent_status": "done" },
+                { "workspace_id": "w7", "agent": "codex", "agent_status": "blocked", "state_change_seq": 12 }
             ]
         });
-        let expected = [("/x/a", "idle", 43), ("/x/a/b", "working", 0)]
-            .map(|(path, status, seq)| (path.to_string(), ClaudeStatus { status: status.to_string(), seq }));
+        let expected = [("/x/a", "claude", "idle", 43), ("/x/a/b", "claude", "working", 0), ("/x/codex", "codex", "blocked", 12)]
+            .map(|(path, agent, status, seq)| {
+                (path.to_string(), AgentStatus { agent: agent.to_string(), status: status.to_string(), seq })
+            });
         assert_eq!(main_statuses(&snapshot), HashMap::from(expected));
         assert!(main_statuses(&Value::Null).is_empty());
     }
@@ -481,7 +512,7 @@ mod tests {
         ensure_server(&bin).unwrap();
         let key = format!("test/{}", std::process::id());
         let env = [("JIG_PTY".to_string(), stable_id(&key).to_string())];
-        let pane = create_pane(&bin, &key, &std::env::temp_dir(), &env, Some("sleep 30")).unwrap();
+        let pane = create_pane(&bin, &key, &std::env::temp_dir(), &env, Some("sleep 30"), true).unwrap();
         assert_eq!(find_pane(&bin, &key).unwrap().as_deref(), Some(pane.as_str()));
         assert!(keys(&bin).unwrap().contains(&key));
         std::thread::sleep(Duration::from_millis(500));
