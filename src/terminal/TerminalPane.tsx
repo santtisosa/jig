@@ -55,7 +55,7 @@ interface TerminalPaneProps {
    * en herdr y sobrevive a cerrar Jig; al reabrir, la terminal se vuelve a adjuntar a él.
    */
   terminalKey?: string;
-  /** Terminales en pantalla. Al cerrarse una, esta crece y baja al final (ver `shouldScrollToEnd`). */
+  /** Terminales en pantalla. Al cerrarse una, esta crece y baja al final (ver `paneClosedAt`). */
   paneCount?: number;
 }
 
@@ -82,6 +82,8 @@ const SCREEN_CHECK_MS = 250;
 const SCREEN_TAIL_ROWS = 24;
 /** Arrastrando un divisor el tamaño cambia en cada cuadro: a la PTY (y a Claude, que redibuja todo) le llega el final. */
 const RESIZE_DEBOUNCE_MS = 50;
+/** Un cambio de tamaño dentro de este rato es por el split que se cerró. */
+const CLOSE_RESIZE_MS = 500;
 /** Contexto WebGL perdido (suspensión, reinicio de la GPU): se recrea, con tope para no entrar en bucle. */
 const WEBGL_RETRY_MS = 500;
 const MAX_WEBGL_RETRIES = 3;
@@ -152,10 +154,10 @@ export function TerminalPane({
   onExitRef.current = onExit;
   // Se cerró un split: Claude reescribe a lo ancho solo lo último, y lo que escribió angosto queda
   // así en la historia. Parado ahí, parece que la terminal quedó por la mitad.
-  const shouldScrollToEnd = useRef(false);
+  const paneClosedAt = useRef(-Infinity);
   const lastPaneCount = useRef(paneCount);
   useEffect(() => {
-    if (paneCount < lastPaneCount.current) shouldScrollToEnd.current = true;
+    if (paneCount < lastPaneCount.current) paneClosedAt.current = performance.now();
     lastPaneCount.current = paneCount;
   }, [paneCount]);
   // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
@@ -427,8 +429,9 @@ export function TerminalPane({
       resizeTimer = setTimeout(() => {
         if (ptyId === null) return;
         const resized = invoke("pty_resize", { id: ptyId, cols, rows }).catch(console.error);
-        if (!shouldScrollToEnd.current) return;
-        shouldScrollToEnd.current = false;
+        // Si al cerrarse esta no cambió de tamaño, uno de más tarde no tiene nada que ver.
+        if (performance.now() - paneClosedAt.current > CLOSE_RESIZE_MS) return;
+        paneClosedAt.current = -Infinity;
         void resized.then(() => !disposed && mouse.scrollToEnd());
       }, RESIZE_DEBOUNCE_MS);
     });

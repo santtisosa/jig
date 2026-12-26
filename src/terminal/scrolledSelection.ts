@@ -29,6 +29,8 @@ const ROWS_PER_NOTCH = 3;
 const REPLY_TIMEOUT_MS = 150;
 /** Un cuadro puede llegar en dos partes: durante este rato se vuelve a leer. */
 const TAIL_MS = 100;
+/** Si no contestó a tiempo puede ser lentitud y no la punta: se sigue mirando este rato. */
+const LATE_MS = 1_000;
 /** Parte de las filas que tiene que coincidir: un contador o un reloj cambian mientras tanto. */
 const MIN_MATCH = 0.6;
 
@@ -108,6 +110,7 @@ export function scrolledSelection(screen: Screen, fixed: Point, moving: Point) {
     sent = 0;
     // En la punta de la historia no hay más: lo que falte de la cola tampoco va a moverse.
     queued = 0;
+    tailUntil = Date.now() + LATE_MS;
     if (shift === null) screen.onLost();
     else if (shift !== 0) record(now, shift);
   };

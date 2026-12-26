@@ -6,7 +6,8 @@ const HEIGHT = 10;
 const COLS = 12;
 
 /** Un herdr de mentira: 100 líneas de historia, la pantalla muestra 10 y arranca abajo de todo. */
-function fakeHerdr(lines = Array.from({ length: 100 }, (_, i) => `linea-${i}`)) {
+function fakeHerdr(replyMs = 1) {
+  const lines = Array.from({ length: 100 }, (_, i) => `linea-${i}`);
   let first = lines.length - HEIGHT;
   let painted: { start: Point; end: Point } | null = null;
   const onLost = vi.fn();
@@ -15,8 +16,10 @@ function fakeHerdr(lines = Array.from({ length: 100 }, (_, i) => `linea-${i}`)) 
     read,
     paint: (range: typeof painted) => void (painted = range),
     scroll: (notches: number) => {
-      first = Math.max(0, Math.min(lines.length - HEIGHT, first + notches * 3));
-      setTimeout(() => selection.update(), 1);
+      setTimeout(() => {
+        first = Math.max(0, Math.min(lines.length - HEIGHT, first + notches * 3));
+        selection.update();
+      }, replyMs);
     },
     onLost,
   };
@@ -92,6 +95,16 @@ describe("selección más alta que la pantalla", () => {
     expect(herdr.copied().slice(0, 2)).toEqual(["linea-9", "linea-10"]);
     expect(herdr.copied()).toHaveLength(84);
     expect(herdr.onLost).not.toHaveBeenCalled();
+  });
+
+  it("si la app contesta tarde, lo elegido sigue al texto igual", async () => {
+    const herdr = fakeHerdr(400);
+    const selection = herdr.select({ x: 0, y: 5 }, { x: 8, y: 6 });
+    selection.scrollBy(-1);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(herdr.first()).toBe(87);
+    expect(herdr.painted()).toEqual({ start: { x: 0, y: 8 }, end: { x: 8, y: 9 } });
+    expect(herdr.copied()).toEqual(["linea-95", "linea-96"]);
   });
 
   it("si la app dibuja otra cosa, avisa que la selección ya no vale", async () => {

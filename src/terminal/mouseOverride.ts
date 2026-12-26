@@ -115,7 +115,10 @@ export function keepMouseForSelection(term: Terminal, send: (data: string) => vo
     if (!start) return null;
     const end = at ? { x: at.end.x, y: at.end.y - viewTop() } : start;
     // Arrastrando, la punta quieta es la de donde apretaste.
-    const isBackward = down !== null && start.y < down.row - 1;
+    // En la misma fila no alcanza con que empiece antes: un doble clic elige la palabra entera.
+    const isBackward =
+      down !== null &&
+      (start.y < down.row - 1 || (end.y === down.row - 1 && start.x < down.col - 1 && end.x <= down.col));
     const scroll = (notches: number) => {
       const [col, row] = [Math.ceil(term.cols / 2), Math.ceil(term.rows / 2)];
       send(wheelSequence(notches < 0, col, row).repeat(Math.abs(notches)));
@@ -148,6 +151,8 @@ export function keepMouseForSelection(term: Terminal, send: (data: string) => vo
   const changed = term.onSelectionChange(() => {
     if (scrolled && !isPainting) drop();
   });
+  // Fuera de la vista xterm no tiene nada que borrar, y no avisa: escribir la suelta igual.
+  const typed = term.onKey(drop);
   const parsed = term.onWriteParsed(() => scrolled?.update());
   const resized = term.onResize(() => {
     if (!scrolled) return;
@@ -224,7 +229,7 @@ export function keepMouseForSelection(term: Terminal, send: (data: string) => vo
     },
     dispose: () => {
       drop();
-      for (const listener of [on, off, changed, parsed, resized]) listener.dispose();
+      for (const listener of [on, off, changed, typed, parsed, resized]) listener.dispose();
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("mousemove", onMove, true);
       window.removeEventListener("mouseup", onUp, true);
