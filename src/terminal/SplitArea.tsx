@@ -140,6 +140,7 @@ export function SplitArea({ project, isActive }: SplitAreaProps) {
                   agentProject={name}
                   shouldAutoFocus
                   terminalKey={terminalKey(project.path, MAIN_PANE)}
+                  paneCount={ids.length}
                 />
               ) : (
                 <TerminalPane

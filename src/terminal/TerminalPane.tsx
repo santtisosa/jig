@@ -55,6 +55,8 @@ interface TerminalPaneProps {
    * en herdr y sobrevive a cerrar Jig; al reabrir, la terminal se vuelve a adjuntar a él.
    */
   terminalKey?: string;
+  /** Terminales en pantalla. Al cerrarse una, esta crece y baja al final (ver `shouldScrollToEnd`). */
+  paneCount?: number;
 }
 
 /**
@@ -134,6 +136,7 @@ export function TerminalPane({
   onExit,
   shouldFocusOnOpen = false,
   terminalKey,
+  paneCount = 1,
 }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -147,6 +150,14 @@ export function TerminalPane({
   agentRef.current = agentProject;
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
+  // Se cerró un split: Claude reescribe a lo ancho solo lo último, y lo que escribió angosto queda
+  // así en la historia. Parado ahí, parece que la terminal quedó por la mitad.
+  const shouldScrollToEnd = useRef(false);
+  const lastPaneCount = useRef(paneCount);
+  useEffect(() => {
+    if (paneCount < lastPaneCount.current) shouldScrollToEnd.current = true;
+    lastPaneCount.current = paneCount;
+  }, [paneCount]);
   // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
   const [instance, setInstance] = useState(0);
   // Sube al perder el contexto WebGL: el efecto de abajo vuelve a crear el addon.
@@ -414,7 +425,11 @@ export function TerminalPane({
     const resize = term.onResize(({ cols, rows }) => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (ptyId !== null) invoke("pty_resize", { id: ptyId, cols, rows }).catch(console.error);
+        if (ptyId === null) return;
+        const resized = invoke("pty_resize", { id: ptyId, cols, rows }).catch(console.error);
+        if (!shouldScrollToEnd.current) return;
+        shouldScrollToEnd.current = false;
+        void resized.then(() => !disposed && mouse.scrollToEnd());
       }, RESIZE_DEBOUNCE_MS);
     });
     // Oculto mide 0×0: no re-medir ahí o la PTY recibe un tamaño basura. Un re-medido por cuadro.

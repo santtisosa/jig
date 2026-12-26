@@ -45,7 +45,15 @@ const EDGE_INTERVAL_MS = 50;
 const EDGE_PX_PER_NOTCH = 30;
 const MAX_EDGE_NOTCHES = 4;
 
+/**
+ * Pasos de rueda para llegar al final desde cualquier lado: herdr no dice dónde está parado.
+ * ponytail: alcanza para unas 9.000 filas de historia (3 por paso); subirlo si alguna es más larga.
+ */
+const NOTCHES_TO_END = 3000;
+
 export interface MouseOverride extends IDisposable {
+  /** Baja al final de la historia, esté en xterm o en la app (herdr). No escribe nada en el input. */
+  scrollToEnd(): void;
   /** La selección que se movió con la historia, o `null` si alcanza con la de xterm. */
   selection(): ScrolledSelection | null;
 }
@@ -210,6 +218,10 @@ export function keepMouseForSelection(term: Terminal, send: (data: string) => vo
   window.addEventListener("mouseup", onUp, true);
   return {
     selection: () => scrolled,
+    scrollToEnd: () => {
+      if (wantsMouse) send(wheelSequence(false, 1, 1).repeat(NOTCHES_TO_END));
+      else term.scrollToBottom();
+    },
     dispose: () => {
       drop();
       for (const listener of [on, off, changed, parsed, resized]) listener.dispose();
