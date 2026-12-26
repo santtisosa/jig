@@ -98,12 +98,13 @@ export function pasteToAgent(projectPath: string, text: string): boolean {
 
 /**
  * Manda un mensaje completo al agente (Claude o Codex): lo pega y después Enter.
- * Solo si está en primer plano: si ya salió, ese Enter ejecutaría el
- * texto (un issue, un log) en el shell.
+ * Antes hay que esperar `isAgentReady` (si ya salió, ese Enter ejecutaría el texto en el shell) y
+ * recién después mirar que no haya un borrador ni un diálogo. No espera nada adentro, a propósito:
+ * en esa pausa podrías empezar a escribir, y el Enter mandaría lo tuyo mezclado.
  */
-export async function sendRawToClaude(projectPath: string, text: string, shouldFocus = true): Promise<boolean> {
+export function submitToAgent(projectPath: string, text: string, shouldFocus = true): boolean {
   const write = writers.get(projectPath);
-  if (!write || !(await isAgentReady(projectPath))) return false;
+  if (!write) return false;
   write(asPaste(text));
   // El Enter va aparte: si llega pegado al paste, algunas versiones lo toman como parte del texto.
   setTimeout(() => write("\r"), 60);

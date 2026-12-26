@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const sent = vi.hoisted((): string[] => []);
 vi.mock("./terminal/registry", () => ({
   isClaudeReady: vi.fn(async () => true),
-  sendRawToClaude: vi.fn(async (_path: string, text: string) => {
+  submitToAgent: vi.fn((_path: string, text: string) => {
     sent.push(text.split("\n")[0]);
     return true;
   }),
@@ -135,6 +135,22 @@ it("uno guardado para un proyecto que ya no está se descarta con aviso", async 
   expect(log()).toEqual([["x", "failed"]]);
   expect(errors).toEqual(["No pude entregarle 1 pedido(s) a Quitado"]);
   expect(JSON.parse(disk.get(KEY) ?? "")).toEqual([]);
+});
+
+it("si el disco se llena después de guardarlo en cola, al reabrir no se hace dos veces", async () => {
+  const first = await openJig();
+  first.ask("uno");
+  await wait(1_000);
+  expect(JSON.parse(disk.get(KEY) ?? "")).toHaveLength(1);
+  vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("QuotaExceededError");
+  });
+  herdrSays("idle", 2);
+  await wait(5_000);
+  expect(sent).toHaveLength(1);
+  await openJig();
+  await wait(10_000);
+  expect(sent).toHaveLength(1);
 });
 
 it("si el disco está lleno, el pedido se entrega igual", async () => {

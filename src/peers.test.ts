@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const sent: Array<{ path: string; text: string }> = [];
 vi.mock("./terminal/registry", () => ({
   isClaudeReady: vi.fn(async () => true),
-  sendRawToClaude: vi.fn(async (path: string, text: string) => {
+  submitToAgent: vi.fn((path: string, text: string) => {
     sent.push({ path, text });
     return true;
   }),
@@ -92,8 +92,9 @@ describe("pedidos entre agentes", () => {
     await vi.advanceTimersByTimeAsync(6000); // pasa SETTLE_MS de entregas anteriores
     ask("Scribe", "escribí el README");
     const last = () => usePeers.getState().log[usePeers.getState().log.length - 1];
-    expect(last()).toMatchObject({ from: "Atlas", to: "Scribe", status: "working" });
+    expect(last()).toMatchObject({ from: "Atlas", to: "Scribe", status: "queued" });
     await vi.advanceTimersByTimeAsync(1600); // acceso a la carpeta de Atlas
+    expect(last().status).toBe("working");
     expect(sent[sent.length - 1]?.text).toBe("[pedido de Atlas] (carpeta de Atlas: /p/atlas) escribí el README");
     /** El camino real: primero el estado, después la cola (hotkeys.ts). */
     const arrive = (event: "prompt" | "stop" | "interrupt") => {
@@ -125,6 +126,7 @@ describe("pedidos entre agentes", () => {
     await vi.advanceTimersByTimeAsync(6000);
     ask("Quieto", "hacé algo");
     const last = () => usePeers.getState().log[usePeers.getState().log.length - 1];
+    await vi.advanceTimersByTimeAsync(1600);
     expect(last().status).toBe("working");
     await vi.advanceTimersByTimeAsync(10_000);
     expect(last().status).toBe("working"); // libre pero nunca trabajó: todavía no es «listo»
@@ -164,6 +166,25 @@ describe("pedidos entre agentes", () => {
     vi.useRealTimers();
   });
 
+  it("si empezás a escribirle al bot mientras se le da acceso, el pedido espera y no se mezcla", async () => {
+    vi.useFakeTimers();
+    useJig.setState((s) => ({
+      config: { groups: [], projects: [...(s.config?.projects ?? []), { name: "Tipeo", path: "/b/Tipeo", bot: true }] },
+    }));
+    bindAgentPty(9, "Tipeo");
+    handleBridgeMsg({ kind: "event", pty: 9, event: "start", ts: 0, message: null });
+    ask("Tipeo", "x");
+    await vi.advanceTimersByTimeAsync(500);
+    reportInput("Tipeo", "lo mío");
+    await vi.advanceTimersByTimeAsync(10_000);
+    const count = () => sent.filter((m) => m.path === "/b/Tipeo").length;
+    expect([count(), usePeers.getState().queue.Tipeo.length]).toEqual([0, 1]);
+    reportInput("Tipeo", "\r");
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(count()).toBe(1);
+    vi.useRealTimers();
+  });
+
   it("reiniciar el bot a mitad de un pedido lo marca «falló»", async () => {
     vi.useFakeTimers();
     const stop = startPeers();
@@ -175,6 +196,7 @@ describe("pedidos entre agentes", () => {
     await vi.advanceTimersByTimeAsync(6000);
     ask("Corte", "hacé algo largo");
     const last = () => usePeers.getState().log[usePeers.getState().log.length - 1];
+    await vi.advanceTimersByTimeAsync(1600);
     expect(last().status).toBe("working");
     useJig.getState().restartClaude("Corte");
     expect(last().status).toBe("failed");

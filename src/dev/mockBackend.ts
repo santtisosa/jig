@@ -256,7 +256,7 @@ function herdrStatusesNow(): Record<string, HerdrClaude> {
   const turn = Math.floor(Date.now() / 10_000);
   const codex = [...codexSince].filter(([, since]) => Date.now() - since > 2_500);
   return {
-    ...claudeStatuses(turn),
+    ...Object.fromEntries(Object.entries(claudeStatuses(turn)).map(([path, seen]) => [path, { ...seen, agent: "claude" }])),
     ...Object.fromEntries(codex.map(([path]) => [path, { agent: "codex", status: "idle", seq: 1 }])),
   };
 }

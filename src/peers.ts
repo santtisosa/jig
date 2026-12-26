@@ -15,7 +15,7 @@ import { hasDraft, isAsking, isHooked, projectOfPty, snapshotBeforeTurn, useAgen
 import { herdrReading } from "./herdrStatus";
 import { loadPeers, savePeers, type SavedRequest } from "./peersStorage";
 import { useJig } from "./store";
-import { isClaudeReady, sendRawToClaude } from "./terminal/registry";
+import { isClaudeReady, submitToAgent } from "./terminal/registry";
 import { toast } from "./ui/toast";
 
 /**
@@ -93,7 +93,7 @@ interface InFlight {
 
 let nextId = 1;
 const inFlight = new Map<string, InFlight>();
-/** Destinos sin hooks a los que se les está por entregar: otra vuelta no les manda lo mismo. */
+/** Destinos a los que se les está por entregar: otra vuelta no les manda lo mismo. */
 const confirming = new Set<string>();
 /** Entregas recientes por destino: la última da el margen de arranque; las de la ventana, el tope. */
 const deliveredAt = new Map<string, number[]>();
@@ -150,6 +150,10 @@ function isFree(name: string): boolean {
   return isAlive && isIdle && !reason[name] && !hasDraft(name) && Date.now() - last > SETTLE_MS;
 }
 
+/** Está libre y le toca este pedido. */
+const canTake = (name: string, item: Pending): boolean =>
+  isFree(name) && usePeers.getState().queue[name]?.[0]?.id === item.id;
+
 /**
  * Sin hooks, lo que se sabe de `name` puede tener 2 segundos: se le pregunta a herdr justo antes
  * de escribir. Mientras contesta pudiste empezar a escribir o quitarlo de Jig: se mira todo de nuevo.
@@ -158,10 +162,9 @@ function isFree(name: string): boolean {
 async function confirmFree(name: string, path: string, item: Pending): Promise<HerdrClaude | null> {
   try {
     const { [path]: claude } = await herdrStatuses();
-    const isNext = usePeers.getState().queue[name]?.[0]?.id === item.id;
     // Con «Usar herdr» recién apagado, la terminal que se ve ya no es la de herdr.
     const isSameTerminal = isHooked(name) || useJig.getState().prefs.useHerdr;
-    return isSameTerminal && isResting(claude?.status) && isFree(name) && isNext ? claude : null;
+    return isSameTerminal && isResting(claude?.status) && canTake(name, item) ? claude : null;
   } catch (e) {
     console.warn("[peers] herdr no contestó, el pedido sigue en cola:", errorText(e));
     return null;
@@ -274,10 +277,9 @@ function take(name: string, item: Pending, before?: HerdrClaude): void {
 async function deliver(name: string, item: Pending): Promise<void> {
   const target = projectNamed(name);
   const workdir = item.workdir ? projectNamed(item.workdir) : undefined;
-  // Sin hooks sale de la cola recién cuando herdr confirma que sigue libre.
-  let isTaken = isHooked(name);
-  if (isTaken) take(name, item);
-  else confirming.add(name);
+  // Sale de la cola recién al escribirlo: hasta ahí pudiste empezar a usar esa terminal.
+  let isTaken = false;
+  confirming.add(name);
   try {
     if (!target) throw new Error(`${name} ya no está en Jig.`);
     // Un bot trabaja sobre la carpeta del proyecto que le pide algo.
@@ -285,19 +287,21 @@ async function deliver(name: string, item: Pending): Promise<void> {
       await botGrantDir(name, workdir.path);
       await new Promise((r) => setTimeout(r, GRANT_SETTLE_MS));
     }
-    // Después de esperar el acceso: antes, la respuesta de herdr llegaría vieja.
-    if (!isTaken) {
+    // Después de esperar el acceso: antes, estas respuestas llegarían viejas.
+    if (!(await isClaudeReady(target.path))) {
+      if (isHooked(name)) throw new Error(`${name} no tiene Claude abierto en su terminal.`);
       // herdr puede verlo libre antes de que Jig termine de abrir su terminal: sigue en cola.
-      if (!(await isClaudeReady(target.path))) return;
-      const before = await confirmFree(name, target.path, item);
-      if (!before) return;
-      take(name, item, before);
-      isTaken = true;
+      return;
     }
+    const before = isHooked(name) ? undefined : await confirmFree(name, target.path, item);
+    // De acá hasta escribirlo no se espera nada: lo que se mira ahora sigue valiendo.
+    if (before === null || !canTake(name, item)) return;
+    take(name, item, before);
+    isTaken = true;
     // Como cualquier mensaje: sin la foto, "Último turno" mezclaría este trabajo con el anterior.
     snapshotBeforeTurn(name);
     const brief = item.isReply || isHooked(name) ? "" : briefFor(item.from);
-    const isSent = await sendRawToClaude(target.path, messageFor(item, workdir?.path) + brief, false);
+    const isSent = submitToAgent(target.path, messageFor(item, workdir?.path) + brief, false);
     if (!isSent) throw new Error(`${name} no tiene Claude abierto en su terminal.`);
   } catch (e) {
     if (!isTaken) take(name, item);
@@ -325,7 +329,8 @@ function settleByHerdr(name: string, current: InFlight, before: HerdrClaude): vo
   }
   if (!seen || !isFree(name)) return;
   const hasChanged = seen.seq > before.seq;
-  // De `done` a `idle` se pasa con solo mirarlo: ese cambio no prueba que hubo un turno.
+  // De `done` a `idle` se pasa con solo mirarlo: ese cambio no prueba que hubo un turno. Cuánto
+  // subió `seq` tampoco: herdr lleva una sola cuenta para todos los agentes.
   const isJustSeen = before.status === "done" && seen.status === "idle";
   if (current.sawWorking || (hasChanged && !isJustSeen)) return finish(name, "done");
   if (Date.now() - current.deliveredAt <= START_TIMEOUT_MS) return;

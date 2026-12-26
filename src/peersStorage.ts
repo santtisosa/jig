@@ -28,6 +28,16 @@ export function savePeers({ queue, log }: Pick<PeersState, "queue" | "log">): vo
     localStorage.setItem(KEY, JSON.stringify([...working, ...queued]));
   } catch (e) {
     console.warn("[peers] no pude guardar los pedidos:", e);
+    forget();
+  }
+}
+
+/** Lo guardado antes ya no vale: un pedido entregado figuraría en cola, y al reabrir se haría dos veces. */
+function forget(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch (e) {
+    console.warn("[peers] no pude borrar los pedidos guardados:", e);
   }
 }
 

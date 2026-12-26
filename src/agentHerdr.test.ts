@@ -155,6 +155,35 @@ describe("estado leído por herdr (Claude sin avisos)", () => {
     expect(statusOf("h12")).toBe("idle");
   });
 
+  it("si al abrir Jig llega la statusline y después el inicio, «Trabajando» tampoco queda pegado", async () => {
+    bindAgentPty(941, "h41");
+    reportHerdr("h41", "working");
+    statusline(941);
+    event(941, "start");
+    expect(statusOf("h41")).toBe("working");
+    await wait(15_000);
+    expect(statusOf("h41")).toBe("idle");
+  });
+
+  it("sin herdr, un silencio de Codex no es un fin de turno", async () => {
+    useJig.setState({ config: { groups: [], projects: [{ name: "h42", path: "/p/h42", agent: "codex" }] } });
+    reportActivity("h42");
+    await wait(10_000);
+    expect(statusOf("h42")).toBe("idle");
+    reportHerdr("h42", "idle");
+    reportHerdr("h42", "working");
+    await wait(10_000);
+    reportHerdr("h42", null);
+    reportActivity("h42");
+    await wait(10_000);
+    expect(sendNotification).not.toHaveBeenCalled();
+    // Cuando herdr vuelve, el turno que terminó en el medio sí avisa.
+    reportHerdr("h42", "done");
+    await wait(0);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    useJig.setState({ config: null });
+  });
+
   it("una consulta sin dato en pleno turno no se come el aviso", async () => {
     reportHerdr("h13", "working");
     reportHerdr("h14", "working");

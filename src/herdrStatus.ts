@@ -1,4 +1,5 @@
 import { reportHerdr } from "./agent";
+import { agentOf } from "./agentKind";
 import { errorText, herdrStatuses, type HerdrClaude } from "./api";
 import { useJig } from "./store";
 
@@ -17,9 +18,13 @@ export const herdrReading = (path: string): HerdrClaude | undefined => latest[pa
 function deliver(statuses: Record<string, HerdrClaude>): void {
   latest = statuses;
   const { config, started } = useJig.getState();
-  for (const { name, path } of config?.projects ?? []) {
+  for (const project of config?.projects ?? []) {
     // Sin abrir en Jig sigue «Sin abrir», aunque su terminal viva en herdr.
-    if (started.includes(name)) reportHerdr(name, statuses[path]?.status ?? null);
+    if (!started.includes(project.name)) continue;
+    const seen = statuses[project.path];
+    // Recién cambiado de agente, lo que llega puede ser del que se cerró.
+    const isSameAgent = (seen?.agent ?? "claude") === agentOf(project);
+    reportHerdr(project.name, isSameAgent ? (seen?.status ?? null) : null);
   }
 }
 
@@ -46,7 +51,8 @@ export function startHerdrStatus(): () => void {
       if (isStopped) return;
       lastOk = Date.now();
       lastError = "";
-      deliver(statuses);
+      // Lo pudiste apagar mientras contestaba.
+      deliver(useJig.getState().prefs.useHerdr ? statuses : {});
     } catch (e) {
       if (isStopped) return;
       // Una falla que sigue igual se anota una vez, no en cada consulta.

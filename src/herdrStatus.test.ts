@@ -42,6 +42,28 @@ it("cada proyecto abierto recibe lo suyo; los que no abriste, nada", async () =>
   expect(useAgent.getState().status.cerrado).toBeUndefined();
 });
 
+it("recién pasado a Codex, lo que diga del Claude que se cerró no cuenta", async () => {
+  const projects = [{ name: "a", path: "/x/a", agent: "codex" }];
+  useJig.setState({ config: { groups: [], projects } });
+  herdrStatuses.mockResolvedValue({ "/x/a": { status: "working", seq: 1, agent: "claude" } });
+  stop = startHerdrStatus();
+  await wait(0);
+  expect(seen()).toEqual({});
+  herdrStatuses.mockResolvedValue({ "/x/a": { status: "idle", seq: 2, agent: "codex" } });
+  await wait(2_000);
+  expect(seen()).toEqual({ a: "idle" });
+});
+
+it("si apagás «Usar herdr» mientras contesta, la respuesta se descarta", async () => {
+  let answer: (v: unknown) => void = () => undefined;
+  herdrStatuses.mockReturnValueOnce(new Promise((r) => (answer = r)));
+  stop = startHerdrStatus();
+  useJig.setState((s) => ({ prefs: { ...s.prefs, useHerdr: false } }));
+  answer({ "/x/a": { status: "working", seq: 1 } });
+  await wait(0);
+  expect(seen()).toEqual({});
+});
+
 it("un cambio se ve en menos de 3 segundos", async () => {
   stop = startHerdrStatus();
   await wait(0);

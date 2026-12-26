@@ -118,7 +118,8 @@ fn open_by(pids: &[u32]) -> Option<PathBuf> {
     }
     let pids: Vec<String> = pids.iter().map(u32::to_string).collect();
     let mut lsof = Command::new("/usr/sbin/lsof");
-    lsof.args(["-Fn", "-p", &pids.join(",")]);
+    // Sin un locale UTF-8 escribe los acentos de la ruta como `\xc3\xb1` (ver `ports.rs`).
+    lsof.args(["-Fn", "-p", &pids.join(",")]).env("LC_ALL", "en_US.UTF-8");
     // `lsof` sale con 1 aunque haya listado lo que se le pidió.
     conversation_in(&tools::run_full(lsof, None, LSOF_TIMEOUT).ok()?.stdout)
 }

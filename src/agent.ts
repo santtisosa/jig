@@ -387,6 +387,14 @@ export function reportActivity(project: string): void {
   }
   // herdr lee el estado en la pantalla: no hace falta adivinarlo por la salida.
   if (useAgent.getState().herdr[project]) return;
+  // Un silencio de Codex no es un fin de turno: sin herdr no se sabe qué hace. Si venía en un
+  // turno queda anotado, y lo cierra herdr cuando vuelva.
+  if (agentName(project) === AGENT_NAME.codex) {
+    clearTimeout(quietTimers.get(project));
+    quietTimers.delete(project);
+    if (useAgent.getState().status[project] === "working") useAgent.getState().setStatus(project, "idle");
+    return;
+  }
   const isEcho = Date.now() - (lastInput.get(project) ?? 0) < ECHO_WINDOW_MS;
   if (isEcho && !workStarted.has(project)) return;
   if (!workStarted.has(project)) workStarted.set(project, Date.now());
@@ -619,6 +627,8 @@ function onEvent(project: string, msg: Extract<BridgeMsg, { kind: "event" }>, is
     // Lo que preguntaba según herdr era de antes de esta sesión (ej. confiar en la carpeta).
     const { herdr, status } = useAgent.getState();
     if (herdr[project] && status[project] !== "waiting" && isAsking(project)) resumeAfterAnswer(project);
+    // El reloj de silencio se apagó arriba: sin otro, un «Trabajando» heredado de herdr queda pegado.
+    if (useAgent.getState().status[project] === "working") watchSilence(project);
     return;
   }
   const isRequest = event === "permission" || event === "notification";
