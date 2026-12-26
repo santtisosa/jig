@@ -168,14 +168,29 @@ fn logs_of(history: &Path, id: &str) -> Result<Vec<PathBuf>, String> {
 /// Un repo y los archivos que se editaron ahí.
 type RepoFiles = (PathBuf, Vec<PathBuf>);
 
+/// Carpeta y ruta canónicas de un archivo editado. Si su carpeta ya no existe, vale solo cuando el
+/// último commit todavía lo tiene: así se ve una carpeta borrada, y un worktree borrado no termina
+/// mostrando el repo que lo contenía.
+fn locate(file: &Path) -> Option<(PathBuf, PathBuf)> {
+    let parent = file.parent()?;
+    if let Ok(dir) = parent.canonicalize() {
+        let real = dir.join(file.file_name()?);
+        return Some((dir, real));
+    }
+    let alive = parent.ancestors().find(|d| d.is_dir())?;
+    let rel = file.strip_prefix(alive).ok()?;
+    let dir = alive.canonicalize().ok()?;
+    let version = format!("HEAD:./{}", rel.to_string_lossy());
+    let found = crate::tools::git().arg("-C").arg(&dir).args(["cat-file", "-e", &version]).output().ok()?;
+    let real = dir.join(rel);
+    found.status.success().then_some((dir, real))
+}
+
 /// Agrupa esos archivos por repo (rutas canónicas, en el mismo orden); aparte, los que no tienen.
-/// Lo que está en una carpeta que ya no existe se saltea: un worktree borrado no puede
-/// terminar mostrando el repo que lo contenía.
 fn split_by_repo(files: &[PathBuf]) -> (Vec<RepoFiles>, Vec<PathBuf>) {
     let (mut repos, mut loose): (Vec<RepoFiles>, _) = (Vec::new(), Vec::new());
     for file in files {
-        let Some(dir) = file.parent().and_then(|d| d.canonicalize().ok()) else { continue };
-        let Some(real) = file.file_name().map(|name| dir.join(name)) else { continue };
+        let Some((dir, real)) = locate(file) else { continue };
         // `.git` es carpeta o archivo (worktree).
         let Some(repo) = dir.ancestors().find(|d| d.join(".git").exists()) else {
             loose.push(real);
@@ -269,7 +284,7 @@ fn followed(
     for (repo, files) in outside.iter().filter(|(r, _)| accepted.contains(r)) {
         let is_partial = is_container(repo);
         let changes = if is_partial {
-            Some(crate::git::repo_changes_in(repo, files)?)
+            Some(crate::git::or_broken(repo, crate::git::repo_changes_in(repo, files)))
         } else {
             whole_changes.next()
         };
@@ -534,6 +549,27 @@ mod tests {
         assert_eq!(found.repos.len(), 1);
         assert!(found.repos[0].is_partial, "su stage es también del otro proyecto");
         assert_eq!(rels(&found.repos[0].changes), ["a.txt"]);
+
+        // Si ese repo se rompe, se dice en su fila y lo demás se sigue viendo.
+        fs::write(mono.join(".git/config"), "roto [").unwrap();
+        let found = followed(&project, &activity, &roots, &home, || Ok(())).unwrap();
+        assert!(found.repos[0].changes.error.is_some());
+        fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_deleted_folder_still_belongs_to_its_repo() {
+        let home = temp("carpeta-borrada");
+        let repo = repo_in(&home, "api");
+        fs::create_dir_all(repo.join("src/v1")).unwrap();
+        let gone = repo.join("src/v1/ruta.ts");
+        fs::write(&gone, "x\n").unwrap();
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-qm", "ruta"]);
+        fs::remove_dir_all(repo.join("src")).unwrap();
+        // Lo de un worktree borrado no está en el commit: no es de este repo.
+        let files = [gone.clone(), repo.join(".wt/borrada/e.ts")];
+        assert_eq!(split_by_repo(&files), (vec![(repo, vec![gone])], vec![]));
         fs::remove_dir_all(&home).unwrap();
     }
 

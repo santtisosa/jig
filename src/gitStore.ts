@@ -22,19 +22,22 @@ interface GitState {
   refreshTouched: (projects: readonly Project[], paths: readonly string[]) => void;
 }
 
-/** Una consulta en vuelo por proyecto; si llega otro pedido, se repite una vez al terminar. */
-function oneAtATime(load: (project: Project) => Promise<void>) {
+/**
+ * Una consulta en vuelo por proyecto; si llega otro pedido, se repite una vez al terminar.
+ * `seen`: huella de lo último que se mostró; la repetición va sin ella, completa.
+ */
+function oneAtATime(load: (project: Project, seen: string | null) => Promise<void>) {
   const inFlight = new Set<string>();
   /** El pedido pendiente guarda el Project más nuevo (la carpeta pudo cambiar en Ajustes). */
   const pending = new Map<string, Project>();
-  const ask = (project: Project): void => {
+  const ask = (project: Project, seen: string | null = null): void => {
     const key = project.name;
     if (inFlight.has(key)) {
       pending.set(key, project);
       return;
     }
     inFlight.add(key);
-    void load(project).finally(() => {
+    void load(project, seen).finally(() => {
       inFlight.delete(key);
       const next = pending.get(key);
       pending.delete(key);
@@ -50,23 +53,14 @@ function patch(name: string, next: Partial<ProjectGit>): void {
   useGit.setState((s) => ({ byProject: { ...s.byProject, [name]: { ...EMPTY, ...s.byProject[name], ...next } } }));
 }
 
-/** Última consulta de repos seguidos por proyecto: una vieja que llega tarde no pisa a la nueva. */
-const followedSeq = new Map<string, number>();
-
-/** `seen`: huella de lo último que se mostró, para preguntar "¿hay algo nuevo?" sin correr git. */
+/** Con `seen` se pregunta "¿hay algo nuevo?", sin correr git. */
 async function loadFollowed(project: Project, seen: string | null): Promise<void> {
-  const seq = (followedSeq.get(project.name) ?? 0) + 1;
-  followedSeq.set(project.name, seq);
-  const isLatest = () => followedSeq.get(project.name) === seq;
   try {
     const followed = await gitFollowed(project.path, seen);
-    if (!isLatest()) return;
     if (followed) patch(project.name, { followed, followedError: null });
-    // Sin novedades también es una respuesta: el error anterior ya pasó.
-    else if (useGit.getState().byProject[project.name]?.followedError) patch(project.name, { followedError: null });
   } catch (e) {
     // Lo último que se supo queda a la vista, junto con el error.
-    if (isLatest()) patch(project.name, { followedError: errorText(e) });
+    patch(project.name, { followedError: errorText(e) });
   }
 }
 
@@ -79,7 +73,9 @@ const own = oneAtATime(({ name, path }) =>
     // sin `repos`, la fila pierde rama y PR, y no se vigila el CI después de un push.
     .catch((e: unknown) => patch(name, { error: errorText(e) })),
 );
-const outside = oneAtATime((project) => loadFollowed(project, null));
+// Todo lo de afuera pasa por acá: cada consulta cambia qué repos habilita el backend, y una vieja
+// que termina última dejaría sin permiso a los nuevos.
+const outside = oneAtATime(loadFollowed);
 
 export const useGit = create<GitState>()((_set, get) => ({
   byProject: {},
@@ -108,14 +104,12 @@ const FOLLOW_POLL_MS = 2_000;
  * conversación del proyecto que estás mirando, y solo con la ventana a la vista.
  */
 export function followActiveProject(active: () => Project | undefined): () => void {
-  // De a una: si preguntara de nuevo antes de la respuesta, en un repo lento descartaría todas.
-  let isAsking = false;
   const timer = setInterval(() => {
     const project = active();
-    if (!project || isAsking || document.visibilityState !== "visible" || outside.isBusy(project)) return;
-    isAsking = true;
-    const seen = useGit.getState().byProject[project.name]?.followed?.fingerprint ?? null;
-    void loadFollowed(project, seen).finally(() => (isAsking = false));
+    if (!project || document.visibilityState !== "visible" || outside.isBusy(project)) return;
+    const { followed, followedError } = useGit.getState().byProject[project.name] ?? EMPTY;
+    // Después de un error se pide todo: «sin novedades» lo daría por resuelto sin volver a probar.
+    outside.ask(project, followedError ? null : (followed?.fingerprint ?? null));
   }, FOLLOW_POLL_MS);
   return () => clearInterval(timer);
 }

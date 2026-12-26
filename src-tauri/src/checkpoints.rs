@@ -227,6 +227,9 @@ pub struct Committed {
 
 /// Cuántos movimientos de HEAD se miran para encontrar los commits del turno.
 const REFLOG_ENTRIES: &str = "-n200";
+/// Movimientos de HEAD que son trabajo de acá. De un rebase, solo el commit donde se resolvió un
+/// conflicto: los demás se copian tal cual.
+const MADE_HERE: [&str; 4] = ["commit", "cherry-pick", "revert", "rebase (continue)"];
 /// "2026-12-23T19:00:00": hasta los segundos, y así se compara como texto.
 const ISO_SECONDS: usize = 19;
 
@@ -250,7 +253,7 @@ pub fn committed_since(repo: &Path, since: &str, keep: impl Fn(&str) -> bool) ->
         })
         .collect();
     let made: Vec<usize> = (0..moves.len())
-        .filter(|&i| moves[i].1 >= since && ["commit", "cherry-pick", "revert"].iter().any(|w| moves[i].2.starts_with(w)))
+        .filter(|&i| moves[i].1 >= since && MADE_HERE.iter().any(|w| moves[i].2.starts_with(w)))
         .collect();
     let Some(&first) = made.last() else { return Ok(None) };
     let base = match moves.get(first + 1) {
@@ -261,7 +264,13 @@ pub fn committed_since(repo: &Path, since: &str, keep: impl Fn(&str) -> bool) ->
     };
     let mut args = vec!["log", "--no-walk", "--name-only", "--no-renames", "-z", "--format="];
     args.extend(made.iter().map(|&i| moves[i].0));
-    let names = git(repo, &args)?;
+    let mut names = git(repo, &args)?;
+    // Un `--amend` que saca un archivo no lo nombra contra su padre: se mira contra el commit que reemplazó.
+    for &i in made.iter().filter(|&&i| moves[i].2.starts_with("commit (amend)")) {
+        let Some((replaced, _, _)) = moves.get(i + 1) else { continue };
+        names.push('\0');
+        names += &git(repo, &["diff-tree", "-r", "-z", "--name-only", "--no-renames", replaced, moves[i].0])?;
+    }
     let touched: std::collections::HashSet<&str> = names.split('\0').map(str::trim).filter(|n| !n.is_empty()).collect();
     let mut files = tree_diff(repo, &base, "HEAD", ".")?;
     files.retain(|f| touched.contains(f.rel.as_str()) && keep(&f.rel));
@@ -444,6 +453,29 @@ mod tests {
         // Hecho y deshecho en el mismo turno: no quedó nada para mostrar.
         at(8, &["reset", "-q", "--hard", "HEAD@{1}"]);
         assert!(since(6).is_none());
+
+        // Un `--amend` que saca un archivo: se ve borrado.
+        fs::write(repo.join("d.txt"), "x\n").unwrap();
+        commit(9, "c.txt", "x\n", &[]);
+        at(11, &["rm", "-q", "d.txt"]);
+        at(11, &["commit", "-qm", "c", "--amend"]);
+        assert_eq!(since(10).unwrap(), [file("d.txt", "D", 0)]);
+
+        // Lo que se escribe al resolver el conflicto de un rebase es de este turno.
+        at(12, &["switch", "-qc", "tema"]);
+        commit(12, "a.txt", "tema\n", &[]);
+        at(13, &["switch", "-q", "main"]);
+        commit(13, "a.txt", "main\n", &[]);
+        at(14, &["switch", "-q", "tema"]);
+        let mut rebase = crate::tools::git();
+        rebase.arg("-C").arg(&repo).args(["-c", "user.name=t", "-c", "user.email=t@t", "rebase", "-q", "main"]);
+        rebase.env("GIT_COMMITTER_DATE", "2026-01-01T10:14:00Z");
+        assert!(!rebase.output().unwrap().status.success(), "tiene que haber conflicto");
+        fs::write(repo.join("a.txt"), "los dos\n").unwrap();
+        fs::write(repo.join("resuelto.txt"), "x\n").unwrap();
+        at(16, &["add", "."]);
+        at(16, &["-c", "core.editor=true", "rebase", "--continue"]);
+        assert_eq!(since(15).unwrap(), [file("a.txt", "M", 1), file("resuelto.txt", "A", 1)]);
         fs::remove_dir_all(&repo).unwrap();
     }
 

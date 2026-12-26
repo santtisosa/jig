@@ -86,15 +86,22 @@ const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 function useFollowAgent(project: Project): void {
   const isOn = useJig((s) => s.prefs.followAgent);
   const activity = useAgent((s) => s.activity[project.name]);
+  const followed = useGit((s) => s.byProject[project.name]?.followed?.repos);
   const openTab = useJig((s) => s.openTab);
+  /** Lo último que editó y todavía no se abrió: en un repo nuevo hay que esperar a que se habilite. */
+  const pending = useRef<{ project: string; path: string } | null>(null);
   useEffect(() => {
     if (!isOn || !activity || !EDIT_TOOLS.has(activity.tool) || !activity.target) return;
-    const path = activity.target;
+    pending.current = { project: project.name, path: activity.target };
+  }, [isOn, activity, project.name]);
+  useEffect(() => {
+    const edit = pending.current;
+    if (!isOn || edit?.project !== project.name) return;
     // Afuera, solo donde ya se sabe que trabaja: el resto no se puede abrir.
-    const followed = useGit.getState().byProject[project.name]?.followed?.repos ?? [];
-    if (![project.path, ...followed.map((r) => r.root)].some((root) => isInside(path, root))) return;
-    openTab(project.name, { path, mode: "diff" });
-  }, [isOn, activity, project.name, project.path, openTab]);
+    if (![project.path, ...(followed ?? []).map((r) => r.root)].some((root) => isInside(edit.path, root))) return;
+    pending.current = null;
+    openTab(project.name, { path: edit.path, mode: "diff" });
+  }, [isOn, activity, followed, project.name, project.path, openTab]);
 }
 
 /** Cambios: lo sin commitear, o solo lo que hizo Claude en el último turno. */

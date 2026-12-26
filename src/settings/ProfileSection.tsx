@@ -30,7 +30,10 @@ export function ProfileSection() {
   const withChanges = projects.filter((p) => allFiles(workRepos(byProject[p.name])).length > 0);
   // "Todo commiteado" solo si se pudo leer git en al menos un proyecto y en ninguno falló.
   const readRepos = projects.filter((p) => (byProject[p.name]?.repos?.length ?? 0) > 0).length;
-  const failed = projects.filter((p) => byProject[p.name]?.error).length;
+  const failed = projects.filter(({ name }) => {
+    const git = byProject[name];
+    return git?.error || git?.followedError || workRepos(git).some((r) => r.error);
+  }).length;
   // Sin repetir: dos proyectos pueden estar trabajando en el mismo worktree.
   const pendingFiles = new Set(projects.flatMap((p) => allFiles(workRepos(byProject[p.name])).map((f) => f.path))).size;
 

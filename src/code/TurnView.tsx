@@ -21,7 +21,10 @@ export function TurnView({ project }: { project: Project }) {
   // Cada vez que git avisa un cambio, se recalcula (el turno sigue en curso).
   const files = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files.map((f) => `${f.path}:${f.status}:${f.version}`)).join("|") ?? "");
   // Las fotos son solo de los repos del proyecto: lo de afuera no está acá, y hay que decirlo.
-  const hasElsewhere = useGit((s) => (s.byProject[project.name]?.followed?.repos.length ?? 0) > 0);
+  const hasElsewhere = useGit((s) => {
+    const followed = s.byProject[project.name]?.followed;
+    return followed ? [followed.repos, followed.without_git, followed.skipped].some((list) => list.length > 0) : false;
+  });
   const elsewhere = hasElsewhere ? "Claude también editó fuera de esta carpeta: eso está en «Sin commitear»." : null;
   const root = repo?.root ?? null;
   const key = root ? `${root}:${project.path}:${files}:${turnStart}:${lastTurn}` : null;

@@ -3,6 +3,7 @@ import { DiffEditor } from "@monaco-editor/react";
 import { FileWarning } from "lucide-react";
 
 import { errorText, gitFileAt, gitHeadFile, gitIndexFile } from "../api";
+import { useGit } from "../gitStore";
 import { useJig, type DiffSide } from "../store";
 import { EmptyState } from "../ui/primitives";
 import { editorOptions, JIG_THEME, languageOf, releaseDiffModels, type monaco } from "./monaco";
@@ -73,6 +74,13 @@ export function DiffView({ path, rev, side, origPath }: DiffViewProps) {
   }, [path, rev, side, origPath]);
 
   useEffect(load, [load]);
+  // Al reabrir Jig, un archivo de afuera se puede leer recién cuando su repo se vuelve a habilitar.
+  useEffect(() => {
+    if (error === null) return;
+    return useGit.subscribe(({ byProject }, { byProject: before }) => {
+      if (Object.keys(byProject).some((name) => byProject[name].followed !== before[name]?.followed)) load();
+    });
+  }, [error, load]);
   useFsChange((paths) => {
     // `/.git/`: commit, checkout o restore cambian el lado HEAD sin tocar el archivo.
     if (paths.includes(path) || paths.some((p) => p.includes("/.git/"))) load();

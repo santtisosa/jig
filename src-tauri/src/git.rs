@@ -389,15 +389,19 @@ pub(crate) fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> 
                 .collect()
         });
         for (repo, result) in chunk.iter().zip(results) {
-            // Un repo roto (worktree huérfano, .git dañado) no tumba a los demás, pero se dice.
-            out.push(result.unwrap_or_else(|e| RepoChanges {
-                root: repo.to_string_lossy().into_owned(),
-                error: Some(e),
-                ..Default::default()
-            }));
+            out.push(or_broken(repo, result));
         }
     }
     Ok(out)
+}
+
+/// Un repo roto (worktree huérfano, .git dañado) no tumba a los demás, pero se dice.
+pub(crate) fn or_broken(repo: &Path, result: Result<RepoChanges, String>) -> RepoChanges {
+    result.unwrap_or_else(|e| RepoChanges {
+        root: repo.to_string_lossy().into_owned(),
+        error: Some(e),
+        ..Default::default()
+    })
 }
 
 /// Los repos de un proyecto, con la ruta como se ve en Jig: el que contiene la carpeta (o es

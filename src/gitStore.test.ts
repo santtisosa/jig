@@ -53,12 +53,15 @@ it("si falla, conserva lo último y dice el error", async () => {
   expect(state()).toMatchObject({ followedError: "sin permiso", followed: { fingerprint: "a" }, repos: [] });
 });
 
-it("el error se va cuando vuelve a contestar, aunque no haya novedades", async () => {
+it("después de un error vuelve a pedir todo, y el error se va recién cuando sale bien", async () => {
   useGit.setState({ byProject: { web: { repos: [], error: null, followed: followed("a"), followedError: "ocupado" } } });
-  api.gitFollowed.mockResolvedValue(null);
+  api.gitFollowed.mockRejectedValueOnce("sigue ocupado");
   const stop = followActiveProject(() => project);
   await vi.advanceTimersByTimeAsync(2_000);
-  expect(state()).toMatchObject({ followedError: null, followed: { fingerprint: "a" } });
+  expect(state()).toMatchObject({ followedError: "sigue ocupado", followed: { fingerprint: "a" } });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(api.gitFollowed.mock.calls.map(([, seen]) => seen)).toEqual([null, null]);
+  expect(state()?.followedError).toBeNull();
   stop();
 });
 
@@ -102,7 +105,7 @@ it("una respuesta lenta se muestra igual", async () => {
   stop();
 });
 
-it("una respuesta vieja que llega tarde no pisa a la nueva", async () => {
+it("un pedido completo espera a la consulta en curso, y manda lo último", async () => {
   let answerOld: (value: Followed) => void = () => undefined;
   api.gitFollowed.mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)));
   const stop = followActiveProject(() => project);
@@ -110,6 +113,8 @@ it("una respuesta vieja que llega tarde no pisa a la nueva", async () => {
   api.gitFollowed.mockResolvedValueOnce(followed("nueva")).mockResolvedValue(null);
   useGit.getState().refresh(project);
   await vi.advanceTimersByTimeAsync(0);
+  // Juntas, la vieja podría terminar última y sacarle el permiso a un repo nuevo.
+  expect(api.gitFollowed).toHaveBeenCalledTimes(1);
   answerOld(followed("vieja"));
   await vi.advanceTimersByTimeAsync(0);
   expect(state()?.followed?.fingerprint).toBe("nueva");
