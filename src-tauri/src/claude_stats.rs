@@ -200,7 +200,7 @@ pub fn summarize(path: &Path) -> FileSummary {
     s
 }
 
-fn jsonl_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+pub(crate) fn jsonl_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();

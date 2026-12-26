@@ -347,13 +347,23 @@
   background: var(--wash-3);
   color: var(--text-1);
 }
-/* Terminal angosta: se van las teclas antes que las acciones. */
-@container (max-width: 400px) {
+.agent-picker {
+  flex: none;
+  margin-right: var(--s-1);
+}
+/* Terminal angosta: se van las teclas, después los textos (queda el ícono) y nunca las acciones. */
+@container (max-width: 490px) {
   .claude-bar .kbd {
     display: none;
   }
   .claude-bar .btn {
     padding: 0 6px;
+  }
+}
+@container (max-width: 420px) {
+  .claude-bar .btn {
+    gap: 0;
+    font-size: 0;
   }
 }
 /* Archivos de Finder arrastrados encima: acá van a caer. */

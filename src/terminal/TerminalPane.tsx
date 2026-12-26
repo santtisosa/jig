@@ -55,6 +55,8 @@ interface TerminalPaneProps {
    * en herdr y sobrevive a cerrar Jig; al reabrir, la terminal se vuelve a adjuntar a él.
    */
   terminalKey?: string;
+  /** Terminales en pantalla. Al cerrarse una, esta crece y baja al final (ver `paneClosedAt`). */
+  paneCount?: number;
 }
 
 /**
@@ -80,6 +82,8 @@ const SCREEN_CHECK_MS = 250;
 const SCREEN_TAIL_ROWS = 24;
 /** Arrastrando un divisor el tamaño cambia en cada cuadro: a la PTY (y a Claude, que redibuja todo) le llega el final. */
 const RESIZE_DEBOUNCE_MS = 50;
+/** Un cambio de tamaño dentro de este rato es por el split que se cerró. */
+const CLOSE_RESIZE_MS = 500;
 /** Contexto WebGL perdido (suspensión, reinicio de la GPU): se recrea, con tope para no entrar en bucle. */
 const WEBGL_RETRY_MS = 500;
 const MAX_WEBGL_RETRIES = 3;
@@ -134,6 +138,7 @@ export function TerminalPane({
   onExit,
   shouldFocusOnOpen = false,
   terminalKey,
+  paneCount = 1,
 }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -147,6 +152,14 @@ export function TerminalPane({
   agentRef.current = agentProject;
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
+  // Se cerró un split: Claude reescribe a lo ancho solo lo último, y lo que escribió angosto queda
+  // así en la historia. Parado ahí, parece que la terminal quedó por la mitad.
+  const paneClosedAt = useRef(-Infinity);
+  const lastPaneCount = useRef(paneCount);
+  useEffect(() => {
+    if (paneCount < lastPaneCount.current) paneClosedAt.current = performance.now();
+    lastPaneCount.current = paneCount;
+  }, [paneCount]);
   // Sube con cada Terminal nueva: el efecto de WebGL/foco se vuelve a aplicar.
   const [instance, setInstance] = useState(0);
   // Sube al perder el contexto WebGL: el efecto de abajo vuelve a crear el addon.
@@ -214,7 +227,7 @@ export function TerminalPane({
       const name = await invoke<string | null>("pty_foreground", { id }).catch(() => null);
       if (ptyId !== id) return;
       if (!isShellProcess(name)) {
-        toast.error("No limpié la terminal: hay un programa corriendo. En Claude, usá /clear.");
+        toast.error("No limpié la terminal: hay un programa corriendo. En Claude o Codex, usá /clear.");
         return;
       }
       // Fuera de herdr el historial es de xterm; en herdr la pantalla la dibuja él.
@@ -254,8 +267,11 @@ export function TerminalPane({
     host.addEventListener("paste", onPaste, true);
     // ⌘C: el texto como se ve, no como lo guarda xterm (ver copyText.ts). Captura = antes que él.
     const onCopy = (e: ClipboardEvent) => {
-      if (!e.clipboardData || !term.hasSelection() || !term.element?.contains(e.target as Node)) return;
-      e.clipboardData.setData("text/plain", selectedText(term, Boolean(agentRef.current)));
+      // Movida con la historia de herdr puede haber quedado fuera de la vista: se copia igual.
+      const scrolled = mouse.selection();
+      const hasText = scrolled !== null || term.hasSelection();
+      if (!e.clipboardData || !hasText || !term.element?.contains(e.target as Node)) return;
+      e.clipboardData.setData("text/plain", selectedText(term, Boolean(agentRef.current), scrolled));
       e.preventDefault();
       e.stopPropagation();
     };
@@ -411,7 +427,12 @@ export function TerminalPane({
     const resize = term.onResize(({ cols, rows }) => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (ptyId !== null) invoke("pty_resize", { id: ptyId, cols, rows }).catch(console.error);
+        if (ptyId === null) return;
+        const resized = invoke("pty_resize", { id: ptyId, cols, rows }).catch(console.error);
+        // Si al cerrarse esta no cambió de tamaño, uno de más tarde no tiene nada que ver.
+        if (performance.now() - paneClosedAt.current > CLOSE_RESIZE_MS) return;
+        paneClosedAt.current = -Infinity;
+        void resized.then(() => !disposed && mouse.scrollToEnd());
       }, RESIZE_DEBOUNCE_MS);
     });
     // Oculto mide 0×0: no re-medir ahí o la PTY recibe un tamaño basura. Un re-medido por cuadro.

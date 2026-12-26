@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
-import { isBlocked, STATE_LABEL, type AgentState } from "../agentState";
+import { isBlocked, offlineText, STATE_LABEL, type AgentState } from "../agentState";
 import { useGit } from "../gitStore";
 import { describeActivity, elapsed, idleWorkLabel, needText } from "../lib/activity";
 import { relativeTime, shortAgo } from "../lib/time";
@@ -19,7 +19,8 @@ const contextLevel = (pct: number): string =>
   pct >= CONTEXT_FULL ? "is-full" : pct >= CONTEXT_WARN ? "is-high" : "";
 
 /** Qué hace, qué te pide o qué fue lo último: la columna ancha de la fila. */
-function useHeadline(name: string, state: AgentState, now: number): string {
+function useHeadline(project: Project, state: AgentState, now: number): string {
+  const { name } = project;
   const activity = useAgent((s) => s.activity[name]);
   const reason = useAgent((s) => s.reason[name]);
   const lastTurn = useAgent((s) => s.lastTurnEnd[name]);
@@ -32,8 +33,8 @@ function useHeadline(name: string, state: AgentState, now: number): string {
     const doing = activity ? describeActivity(activity) : idleWorkLabel(isHooked(name));
     return servingFor ? `Para ${servingFor} · ${doing}` : doing;
   }
-  if (state === "offline") return "La terminal está abierta, pero no llegan avisos de Claude";
   if (queued > 0) return `${queued} ${queued === 1 ? "pedido" : "pedidos"} en cola`;
+  if (state === "offline") return offlineText(project);
   return lastTurn ? `Terminó ${relativeTime(lastTurn, now)}` : "Sin turnos todavía";
 }
 
@@ -55,7 +56,7 @@ export function AgentRow({ project, state, now }: AgentRowProps) {
     const repos = s.byProject[name]?.repos;
     return !project.bot && repos?.length === 1 ? repos[0].branch.head : null;
   });
-  const headline = useHeadline(name, state, now);
+  const headline = useHeadline(project, state, now);
   const context = meter?.contextPct ?? null;
   // Trabajando: cuánto lleva el turno. Frenado: cuánto hace que te espera. Libre: hace cuánto terminó.
   const time =

@@ -4,8 +4,9 @@ import { Crosshair, RefreshCw } from "lucide-react";
 import { useAgent } from "../agent";
 
 import type { Project } from "../api";
-import { useGit } from "../gitStore";
+import { useGit, workRepos } from "../gitStore";
 import { totals } from "../lib/gitStatus";
+import { isInside } from "../lib/paths";
 import { clamp, LIMITS, tabsOf, useJig } from "../store";
 import { IconButton, Splitter } from "../ui/primitives";
 import { ChangesView } from "./ChangesView";
@@ -20,8 +21,7 @@ import "./code.css";
 function ViewSwitch({ project }: { project: Project }) {
   const view = useJig((s) => s.codeView);
   const setView = useJig((s) => s.setCodeView);
-  const repos = useGit((s) => s.byProject[project.name]?.repos);
-  const count = repos ? totals(repos).files : 0;
+  const count = useGit((s) => totals(workRepos(s.byProject[project.name])).files);
   return (
     <div className="segmented is-large" role="tablist" aria-label="Vista">
       <button
@@ -80,19 +80,28 @@ function ProjectAlert({ project }: { project: Project }) {
 const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
 /**
- * Seguir al agente: cada archivo que Claude edita (dentro del proyecto) se abre
+ * Seguir al agente: cada archivo que Claude edita (en el proyecto o en un repo seguido) se abre
  * en el editor mostrando el diff, sin robar el foco de la terminal.
  */
 function useFollowAgent(project: Project): void {
   const isOn = useJig((s) => s.prefs.followAgent);
   const activity = useAgent((s) => s.activity[project.name]);
+  const followed = useGit((s) => s.byProject[project.name]?.followed?.repos);
   const openTab = useJig((s) => s.openTab);
+  /** Lo último que editó y todavía no se abrió: en un repo nuevo hay que esperar a que se habilite. */
+  const pending = useRef<{ project: string; path: string } | null>(null);
   useEffect(() => {
     if (!isOn || !activity || !EDIT_TOOLS.has(activity.tool) || !activity.target) return;
-    const path = activity.target;
-    if (path !== project.path && !path.startsWith(`${project.path}/`)) return;
-    openTab(project.name, { path, mode: "diff" });
-  }, [isOn, activity, project.name, project.path, openTab]);
+    pending.current = { project: project.name, path: activity.target };
+  }, [isOn, activity, project.name]);
+  useEffect(() => {
+    const edit = pending.current;
+    if (!isOn || edit?.project !== project.name) return;
+    // Afuera, solo donde ya se sabe que trabaja: el resto no se puede abrir.
+    if (![project.path, ...(followed ?? []).map((r) => r.root)].some((root) => isInside(edit.path, root))) return;
+    pending.current = null;
+    openTab(project.name, { path: edit.path, mode: "diff" });
+  }, [isOn, activity, followed, project.name, project.path, openTab]);
 }
 
 /** Cambios: lo sin commitear, o solo lo que hizo Claude en el último turno. */

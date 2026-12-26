@@ -8,6 +8,7 @@
 //! La CLI responde una línea JSON (o nada, en comandos como `pane run`); los errores vienen
 //! como `{"error":{code,message}}` por stdout o stderr, a veces con exit 0: se leen del JSON.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -18,6 +19,8 @@ use serde_json::Value;
 const SESSION: &str = "jig";
 /// Prefijo de las etiquetas: un workspace sin él no es de Jig y no se toca.
 const LABEL_PREFIX: &str = "jig:";
+/// Final del `key` de la terminal principal de un proyecto (`MAIN_PANE` en splitLayout.ts).
+const MAIN_SUFFIX: &str = "/main";
 /// Ids de `JIG_PTY` para paneles de herdr: lejos de los de una ejecución (1, 2, 3…).
 const STABLE_ID_BASE: u32 = 1_000_000;
 const STABLE_ID_SPAN: u32 = 1_000_000_000;
@@ -185,13 +188,14 @@ pub fn mark_attachable(bin: &Path, pane: &str) -> Result<(), String> {
 }
 
 /// Crea la terminal `key` en `cwd` con `env` y corre `startup` (si hay) en su shell.
-/// Devuelve el id del panel.
+/// Devuelve el id del panel. `is_marked`: ver `mark_attachable`; Codex va sin marca.
 pub fn create_pane(
     bin: &Path,
     key: &str,
     cwd: &Path,
     env: &[(String, String)],
     startup: Option<&str>,
+    is_marked: bool,
 ) -> Result<String, String> {
     let cwd = cwd.to_str().ok_or("carpeta con caracteres inválidos")?;
     let label = label_for(key);
@@ -202,7 +206,9 @@ pub fn create_pane(
     }
     let created = cli(bin, &args)?;
     let pane = created["root_pane"]["pane_id"].as_str().ok_or("herdr no devolvió el panel")?.to_string();
-    mark_attachable(bin, &pane)?;
+    if is_marked {
+        mark_attachable(bin, &pane)?;
+    }
     if let Some(command) = startup {
         cli(bin, &["pane", "run", &pane, command])?;
     }
@@ -212,6 +218,28 @@ pub fn create_pane(
 /// Lo que corre la PTY de Jig para mostrar el panel.
 pub fn attach_args(pane: &str) -> Vec<String> {
     ["--session", SESSION, "agent", "attach", pane].map(str::to_string).to_vec()
+}
+
+/// Como `attach_args`, pero por terminal: no exige un agente, así que el panel no se marca. La marca
+/// le tapa a herdr el estado de Codex (el de Claude no: lo informa la integración de herdr).
+pub fn attach_terminal_args(bin: &Path, pane: &str) -> Result<Vec<String>, String> {
+    let info = cli(bin, &["pane", "get", pane])?;
+    let terminal = info["pane"]["terminal_id"].as_str().ok_or("herdr no dijo qué terminal es")?;
+    Ok(["--session", SESSION, "terminal", "attach", terminal].map(str::to_string).to_vec())
+}
+
+/// Procesos en primer plano del panel. Son varios si el programa se lanza con otro (npm → node → codex).
+pub fn foreground_pids(bin: &Path, pane: &str) -> Vec<u32> {
+    let info = cli(bin, &["pane", "process-info", "--pane", pane]).unwrap_or_default();
+    let processes = info["process_info"]["foreground_processes"].as_array().into_iter().flatten();
+    processes.filter_map(|p| p["pid"].as_u64()?.try_into().ok()).collect()
+}
+
+/// Conversación que informa la integración de herdr para el agente del panel.
+pub fn session_in(bin: &Path, pane: &str) -> Option<String> {
+    let agents = cli(bin, &["agent", "list"]).ok()?;
+    let agent = agents["agents"].as_array()?.iter().find(|a| a["pane_id"].as_str() == Some(pane))?;
+    agent["agent_session"]["value"].as_str().map(str::to_string)
 }
 
 /// Cierra el panel (y con él su proceso). Si ya no existe, no es error.
@@ -247,6 +275,80 @@ pub fn keys(bin: &Path) -> Result<Vec<String>, String> {
         .flatten()
         .filter_map(|w| w["label"].as_str()?.strip_prefix(LABEL_PREFIX).map(str::to_string))
         .collect())
+}
+
+/// Conversaciones abiertas en las terminales de `project` (su ruta tal como está en la config).
+pub fn sessions(bin: &Path, project: &str) -> Result<Vec<String>, String> {
+    let workspaces = match cli(bin, &["workspace", "list"]) {
+        // Todavía no abriste ninguna terminal.
+        Err(e) if is_not_running(&e) => return Ok(Vec::new()),
+        reply => reply?,
+    };
+    Ok(sessions_of(&workspaces, &cli(bin, &["agent", "list"])?, project))
+}
+
+fn sessions_of(workspaces: &Value, agents: &Value, project: &str) -> Vec<String> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let ids: Vec<Value> = list(&workspaces["workspaces"])
+        .into_iter()
+        // El `key` es `<proyecto>/<terminal>`: se compara entero, para no confundir `/a` con `/a/b`.
+        .filter(|w| {
+            let key = w["label"].as_str().and_then(|l| l.strip_prefix(LABEL_PREFIX));
+            key.and_then(|k| k.rsplit_once('/')).is_some_and(|(owner, _)| owner == project)
+        })
+        .map(|w| w["workspace_id"].clone())
+        .collect();
+    list(&agents["agents"])
+        .iter()
+        .filter(|a| ids.contains(&a["workspace_id"]))
+        .filter_map(|a| a["agent_session"]["value"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// Lo que herdr lee en la pantalla de un agente.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct AgentStatus {
+    /// `claude` o `codex`.
+    agent: String,
+    /// `idle`, `working`, `blocked` o `done`.
+    status: String,
+    /// Sube con cada cambio de estado: delata un turno que cupo entre dos consultas. 0 = no informa.
+    seq: u64,
+}
+
+/// Estado del agente en la terminal principal de cada proyecto, por ruta. `unknown` no se
+/// incluye: es no saber.
+fn main_statuses(snapshot: &Value) -> HashMap<String, AgentStatus> {
+    let list = |key: &str| snapshot[key].as_array().into_iter().flatten();
+    let projects: HashMap<&str, &str> = list("workspaces")
+        .filter_map(|w| {
+            let key = w["label"].as_str()?.strip_prefix(LABEL_PREFIX)?;
+            // `<proyecto>/main`: los splits y las terminales de la config no cuentan.
+            Some((w["workspace_id"].as_str()?, key.strip_suffix(MAIN_SUFFIX)?))
+        })
+        .collect();
+    list("agents")
+        .filter_map(|a| {
+            // Una terminal sin agente figura como `jig` (ver `mark_attachable`).
+            let agent = a["agent"].as_str().filter(|name| ["claude", "codex"].contains(name))?.to_string();
+            let project = projects.get(a["workspace_id"].as_str()?)?;
+            let status = a["agent_status"].as_str().filter(|s| *s != "unknown")?;
+            let seq = a["state_change_seq"].as_u64().unwrap_or(0);
+            Some((project.to_string(), AgentStatus { agent, status: status.to_string(), seq }))
+        })
+        .collect()
+}
+
+/// Para los agentes que no mandan avisos a Jig (Codex y los Claude que restaura herdr). Vacío si
+/// herdr no está o su servidor no corre: preguntar no lo arranca.
+#[tauri::command]
+pub async fn herdr_statuses() -> Result<HashMap<String, AgentStatus>, String> {
+    let Some(bin) = binary() else { return Ok(HashMap::new()) };
+    crate::git::blocking(move || match cli(&bin, &["api", "snapshot"]) {
+        Err(e) if is_not_running(&e) => Ok(HashMap::new()),
+        reply => Ok(main_statuses(&reply?["snapshot"])),
+    })
+    .await
 }
 
 /// «Detener todos los agentes»: para el servidor de la sesión `jig` (y todo lo que corre ahí).
@@ -332,6 +434,71 @@ mod tests {
         assert_eq!(first_pane_of(&panes, "w3"), None);
     }
 
+    #[test]
+    fn sessions_belong_to_the_exact_project() {
+        let workspaces = serde_json::json!({ "workspaces": [
+            { "label": "jig:/x/a/main", "workspace_id": "w1" },
+            { "label": "jig:/x/a/b/main", "workspace_id": "w2" },
+            { "label": "a mano", "workspace_id": "w3" }
+        ]});
+        let agents = serde_json::json!({ "agents": [
+            { "workspace_id": "w1", "agent_session": { "value": "uno" } },
+            { "workspace_id": "w2", "agent_session": { "value": "dos" } },
+            { "workspace_id": "w1", "agent_session": null },
+            { "workspace_id": "w3", "agent_session": { "value": "tres" } }
+        ]});
+        assert_eq!(sessions_of(&workspaces, &agents, "/x/a"), ["uno"]);
+        assert_eq!(sessions_of(&workspaces, &agents, "/x/a/b"), ["dos"]);
+        assert!(sessions_of(&workspaces, &Value::Null, "/x/a").is_empty());
+    }
+
+    #[test]
+    fn statuses_come_only_from_agents_in_the_main_terminal() {
+        let snapshot = serde_json::json!({
+            "workspaces": [
+                { "label": "jig:/x/a/main", "workspace_id": "w1" },
+                { "label": "jig:/x/a/b/main", "workspace_id": "w2" },
+                { "label": "jig:/x/a/split:1", "workspace_id": "w3" },
+                { "label": "jig:/x/shell/main", "workspace_id": "w4" },
+                { "label": "jig:/x/raro/main", "workspace_id": "w5" },
+                { "label": "/x/ajeno/main", "workspace_id": "w6" },
+                { "label": "jig:/x/codex/main", "workspace_id": "w7" }
+            ],
+            "agents": [
+                { "workspace_id": "w1", "agent": "claude", "agent_status": "idle", "state_change_seq": 43 },
+                // Un herdr que no informa el número de cambio.
+                { "workspace_id": "w2", "agent": "claude", "agent_status": "working" },
+                { "workspace_id": "w3", "agent": "claude", "agent_status": "blocked" },
+                { "workspace_id": "w4", "agent": "jig", "agent_status": "idle" },
+                { "workspace_id": "w5", "agent": "claude", "agent_status": "unknown" },
+                { "workspace_id": "w6", "agent": "claude", "agent_status": "done" },
+                { "workspace_id": "w7", "agent": "codex", "agent_status": "blocked", "state_change_seq": 12 }
+            ]
+        });
+        let expected = [("/x/a", "claude", "idle", 43), ("/x/a/b", "claude", "working", 0), ("/x/codex", "codex", "blocked", 12)]
+            .map(|(path, agent, status, seq)| {
+                (path.to_string(), AgentStatus { agent: agent.to_string(), status: status.to_string(), seq })
+            });
+        assert_eq!(main_statuses(&snapshot), HashMap::from(expected));
+        assert!(main_statuses(&Value::Null).is_empty());
+    }
+
+    /// Solo lee: `cargo test -- --ignored statuses_of_the_real_herdr --nocapture`.
+    #[test]
+    #[ignore]
+    fn statuses_of_the_real_herdr() {
+        let bin = binary().expect("herdr instalado");
+        let statuses = main_statuses(&cli(&bin, &["api", "snapshot"]).unwrap()["snapshot"]);
+        // Sin rutas: son proyectos de verdad.
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for claude in statuses.values() {
+            *counts.entry(&claude.status).or_default() += 1;
+        }
+        eprintln!("{counts:?}");
+        assert!(!statuses.is_empty());
+        assert!(statuses.values().any(|claude| claude.seq > 0), "herdr dejó de informar state_change_seq");
+    }
+
     /// Contra un herdr real (sesión `jig`): `cargo test -- --ignored herdr_roundtrip`.
     #[test]
     #[ignore]
@@ -345,7 +512,7 @@ mod tests {
         ensure_server(&bin).unwrap();
         let key = format!("test/{}", std::process::id());
         let env = [("JIG_PTY".to_string(), stable_id(&key).to_string())];
-        let pane = create_pane(&bin, &key, &std::env::temp_dir(), &env, Some("sleep 30")).unwrap();
+        let pane = create_pane(&bin, &key, &std::env::temp_dir(), &env, Some("sleep 30"), true).unwrap();
         assert_eq!(find_pane(&bin, &key).unwrap().as_deref(), Some(pane.as_str()));
         assert!(keys(&bin).unwrap().contains(&key));
         std::thread::sleep(Duration::from_millis(500));

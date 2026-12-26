@@ -36,6 +36,9 @@ pub struct Project {
     /// Default "claude".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// Agente de la terminal principal: `codex`, o nada = Claude (con `command`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_panes: Vec<String>,
     /// Bot = trabajador: `path` es su carpeta en `~/.config/jig/bots/` (rol y plugins).

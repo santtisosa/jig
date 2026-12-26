@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GripVertical, X } from "lucide-react";
 
+import { agentOf, mainStartup } from "../agentKind";
 import type { Project } from "../api";
 import { useJig } from "../store";
 import { Splitter } from "../ui/primitives";
@@ -9,7 +10,6 @@ import { terminalKey } from "./keys";
 import { TerminalPane } from "./TerminalPane";
 import { layoutOf, leaf, leafIds, MAIN_PANE, sideAt, type Rect, type Side } from "./splitLayout";
 
-const DEFAULT_COMMAND = "claude";
 const SINGLE = leaf(MAIN_PANE);
 /** Píxeles que hay que mover el mouse antes de que la barra empiece a arrastrar. */
 const DRAG_THRESHOLD = 4;
@@ -116,7 +116,7 @@ export function SplitArea({ project, isActive }: SplitAreaProps) {
             {isSplit && (
               <header className="split-pane-bar" {...barHandlers(id)} title="Arrastrá para mover">
                 <GripVertical size={12} strokeWidth={2} aria-hidden />
-                <span className="mono truncate">{isMain ? "claude" : "shell"}</span>
+                <span className="mono truncate">{isMain ? agentOf(project) : "shell"}</span>
                 {!isMain && (
                   <button
                     type="button"
@@ -135,11 +135,12 @@ export function SplitArea({ project, isActive }: SplitAreaProps) {
                 <TerminalPane
                   key={mainRestart}
                   cwd={project.path}
-                  startup={sessionStartup ?? project.command ?? DEFAULT_COMMAND}
+                  startup={mainStartup(project, sessionStartup)}
                   isVisible={isActive}
                   agentProject={name}
                   shouldAutoFocus
                   terminalKey={terminalKey(project.path, MAIN_PANE)}
+                  paneCount={ids.length}
                 />
               ) : (
                 <TerminalPane

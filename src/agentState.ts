@@ -1,4 +1,6 @@
 import { useAgent, type AgentStatus } from "./agent";
+import { agentOf } from "./agentKind";
+import type { Project } from "./api";
 import { usePeers } from "./peers";
 import { useJig } from "./store";
 
@@ -26,9 +28,15 @@ export const STATE_LABEL: Record<AgentState, string> = {
   failed: "Falló",
   done: "Terminó",
   queued: "Con pedidos en cola",
-  offline: "Sin señal de Claude",
+  offline: "Sin señal del agente",
   idle: "En reposo",
 };
+
+/** Por qué no hay estado. Codex no manda avisos a Jig: su estado sale solo de herdr. */
+export const offlineText = (project: Project | undefined): string =>
+  agentOf(project) === "codex"
+    ? "Codex está abierto, pero su estado no está disponible: Jig lo lee de herdr"
+    : "La terminal está abierta, pero no se sabe qué hace Claude";
 
 /**
  * Lo que arma agent.ts ("Permiso: $ npm publish"), el aviso de Claude ("…permission to use Bash")
@@ -47,7 +55,7 @@ export interface AgentSignals {
   isStarted: boolean;
   status: AgentStatus;
   reason?: string;
-  /** Llegan avisos de Claude (hooks o statusline). */
+  /** Se sabe qué hace: llegan avisos de Claude (hooks o statusline) o lo lee herdr. */
   isLive: boolean;
   queued: number;
   /** Por qué falló el último turno, si falló. */
@@ -68,7 +76,11 @@ export function agentStateOf({ isStarted, status, reason, isLive, queued, failur
 
 export const isBlocked = (state: AgentState): boolean => state === "permission" || state === "question";
 
-type AgentStore = Pick<ReturnType<typeof useAgent.getState>, "status" | "reason" | "live" | "failure">;
+type AgentStore = Pick<ReturnType<typeof useAgent.getState>, "status" | "reason" | "live" | "failure" | "herdr">;
+
+/** ¿Se sabe qué hace `name`? Sin avisos de Claude alcanza con lo que lee herdr. */
+export const hasSignal = ({ live, herdr }: Pick<AgentStore, "live" | "herdr">, name: string): boolean =>
+  Boolean(live[name] || herdr[name]);
 
 /** Estado de `name` con lo que hay en los stores ahora. */
 function stateIn(name: string, started: readonly string[], agent: AgentStore, queued: number): AgentState {
@@ -76,7 +88,7 @@ function stateIn(name: string, started: readonly string[], agent: AgentStore, qu
     isStarted: started.includes(name),
     status: agent.status[name] ?? "idle",
     reason: agent.reason[name],
-    isLive: agent.live[name] ?? false,
+    isLive: hasSignal(agent, name),
     queued,
     failure: agent.failure[name],
   });
@@ -89,8 +101,9 @@ export function useAgentStates(): (name: string) => AgentState {
   const reason = useAgent((s) => s.reason);
   const live = useAgent((s) => s.live);
   const failure = useAgent((s) => s.failure);
+  const herdr = useAgent((s) => s.herdr);
   const queue = usePeers((s) => s.queue);
-  return (name) => stateIn(name, started, { status, reason, live, failure }, queue[name]?.length ?? 0);
+  return (name) => stateIn(name, started, { status, reason, live, failure, herdr }, queue[name]?.length ?? 0);
 }
 
 /** Qué se mira primero al saltar de agente en agente: lo frenado, lo roto y lo terminado. */
@@ -130,7 +143,7 @@ export function useAgentState(name: string): AgentState {
   const isStarted = useJig((s) => s.started.includes(name));
   const status = useAgent((s) => s.status[name] ?? "idle");
   const reason = useAgent((s) => s.reason[name]);
-  const isLive = useAgent((s) => s.live[name] ?? false);
+  const isLive = useAgent((s) => hasSignal(s, name));
   const queued = usePeers((s) => s.queue[name]?.length ?? 0);
   const failure = useAgent((s) => s.failure[name]);
   return agentStateOf({ isStarted, status, reason, isLive, queued, failure });

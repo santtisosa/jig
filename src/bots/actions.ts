@@ -1,5 +1,5 @@
-import { duplicateBotFiles, saveConfig, type Project } from "../api";
-import { applyConfig } from "../boot";
+import { duplicateBotFiles, type Project } from "../api";
+import { changeConfig } from "../configWrites";
 import { useJig } from "../store";
 import { botIconKey } from "./icons";
 
@@ -11,9 +11,7 @@ export const nameKey = (name: string): string => name.trim().toLowerCase().repla
 
 /** Guarda en proyectos.toml los cambios de `edit` sobre la config actual y los aplica. */
 export async function updateProjects(edit: (projects: Project[]) => Project[]): Promise<void> {
-  const config = useJig.getState().config;
-  if (!config) throw new Error("La configuración todavía no cargó.");
-  applyConfig(await saveConfig({ ...config, projects: edit(config.projects) }));
+  await changeConfig((config) => ({ ...config, projects: edit(config.projects) }));
 }
 
 /** Copia el bot con un nombre libre («Builder 2»…) y lo agrega a Jig. Devuelve el nombre nuevo. */

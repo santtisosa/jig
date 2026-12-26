@@ -2,7 +2,9 @@ import { AtSign, ChevronsDown, ChevronsUp, History, LocateFixed, MoreHorizontal,
 import { useState } from "react";
 
 import type { Project } from "../api";
-import { useGit } from "../gitStore";
+import { useGit, workRepos } from "../gitStore";
+import { allFiles } from "../lib/gitStatus";
+import { isInside } from "../lib/paths";
 import { tabsOf, useJig } from "../store";
 import { Popover } from "../ui/Popover";
 import { EmptyState, IconButton, Kbd } from "../ui/primitives";
@@ -61,8 +63,14 @@ export function EditorArea({ project }: { project: Project }) {
   const openTab = useJig((s) => s.openTab);
   const isListCollapsed = useJig((s) => s.layout.isListCollapsed);
   const setLayout = useJig((s) => s.setLayout);
-  const change = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files).find((f) => f.path === active));
+  const change = useGit((s) => allFiles(workRepos(s.byProject[project.name])).find((f) => f.path === active));
   const hasChange = change !== undefined;
+  // Un archivo de un repo de afuera se ve, pero no se edita: Rust no deja guardarlo.
+  const isReadOnly = useGit((s) => {
+    const followed = s.byProject[project.name]?.followed;
+    if (!followed || !active || isInside(active, project.path)) return false;
+    return [...followed.repos, ...followed.committed].some((r) => isInside(active, r.root));
+  });
   const current = tabs.find((t) => t.path === active) ?? null;
 
   if (!current) {
@@ -97,6 +105,8 @@ export function EditorArea({ project }: { project: Project }) {
             type="button"
             className={current.mode === "edit" ? "is-on" : ""}
             aria-pressed={current.mode === "edit"}
+            disabled={isReadOnly}
+            title={isReadOnly ? "Está fuera de la carpeta del proyecto: acá solo se ve" : undefined}
             onClick={() => openTab(project.name, { path: current.path, mode: "edit" })}
           >
             Editar

@@ -13,7 +13,7 @@ use crate::watch::is_noise_dir;
 /// Hasta qué profundidad se buscan repos hijos (acme → repo/worktree).
 const SCAN_DEPTH: usize = 3;
 /// Árbol vacío de git: base del diff en un repo sin commits.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 /// Archivos sin trackear más grandes que esto no cuentan líneas (+?).
 const MAX_COUNTED_BYTES: u64 = 1024 * 1024;
 
@@ -248,19 +248,21 @@ fn parse_porcelain(raw: &[u8]) -> Vec<StatusEntry> {
 }
 
 fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
-    let spec = pathspec.to_string_lossy();
-    let raw = git(
-        repo,
-        &[
-            "status",
-            "--porcelain=v2",
-            "--branch",
-            "-z",
-            "--untracked-files=all",
-            "--",
-            &spec,
-        ],
-    )?;
+    repo_changes_in(repo, &[pathspec.to_path_buf()])
+}
+
+/// Cambios de un repo, solo en esas rutas.
+pub(crate) fn repo_changes_in(repo: &Path, paths: &[PathBuf]) -> Result<RepoChanges, String> {
+    let specs: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    // Literales: en Next.js `app/[id]/page.tsx` es un archivo, no un patrón.
+    let scoped = |args: &[&str]| {
+        let mut full = vec!["--literal-pathspecs"];
+        full.extend(args);
+        full.push("--");
+        full.extend(specs.iter().map(String::as_str));
+        git(repo, &full)
+    };
+    let raw = scoped(&["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"])?;
     let base = if git(repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
         "HEAD"
     } else {
@@ -268,8 +270,8 @@ fn repo_changes(repo: &Path, pathspec: &Path) -> Result<RepoChanges, String> {
     };
     // Si numstat falla (raro), se muestran los cambios sin +/−.
     let numstat = |args: &[&str]| {
-        let full: Vec<&str> = [&["diff", "-M", "--numstat", "-z"], args, &["--", &spec]].concat();
-        git(repo, &full).map(|raw| parse_numstat(&raw)).unwrap_or_default()
+        let full: Vec<&str> = [&["diff", "-M", "--numstat", "-z"], args].concat();
+        scoped(&full).map(|raw| parse_numstat(&raw)).unwrap_or_default()
     };
     let entries = parse_porcelain(&raw);
     let total = numstat(&[base]);
@@ -376,7 +378,7 @@ fn scan_nested(dir: &Path, found: &mut Vec<PathBuf>) {
 const PARALLEL_REPOS: usize = 8;
 
 /// `git status` de varios repos en paralelo, en el mismo orden.
-fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> {
+pub(crate) fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> {
     let mut out = Vec::with_capacity(repos.len());
     for chunk in repos.chunks(PARALLEL_REPOS) {
         let results: Vec<Result<RepoChanges, String>> = std::thread::scope(|scope| {
@@ -387,37 +389,49 @@ fn changes_of(repos: &[PathBuf]) -> Result<Vec<RepoChanges>, String> {
                 .collect()
         });
         for (repo, result) in chunk.iter().zip(results) {
-            // Un repo roto (worktree huérfano, .git dañado) no tumba a los demás, pero se dice.
-            out.push(result.unwrap_or_else(|e| RepoChanges {
-                root: repo.to_string_lossy().into_owned(),
-                error: Some(e),
-                ..Default::default()
-            }));
+            out.push(or_broken(repo, result));
         }
     }
     Ok(out)
 }
 
-fn status_of(dir: &Path) -> Result<Vec<RepoChanges>, String> {
+/// Un repo roto (worktree huérfano, .git dañado) no tumba a los demás, pero se dice.
+pub(crate) fn or_broken(repo: &Path, result: Result<RepoChanges, String>) -> RepoChanges {
+    result.unwrap_or_else(|e| RepoChanges {
+        root: repo.to_string_lossy().into_owned(),
+        error: Some(e),
+        ..Default::default()
+    })
+}
+
+/// Los repos de un proyecto, con la ruta como se ve en Jig: el que contiene la carpeta (o es
+/// ella misma) y los de más abajo.
+pub(crate) fn own_repos(dir: &Path) -> Result<(Option<PathBuf>, Vec<PathBuf>), String> {
+    let mut below = Vec::new();
     let Some(top) = toplevel(dir)? else {
         // Carpeta sin git (acme): los repos que haya debajo.
-        let mut repos = Vec::new();
-        scan_down(dir, SCAN_DEPTH, &mut repos);
-        return changes_of(&repos);
+        scan_down(dir, SCAN_DEPTH, &mut below);
+        return Ok((None, below));
     };
-    let visible_top = visible_toplevel(dir, &top);
     // La carpeta es la raíz del repo (monorepo, facultad): solo ese repo. Lo
     // anidado ahí adentro suelen ser worktrees o clones aparte, no "este" proyecto.
-    if dir.canonicalize().ok().as_deref() == Some(top.as_path()) {
-        return Ok(vec![repo_changes(&visible_top, dir)?]);
+    // Si Claude edita en uno, aparece por `edited_repos`.
+    if dir.canonicalize().ok().as_deref() != Some(top.as_path()) {
+        // Subcarpeta de un repo (billing dentro de monorepo): ese repo acotado a la
+        // carpeta, más los repos anidados (billing/backend → erp/billing-backend),
+        // que es donde Claude suele editar.
+        scan_nested(dir, &mut below);
     }
-    // Subcarpeta de un repo (billing dentro de monorepo): ese repo acotado a la
-    // carpeta, más los repos anidados (billing/backend → erp/billing-backend),
-    // que es donde Claude suele editar.
-    let mut nested = Vec::new();
-    scan_nested(dir, &mut nested);
-    let mut repos = vec![repo_changes(&visible_top, dir)?];
-    repos.extend(changes_of(&nested)?);
+    Ok((Some(visible_toplevel(dir, &top)), below))
+}
+
+fn status_of(dir: &Path) -> Result<Vec<RepoChanges>, String> {
+    let (top, below) = own_repos(dir)?;
+    let mut repos = Vec::new();
+    if let Some(top) = top {
+        repos.push(repo_changes(&top, dir)?);
+    }
+    repos.extend(changes_of(&below)?);
     Ok(repos)
 }
 
@@ -437,7 +451,7 @@ pub async fn git_status(roots: State<'_, Roots>, path: String) -> Result<Vec<Rep
 }
 
 /// `git show <rev>:./archivo`, con los límites del editor. Vacío si esa versión no existe.
-fn show_file(file: &Path, rev: &str) -> Result<String, String> {
+pub(crate) fn show_file(file: &Path, rev: &str) -> Result<String, String> {
     let name = file.file_name().ok_or("ruta inválida")?.to_string_lossy().into_owned();
     // La carpeta puede no existir más (se borró o se renombró): se parte del ancestro que quede.
     let parent = file.parent().ok_or("ruta inválida")?;
@@ -454,14 +468,14 @@ fn show_file(file: &Path, rev: &str) -> Result<String, String> {
 /// Contenido del archivo en HEAD. Vacío si no hay HEAD o el archivo es nuevo.
 #[tauri::command]
 pub async fn git_head_file(roots: State<'_, Roots>, path: String) -> Result<String, String> {
-    let file = roots.check(&path)?;
+    let file = roots.check_followed(&path)?;
     blocking(move || show_file(&file, "HEAD")).await
 }
 
 /// Contenido del archivo en el index: lo que entraría en el próximo commit.
 #[tauri::command]
 pub async fn git_index_file(roots: State<'_, Roots>, path: String) -> Result<String, String> {
-    let file = roots.check(&path)?;
+    let file = roots.check_followed(&path)?;
     blocking(move || show_file(&file, "")).await
 }
 

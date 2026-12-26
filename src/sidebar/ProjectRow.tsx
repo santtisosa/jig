@@ -1,11 +1,12 @@
 import { CircleDashed, CircleX, GitPullRequest } from "lucide-react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
+import { AGENT_NAME, agentOf } from "../agentKind";
 import type { Project } from "../api";
 import { isHooked, useAgent } from "../agent";
-import { STATE_LABEL, useAgentState } from "../agentState";
+import { offlineText, STATE_LABEL, useAgentState } from "../agentState";
 import { BotFace } from "../bots/BotFace";
-import { useGit } from "../gitStore";
+import { useGit, workRepos } from "../gitStore";
 import { useGithub } from "../github";
 import { colorOf } from "../lib/colors";
 import { totals } from "../lib/gitStatus";
@@ -72,6 +73,7 @@ const DEFAULT_BRANCHES = ["main", "master"];
 function ProjectFact({ project }: { project: Project }) {
   const port = usePorts((s) => portsOf(s.all, project.path)[0]?.port);
   const repos = useGit((s) => s.byProject[project.name]?.repos);
+  const files = useGit((s) => totals(workRepos(s.byProject[project.name])).files);
   const pr = useGithub((s) => s.prs[project.name]?.pr);
   if (project.bot) return null;
   if (pr?.state === "OPEN") {
@@ -94,7 +96,6 @@ function ProjectFact({ project }: { project: Project }) {
     );
   }
   if (port) return <span className="row-fact mono row-port">:{port}</span>;
-  const files = repos ? totals(repos).files : 0;
   if (files > 0)
     return (
       <span className="row-fact tabular" title={`${files} ${files === 1 ? "cambio" : "cambios"} sin commitear`}>
@@ -140,8 +141,8 @@ export function RowDetail({ project, hasLabel = false }: RowDetailProps) {
       return <span className="row-detail">{queued} en cola</span>;
     case "offline":
       return (
-        <span className="row-detail" title="La terminal está abierta, pero no llegan avisos de Claude">
-          {queued > 0 ? `${queued} en cola` : "Sin señal"}
+        <span className="row-detail" title={offlineText(project)}>
+          {queued > 0 ? `${queued} en cola` : agentOf(project) === "codex" ? "Sin estado" : "Sin señal"}
         </span>
       );
     default:
@@ -158,13 +159,13 @@ function useRowTitle(project: Project, shortcut: string | undefined): string {
   const repos = useGit((s) => s.byProject[project.name]?.repos);
   const lastTurn = useAgent((s) => s.lastTurnEnd[project.name]);
   const queued = usePeers((s) => s.queue[project.name]?.length ?? 0);
-  const files = repos ? totals(repos).files : 0;
+  const files = useGit((s) => totals(workRepos(s.byProject[project.name])).files);
   return [
     shortcut ? `${project.path}  ·  ${shortcut}` : project.path,
     !project.bot && repos?.length === 1 && `Rama ${repos[0].branch.head}`,
     files > 0 && `${files} sin commitear`,
     queued > 0 && `${queued} en cola`,
-    lastTurn && `Claude terminó ${relativeTime(lastTurn)}`,
+    lastTurn && `${AGENT_NAME[agentOf(project)]} terminó ${relativeTime(lastTurn)}`,
   ]
     .filter(Boolean)
     .join("\n");

@@ -12,6 +12,8 @@ export interface Project {
   path: string;
   color?: string;
   command?: string;
+  /** Agente de la terminal principal; sin esto, Claude (ver `agentOf`). */
+  agent?: string;
   extra_panes?: string[];
   /** Bot = trabajador; `path` es su carpeta en `~/.config/jig/bots/`. */
   bot?: boolean;
@@ -68,6 +70,32 @@ export interface RepoChanges {
   files: FileChange[];
   /** Git no pudo leer este repo. */
   error?: string | null;
+}
+
+/** Repo fuera de la carpeta del proyecto donde la conversación editó archivos. */
+export interface FollowedRepo extends RepoChanges {
+  /** Contiene a este proyecto o a otro de Jig: solo los archivos que tocó Claude, y solo para ver. */
+  is_partial: boolean;
+}
+
+/** Lo commiteado en un repo durante el turno. */
+export interface Committed {
+  root: string;
+  /** Contra esa versión se compara cada archivo. */
+  base: string;
+  files: { path: string; rel: string; status: string; added: number; removed: number }[];
+}
+
+export interface Followed {
+  /** Hay una conversación abierta para leer; si no, no se sabe si Claude edita en otro lado. */
+  is_known: boolean;
+  repos: FollowedRepo[];
+  committed: Committed[];
+  /** Editados fuera de cualquier repo. */
+  without_git: string[];
+  /** Repos donde editó y que Jig no mira: puede haber cambios que no se ven. */
+  skipped: string[];
+  fingerprint: string;
 }
 
 export interface DirEntry {
@@ -265,6 +293,30 @@ export const globalHooksInstall = () => invoke<void>("global_hooks_install");
 export const globalHooksUninstall = () => invoke<void>("global_hooks_uninstall");
 /** Corta todo lo que corre en herdr (sesión `jig`). Sin herdr instalado no hace nada. */
 export const herdrStopAll = () => invoke<void>("herdr_stop_all");
+/** Lo que herdr lee en la pantalla de un Claude. `done`: terminó y nadie lo miró en herdr. */
+export type HerdrStatus = "idle" | "working" | "blocked" | "done";
+/** `seq` sube con cada cambio de estado: delata un turno que empezó y terminó entre dos consultas. */
+export interface HerdrClaude {
+  status: HerdrStatus;
+  seq: number;
+  /** Qué agente es: `claude` o `codex`. */
+  agent?: string;
+}
+/** La conversación abierta en una terminal y tu último pedido en ella. */
+export interface AgentConversation {
+  id: string;
+  last_prompt: string | null;
+}
+/** `key`: identidad de la terminal (`terminalKey`). `null` = todavía no hay ninguna conversación. */
+export const agentConversation = (path: string, key: string, isCodex: boolean, useHerdr: boolean) =>
+  invoke<AgentConversation | null>("agent_conversation", { path, key, isCodex, useHerdr });
+export const agentConversationExists = (path: string, id: string, isCodex: boolean) =>
+  invoke<boolean>("agent_conversation_exists", { path, id, isCodex });
+export const codexInstalled = () => invoke<boolean>("codex_installed");
+/** ¿Hay una cuenta iniciada en el CLI? (`codex login status`) */
+export const codexLoggedIn = () => invoke<boolean>("codex_logged_in");
+/** Estado del agente en la terminal principal de cada proyecto, por ruta. Sin entrada = herdr no sabe. */
+export const herdrStatuses = () => invoke<Record<string, HerdrClaude>>("herdr_statuses");
 /** Último estado guardado de una terminal de herdr (al reabrir Jig, para no esperar al próximo hook). */
 export const bridgeReplay = (pty: number) => invoke<import("./agent").BridgeMsg[]>("bridge_replay", { pty });
 /** Cierra en herdr las terminales cuyo key ya no está en `keep`; devuelve cuántas cerró. */
@@ -289,6 +341,8 @@ export const listAccounts = () => invoke<AccountsState>("accounts_list");
 export const addAccount = (name: string) => invoke<AccountsState>("accounts_add", { name });
 export const setActiveAccount = (slug: string | null) => invoke<AccountsState>("accounts_set_active", { slug });
 export const gitStatus = (path: string) => invoke<RepoChanges[]>("git_status", { path });
+/** Dónde edita Claude fuera del proyecto. Con `seen` (el último `fingerprint`), `null` si no hay novedades. */
+export const gitFollowed = (path: string, seen: string | null) => invoke<Followed | null>("git_followed", { path, seen });
 export const gitHeadFile = (path: string) => invoke<string>("git_head_file", { path });
 /** El archivo como está en stage. */
 export const gitIndexFile = (path: string) => invoke<string>("git_index_file", { path });

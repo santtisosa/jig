@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArchiveRestore, Copy, FolderOpen, MessagesSquare, MoreHorizontal, RotateCw, type LucideIcon } from "lucide-react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
+import { agentOf } from "../agentKind";
 import { errorText, type Project } from "../api";
 import { useGit } from "../gitStore";
 import { guardRestart } from "../lib/guardRestart";
@@ -26,7 +27,9 @@ interface MenuItem {
 
 /** Todo lo del proyecto que se usa de a ratos. El punto en el botón = hay un servidor local corriendo. */
 export function HeaderMenu({ project }: { project: Project }) {
-  const [view, setView] = useState<View | null>(null);
+  const [openView, setView] = useState<View | null>(null);
+  // Con Codex, elegir una conversación de Claude relanzaría Codex: esa lista no se muestra.
+  const view = openView === "sessions" && agentOf(project) === "codex" ? null : openView;
   const anchorRef = useRef<HTMLSpanElement>(null);
   // El foco entra en lo que se abre y, al cerrar, vuelve al botón ⋯ (si seguía adentro).
   useEffect(() => {
@@ -91,7 +94,10 @@ function Menu({ project, hasRepo, onView, onClose }: MenuProps) {
   }, [onClose]);
 
   const items: MenuItem[] = [
-    { label: "Conversaciones de Claude…", icon: MessagesSquare, run: () => onView("sessions"), isNested: true },
+    // Con Codex, elegir una abriría Claude en su terminal.
+    ...(agentOf(project) === "claude"
+      ? [{ label: "Conversaciones de Claude…", icon: MessagesSquare, run: () => onView("sessions"), isNested: true }]
+      : []),
     ...(hasRepo ? [{ label: "Checkpoints…", icon: ArchiveRestore, run: () => onView("checkpoints"), isNested: true }] : []),
     {
       label: "Mostrar en Finder",

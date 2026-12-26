@@ -1,14 +1,12 @@
 import { History } from "lucide-react";
 
 import { checkpointTurn, type Project } from "../api";
-import { FileIcon } from "../lib/fileIcons";
-import { kindOf } from "../lib/gitStatus";
 import { relativeTime } from "../lib/time";
 import { useGit } from "../gitStore";
-import { useJig } from "../store";
-import { EmptyState, StatusLetter } from "../ui/primitives";
+import { EmptyState } from "../ui/primitives";
 import { useAgent } from "../agent";
 import { RepoTabs, useKeyedLoad, useRepoChoice } from "./project/shared";
+import { TurnFileRow } from "./TurnFileRow";
 
 /**
  * Lo que cambió desde la foto de antes del último mensaje a Claude: el trabajo
@@ -22,7 +20,12 @@ export function TurnView({ project }: { project: Project }) {
   const turnStart = useAgent((s) => s.turnStart[project.name] ?? 0);
   // Cada vez que git avisa un cambio, se recalcula (el turno sigue en curso).
   const files = useGit((s) => s.byProject[project.name]?.repos?.flatMap((r) => r.files.map((f) => `${f.path}:${f.status}:${f.version}`)).join("|") ?? "");
-  const openTab = useJig((s) => s.openTab);
+  // Las fotos son solo de los repos del proyecto: lo de afuera no está acá, y hay que decirlo.
+  const hasElsewhere = useGit((s) => {
+    const followed = s.byProject[project.name]?.followed;
+    return followed ? [followed.repos, followed.without_git, followed.skipped].some((list) => list.length > 0) : false;
+  });
+  const elsewhere = hasElsewhere ? "Claude también editó fuera de esta carpeta: eso está en «Sin commitear»." : null;
   const root = repo?.root ?? null;
   const key = root ? `${root}:${project.path}:${files}:${turnStart}:${lastTurn}` : null;
   // Se envuelve para distinguir "cargando" de "no hay turnos" (null).
@@ -36,14 +39,14 @@ export function TurnView({ project }: { project: Project }) {
   if (!turn) {
     return (
       <EmptyState icon={History} title="Todavía no hay turnos">
-        Cuando le mandes un mensaje a Claude, Jig guarda una foto antes; acá ves qué cambió desde ahí.
+        Cuando le mandes un mensaje a Claude, Jig guarda una foto antes; acá ves qué cambió desde ahí. {elsewhere}
       </EmptyState>
     );
   }
   if (turn.files.length === 0) {
     return (
-      <EmptyState icon={History} title="Nada cambió en este turno">
-        Desde la foto de {relativeTime(turn.created_ms)} no hay archivos distintos.
+      <EmptyState icon={History} title={elsewhere ? "Nada cambió en esta carpeta" : "Nada cambió en este turno"}>
+        Desde la foto de {relativeTime(turn.created_ms)} no hay archivos distintos. {elsewhere}
       </EmptyState>
     );
   }
@@ -60,34 +63,10 @@ export function TurnView({ project }: { project: Project }) {
           <span className="plus">+{added}</span> <span className="minus">−{removed}</span>
         </span>
       </div>
-      {turn.files.map((f) => {
-        const kind = kindOf(f.status);
-        const cut = f.rel.lastIndexOf("/");
-        return (
-          <div key={f.rel} className="row change-row">
-            <button
-              type="button"
-              className="row-main"
-              title={`${f.rel} — comparar con antes del turno`}
-              // Archivo nuevo en el turno: no existía en la foto, se compara contra vacío (HEAD).
-              onClick={() =>
-                openTab(project.name, f.status === "A" ? { path: f.path, mode: "diff" } : { path: f.path, mode: "diff", rev: turn.sha, revLabel: "antes del turno" })
-              }
-            >
-              <FileIcon name={f.rel} />
-              <span className={`row-label truncate ${kind === "deleted" ? "is-deleted" : ""}`}>
-                <span className={`file-name st-${kind}`}>{f.rel.slice(cut + 1)}</span>
-                {cut > 0 && <span className="file-dir">{f.rel.slice(0, cut)}</span>}
-              </span>
-              <span className="line-stats mono tabular">
-                {f.added > 0 && <span className="plus">+{f.added}</span>}
-                {f.removed > 0 && <span className="minus">−{f.removed}</span>}
-              </span>
-              <StatusLetter kind={kind} />
-            </button>
-          </div>
-        );
-      })}
+      {turn.files.map((f) => (
+        <TurnFileRow key={f.rel} project={project.name} file={f} rev={turn.sha} />
+      ))}
+      {elsewhere && <p className="repo-clean">{elsewhere}</p>}
     </div>
   );
 }

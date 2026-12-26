@@ -77,7 +77,7 @@ pub fn encode_cwd(cwd: &Path) -> String {
         .collect()
 }
 
-fn text_of(content: &Value) -> Option<String> {
+pub(crate) fn text_of(content: &Value) -> Option<String> {
     match content {
         Value::String(s) => Some(s.clone()),
         Value::Array(parts) => parts
@@ -87,7 +87,7 @@ fn text_of(content: &Value) -> Option<String> {
     }
 }
 
-fn read_range(file: &mut fs::File, start: u64, len: u64) -> String {
+pub(crate) fn read_range(file: &mut fs::File, start: u64, len: u64) -> String {
     use std::io::{Read, Seek, SeekFrom};
     let mut buf = Vec::new();
     if file.seek(SeekFrom::Start(start)).is_ok() {
@@ -143,7 +143,7 @@ fn summarize(path: &Path) -> Option<Session> {
     })
 }
 
-fn session_dirs(home: &Path, cwd: &Path) -> Vec<PathBuf> {
+pub(crate) fn session_dirs(home: &Path, cwd: &Path) -> Vec<PathBuf> {
     let base = home.join(".claude/projects");
     let real = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
     let mut dirs = vec![base.join(encode_cwd(&real))];

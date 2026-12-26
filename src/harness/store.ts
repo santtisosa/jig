@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
-import { errorText, harnessDiscard, harnessWatch, saveConfig, type HarnessRun } from "../api";
-import { applyConfig } from "../boot";
+import { errorText, harnessDiscard, harnessWatch, type HarnessRun } from "../api";
+import { changeConfig } from "../configWrites";
 import { useJig } from "../store";
 import { toast } from "../ui/toast";
 
@@ -83,6 +83,5 @@ async function forgetRunProject(run: HarnessRun): Promise<void> {
   if (!config || !run.worktree) return;
   const stale = config.projects.filter((p) => p.path === run.cwd);
   if (stale.length === 0) return;
-  const saved = await saveConfig({ ...config, projects: config.projects.filter((p) => p.path !== run.cwd) });
-  applyConfig(saved);
+  await changeConfig((now) => ({ ...now, projects: now.projects.filter((p) => p.path !== run.cwd) }));
 }

@@ -1,5 +1,5 @@
-import { errorText, gitWorktreeAdd, gitWorktreeRemove, saveConfig, type Project } from "../api";
-import { applyConfig } from "../boot";
+import { errorText, gitWorktreeAdd, gitWorktreeRemove, type Project } from "../api";
+import { changeConfig } from "../configWrites";
 import { useGit } from "../gitStore";
 import { useJig } from "../store";
 import { toast } from "../ui/toast";
@@ -28,8 +28,7 @@ export async function createWorktreeAgent(base: Project, branch: string): Promis
     const path = root + base.path.slice(repo.root.length);
     const name = `${base.name} · ${branch}`;
     const project: Project = { name, path, group: base.group, color: base.color, command: base.command };
-    const saved = await saveConfig({ ...config, projects: [...config.projects, project] });
-    applyConfig(saved);
+    await changeConfig((now) => ({ ...now, projects: [...now.projects, project] }));
     useJig.getState().activate(name);
     progress.ok(`Agente en ${branch}`, path);
   } catch (e) {
@@ -43,8 +42,7 @@ export async function removeWorktreeAgent(project: Project): Promise<void> {
   if (!config || !isJigWorktree(project)) return;
   try {
     await gitWorktreeRemove(project.path);
-    const saved = await saveConfig({ ...config, projects: config.projects.filter((p) => p.name !== project.name) });
-    applyConfig(saved);
+    await changeConfig((now) => ({ ...now, projects: now.projects.filter((p) => p.name !== project.name) }));
     toast.ok("Worktree quitado", "La rama sigue existiendo en el repo.");
   } catch (e) {
     toast.error("No pude quitar el worktree", errorText(e));

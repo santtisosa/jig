@@ -3,11 +3,12 @@ import { CircleDot, ExternalLink, Play, RefreshCw } from "lucide-react";
 import { openLink } from "../../lib/openLink";
 
 import { errorText, githubIssues, gitSwitch, type Issue, type Project } from "../../api";
-import { useAgent } from "../../agent";
 import { useGit } from "../../gitStore";
 import { askClaude } from "../../lib/askClaude";
+import { isMidTurn } from "../../lib/guardRestart";
 import { relativeTime } from "../../lib/time";
-import { isClaudeReady } from "../../terminal/registry";
+import { AGENT_NAME, agentOf } from "../../agentKind";
+import { isAgentReady } from "../../terminal/registry";
 import { toast } from "../../ui/toast";
 import { Note, RepoState, RepoTabs, Section, useKeyedLoad, useRepoChoice } from "./shared";
 
@@ -51,15 +52,15 @@ export function IssuesSection({ project }: { project: Project }) {
 
   const start = async (issue: Issue) => {
     if (!repo) return;
-    // Antes de tocar ramas: si Claude no está corriendo, no tiene sentido empezar.
-    if (!(await isClaudeReady(project.path))) {
-      toast.error("Claude no está corriendo en este proyecto", "Abrí el proyecto, esperá a que arranque e intentá de nuevo.");
+    const agent = AGENT_NAME[agentOf(project)];
+    // Antes de tocar ramas: si el agente no está corriendo, no tiene sentido empezar.
+    if (!(await isAgentReady(project.path))) {
+      toast.error(`${agent} no está corriendo en este proyecto`, "Abrí el proyecto, esperá a que arranque e intentá de nuevo.");
       return;
     }
     // Cambiar de rama en medio de un turno manda ese trabajo a la rama del issue.
-    const status = useAgent.getState().status[project.name];
-    if (status === "working" || status === "waiting") {
-      toast.error("Claude está en medio de un turno", "Esperá a que termine: empezar el issue cambia de rama.");
+    if (isMidTurn(project.name)) {
+      toast.error(`${agent} está en medio de un turno`, "Esperá a que termine: empezar el issue cambia de rama.");
       return;
     }
     setBusy(issue.number);

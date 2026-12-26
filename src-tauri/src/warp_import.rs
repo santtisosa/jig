@@ -90,6 +90,8 @@ fn tab_to_project(tab: &WarpTab, groups: &[WarpGroup]) -> Result<Project, String
         .filter(|c| !is_replaced_by_jig(c))
         .collect();
     let command = command_of(main);
+    // `codex` no es un comando propio: es el otro agente. Guardado como comando, volver a Claude lo abriría.
+    let is_codex = command == "codex";
     Ok(Project {
         name: tab.title.clone(),
         group: tab
@@ -98,8 +100,9 @@ fn tab_to_project(tab: &WarpTab, groups: &[WarpGroup]) -> Result<Project, String
             .map(|g| g.name.clone()),
         path,
         color: tab.color.clone(),
-        command: (!command.is_empty() && command != "claude").then_some(command),
+        command: (!command.is_empty() && command != "claude" && !is_codex).then_some(command),
         extra_panes,
+        agent: is_codex.then(|| "codex".to_string()),
         bot: false,
         icon: None,
         avatar: None,
@@ -177,6 +180,15 @@ windows:
         assert_eq!(solo.group, None);
         assert_eq!(solo.path, "/tmp/con espacio/ñandú");
         assert!(solo.extra_panes.is_empty());
+        assert_eq!(solo.agent, None);
+    }
+
+    #[test]
+    fn a_codex_pane_becomes_a_codex_project() {
+        let config = import(&FIXTURE.replace("exec: claude", "exec: codex")).unwrap();
+        for project in &config.projects {
+            assert_eq!((project.agent.as_deref(), project.command.as_deref()), (Some("codex"), None));
+        }
     }
 
     #[test]

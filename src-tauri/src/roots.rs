@@ -5,6 +5,7 @@
 //! - **Alias**: billing/backend es un symlink a erp/billing-backend. La UI usa la
 //!   ruta "como la ves" (vía symlink); FSEvents avisa con la ruta real. Los alias
 //!   traducen real → visible para que el watcher hable el mismo idioma que la UI.
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -24,6 +25,9 @@ pub struct PathSpace {
     /// Repos que contienen a un proyecto (`~/mono` para `~/mono/apps/web`). Solo para comandos
     /// de git sobre el repo: no habilitan leer ni escribir archivos fuera del proyecto.
     pub repos: Vec<PathBuf>,
+    /// Por proyecto (ruta canónica), los repos de afuera donde su conversación editó archivos.
+    /// Solo valen con `check_followed`: ver y commitear. El resto de los comandos los rechaza.
+    pub followed: BTreeMap<PathBuf, Vec<PathBuf>>,
 }
 
 #[derive(Default)]
@@ -80,6 +84,58 @@ impl Roots {
         })
     }
 
+    /// El repo es más grande que un proyecto de Jig que vive adentro: su stage no es de uno solo.
+    pub fn contains_a_project(&self, repo: &Path) -> bool {
+        let repo = repo.to_string_lossy();
+        self.check(&repo).is_err() && self.check_repo(&repo).is_ok()
+    }
+
+    /// Como `check`, y además acepta los repos seguidos. Usarlo solo para ver y commitear:
+    /// descartar, restaurar, escribir y borrar siguen con `check`, que los rechaza.
+    pub fn check_followed(&self, path: &str) -> Result<PathBuf, String> {
+        self.check(path).or_else(|e| {
+            let original = Path::new(path);
+            if !original.is_absolute() {
+                return Err(e);
+            }
+            let canonical = canonical_or_parent(original)?;
+            let space = self.0.lock().map_err(|_| "estado de raíces corrupto")?;
+            if space.followed.values().flatten().any(|r| canonical.starts_with(r)) {
+                Ok(original.to_path_buf())
+            } else {
+                Err(e)
+            }
+        })
+    }
+
+    /// Repo donde se puede stagear y commitear, y si es uno seguido. El que contiene a un proyecto
+    /// nunca cuenta como seguido: su stage es de varios proyectos, y se commitea por carpeta.
+    pub fn commit_repo(&self, repo: &str) -> Result<(PathBuf, bool), String> {
+        if let Ok(own) = self.check_repo(repo) {
+            return Ok((own, false));
+        }
+        let path = self.check_followed(repo)?;
+        let canonical = path.canonicalize().map_err(|e| format!("no pude abrir el repo: {e}"))?;
+        let space = self.0.lock().map_err(|_| "estado de raíces corrupto")?;
+        if space.followed.values().flatten().any(|r| *r == canonical) {
+            Ok((path, true))
+        } else {
+            Err(format!("no es la raíz de un repo: {}", canonical.display()))
+        }
+    }
+
+    /// Reemplaza los repos seguidos de un proyecto y devuelve los aceptados (ver `can_follow`).
+    /// `project`, `repos` y `home` van canónicos.
+    pub fn follow(&self, project: &Path, repos: Vec<PathBuf>, home: &Path) -> Result<Vec<PathBuf>, String> {
+        let allowed: Vec<PathBuf> = repos.into_iter().filter(|r| can_follow(r, home)).collect();
+        let mut space = self.0.lock().map_err(|_| "estado de raíces corrupto")?;
+        if !space.roots.iter().any(|r| r == project) {
+            return Err(format!("no es un proyecto: {}", project.display()));
+        }
+        space.followed.insert(project.to_path_buf(), allowed.clone());
+        Ok(allowed)
+    }
+
     /// Carpeta de `project` relativa a `repo` ("" = el repo entero). El repo entero solo vale si
     /// todo él es tuyo en Jig; si se llegó por `check_repo`, hay que decir qué parte se toca.
     pub fn scope(&self, repo: &Path, project: Option<&str>) -> Result<String, String> {
@@ -101,10 +157,29 @@ impl Roots {
             .clone())
     }
 
+    /// Guardar la config rearma las raíces. Lo seguido se conserva, salvo el de los proyectos
+    /// que ya no están.
     pub fn replace(&self, space: PathSpace) -> Result<(), String> {
-        *self.0.lock().map_err(|_| "estado de raíces corrupto")? = space;
+        let mut current = self.0.lock().map_err(|_| "estado de raíces corrupto")?;
+        let mut followed = std::mem::take(&mut current.followed);
+        followed.retain(|project, _| space.roots.contains(project));
+        *current = PathSpace { followed, ..space };
         Ok(())
     }
+}
+
+/// Qué repo se puede seguir. La ruta sale de una conversación, no de algo que elegiste: solo
+/// dentro del home o en un disco externo, y nunca el home, `~/Library` ni una carpeta oculta
+/// directa (`~/.ssh`, `~/.claude`). Una más adentro sí: `~/erp/.wt/rama` es un worktree común.
+pub(crate) fn can_follow(repo: &Path, home: &Path) -> bool {
+    let Ok(inside_home) = repo.strip_prefix(home) else {
+        // `/Volumes/Disco/repo`: el disco entero no.
+        return repo.strip_prefix("/Volumes").is_ok_and(|rest| rest.components().count() > 1);
+    };
+    inside_home.components().next().is_some_and(|first| {
+        let name = first.as_os_str().to_string_lossy();
+        !name.starts_with('.') && name != "Library"
+    })
 }
 
 fn find_symlinked_dirs(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
@@ -270,6 +345,54 @@ mod tests {
         assert!(both.scope(&mono, Some(&path(&other))).is_err(), "otro proyecto no habilita el repo entero");
         fs::remove_dir_all(&other).unwrap();
         fs::remove_dir_all(&mono).unwrap();
+    }
+
+    #[test]
+    fn only_normal_folders_can_be_followed() {
+        let ok = |p: &str| can_follow(Path::new(p), Path::new("/Users/x"));
+        assert!(ok("/Users/x/dev/erp/.wt/rama"));
+        assert!(ok("/Volumes/Disco/repo"));
+        for bad in ["/", "/Users", "/Users/x", "/Users/x/.ssh", "/Users/x/.claude/skills/a", "/Users/x/Library/a"] {
+            assert!(!ok(bad), "{bad}");
+        }
+        for bad in ["/Users/otra/repo", "/private/tmp/repo", "/etc", "/Volumes/Disco"] {
+            assert!(!ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_followed_repo_is_only_valid_where_it_was_allowed() {
+        let base = temp("follow");
+        let (project, worktree) = (base.join("web"), base.join("worktrees/rama"));
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir_all(&worktree).unwrap();
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        let file = path(&worktree.join("a.ts"));
+        let roots = Roots(Mutex::new(build(std::slice::from_ref(&project), &base)));
+        assert!(roots.check_followed(&file).is_err(), "todavía no se sigue");
+
+        let accepted = roots.follow(&project, vec![worktree.clone(), base.clone()], &base).unwrap();
+        assert_eq!(accepted, [worktree.clone()], "el home no se sigue");
+        assert!(roots.check_followed(&file).is_ok());
+        assert!(roots.check_followed(&path(&worktree.join("../otra/a.ts"))).is_err());
+        // Descartar, restaurar, escribir y borrar pasan por estos: siguen cerrados.
+        assert!(roots.check(&file).is_err());
+        assert!(roots.check_repo(&path(&worktree)).is_err());
+        assert!(roots.scope(&worktree, None).is_err());
+        assert!(roots.follow(&worktree, vec![], &base).is_err(), "solo un proyecto sigue repos");
+        // Commitear: en la raíz del repo seguido, no en una carpeta de adentro.
+        assert_eq!(roots.commit_repo(&path(&worktree)).unwrap(), (worktree.clone(), true));
+        assert_eq!(roots.commit_repo(&path(&project)).unwrap(), (project.clone(), false));
+        fs::create_dir(worktree.join("src")).unwrap();
+        assert!(roots.commit_repo(&path(&worktree.join("src"))).is_err());
+        assert!(roots.commit_repo(&path(&base)).is_err());
+
+        // Guardar la config no los pierde; quitar el proyecto, sí.
+        roots.replace(build(std::slice::from_ref(&project), &base)).unwrap();
+        assert!(roots.check_followed(&file).is_ok());
+        roots.replace(build(&[], &base)).unwrap();
+        assert!(roots.check_followed(&file).is_err());
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod ci;
 mod cloudrun;
 mod deps;
 mod docker;
+mod edited_repos;
 mod issues;
 mod mcp;
 mod otel;
@@ -15,6 +16,7 @@ mod claude_stats;
 mod claude_assets;
 mod claude_memory;
 mod clipboard;
+mod codex_sessions;
 mod config;
 mod fs;
 mod git;
@@ -48,6 +50,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(pty::PtyState::default())
         .manage(roots::Roots::default())
+        .manage(edited_repos::Edited::default())
         .manage(watch::WatchState::default())
         .manage(claude_bridge::BridgeState::default())
         .manage::<harness::HarnessState>(std::sync::Arc::new(harness::Harness::load()))
@@ -107,10 +110,16 @@ pub fn run() {
             pty::pty_flow,
             pty::pty_kill,
             herdr::herdr_stop_all,
+            herdr::herdr_statuses,
+            codex_sessions::agent_conversation,
+            codex_sessions::agent_conversation_exists,
+            codex_sessions::codex_installed,
+            codex_sessions::codex_logged_in,
             claude_bridge::bridge_replay,
             herdr::herdr_prune,
             pty::pty_foreground,
             git::git_status,
+            edited_repos::git_followed,
             git::git_head_file,
             git::git_index_file,
             git_ops::git_stage,

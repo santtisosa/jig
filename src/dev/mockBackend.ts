@@ -6,7 +6,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { AccountsState, Config, DirEntry, FileChange, RepoChanges } from "../api";
+import type { AccountsState, Config, DirEntry, FileChange, Followed, HerdrClaude, RepoChanges } from "../api";
 
 const HOME = "/Users/demo";
 const ROOT = `${HOME}/code`;
@@ -40,6 +40,10 @@ const CONFIG: Config = {
 /** Árbol: carpeta → hijos [nombre, esCarpeta]. Las rutas sin entrada son carpetas vacías. */
 /** PTYs sin comando de arranque: en primer plano corre el shell. */
 const shells = new Set<number>();
+/** Carpetas con Codex en la terminal principal → cuándo se abrió. */
+const codexSince = new Map<string, number>();
+/** Terminales de Codex. */
+const codexPtys = new Set<number>();
 
 const TREE: Record<string, Array<[string, boolean]>> = {
   [`${ROOT}/atlas`]: [
@@ -159,6 +163,22 @@ function changesFor(path: string): RepoChanges[] {
   ];
 }
 
+/** Atlas trabaja en un worktree de afuera; notes (sin git), en ninguno que se conozca. */
+function followedFor(path: string): Followed {
+  const nothing: Followed = { is_known: path !== `${ROOT}/notes`, repos: [], committed: [], without_git: [], skipped: [], fingerprint: path };
+  if (path !== `${ROOT}/atlas`) return nothing;
+  const root = `${ROOT}/worktrees/atlas-pagos`;
+  const branch = { head: "feat/pagos", upstream: null, ahead: 2, behind: 0 };
+  const files = [fakeChange(root, "src/pagos/cuotas.ts", "M", 28, 9), fakeChange(root, "src/pagos/cuotas.test.ts", "?", 41, 0)];
+  const done = { path: `${root}/src/pagos/api.ts`, rel: "src/pagos/api.ts", status: "M", added: 15, removed: 3 };
+  return {
+    ...nothing,
+    repos: [{ root, branch, files, is_partial: false }],
+    committed: [{ root, base: "b".repeat(40), files: [done] }],
+    without_git: [`${HOME}/borradores/ideas.md`],
+  };
+}
+
 const BANNER = [
   "\x1b[38;2;180;161;252m✻\x1b[0m \x1b[1mWelcome to Claude Code\x1b[0m",
   "",
@@ -230,6 +250,25 @@ function listFilesUnder(root: string): string[] {
 
 let harnessChannel: Channel<unknown> | null = null;
 let mockGlobalHooks = false;
+
+/** Un proyecto por estado; Nimbus API alterna para ver terminar un turno. Notes no figura: "Sin señal". */
+function herdrStatusesNow(): Record<string, HerdrClaude> {
+  const turn = Math.floor(Date.now() / 10_000);
+  const codex = [...codexSince].filter(([, since]) => Date.now() - since > 2_500);
+  return {
+    ...Object.fromEntries(Object.entries(claudeStatuses(turn)).map(([path, seen]) => [path, { ...seen, agent: "claude" }])),
+    ...Object.fromEntries(codex.map(([path]) => [path, { agent: "codex", status: "idle", seq: 1 }])),
+  };
+}
+function claudeStatuses(turn: number): Record<string, HerdrClaude> {
+  return {
+    [`${ROOT}/atlas`]: { status: "idle", seq: 1 },
+    [`${ROOT}/marketing`]: { status: "working", seq: 2 },
+    [`${ROOT}/nimbus`]: { status: turn % 2 === 0 ? "working" : "idle", seq: turn },
+    [`${ROOT}/nimbus-app`]: { status: "blocked", seq: 3 },
+    [`${ROOT}/nimbus-design`]: { status: "done", seq: 4 },
+  };
+}
 let mockAccounts: AccountsState = {
   active: null,
   principal_email: "alex@example.com",
@@ -362,6 +401,8 @@ export function installMockBackend(): void {
         };
       case "git_status":
         return changesFor(path);
+      case "git_followed":
+        return args.seen === path ? null : followedFor(path);
       case "git_index_file":
         return FILES[path] ?? "";
       case "git_head_file":
@@ -417,7 +458,12 @@ export function installMockBackend(): void {
         setTimeout(() => channel.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), 150);
         const id = nextPty++;
         if (!startup) shells.add(id);
-        if (startup.startsWith("claude")) {
+        else if (startup.startsWith("codex")) {
+          codexSince.set(args.cwd as string, Date.now());
+          codexPtys.add(id);
+        } else codexSince.delete(args.cwd as string);
+        // `?sinavisos`: como los Claude que restaura herdr, sin hooks ni statusline.
+        if (startup.startsWith("claude") && !location.search.includes("sinavisos")) {
           setTimeout(
             () =>
               window.__jigBridge?.({
@@ -609,7 +655,18 @@ export function installMockBackend(): void {
           { id: "c2", title: "Migrar auth a sesiones con cookies", updated_ms: Date.now() - 86_400_000 * 2, messages: null, prompts: 7 },
         ];
       case "pty_foreground":
-        return shells.has(args.id as number) ? "zsh" : "claude";
+        return shells.has(args.id as number) ? "zsh" : codexPtys.has(args.id as number) ? "codex" : "claude";
+      // `?sincodex`: el CLI no está instalado.
+      case "codex_installed":
+        return !location.search.includes("sincodex");
+      case "codex_logged_in":
+        return true;
+      case "agent_conversation":
+        return args.isCodex
+          ? { id: "01a2ae68-3ef5-7040-b4df-48d0ef0eb7df", last_prompt: "Revisá el cálculo del IVA" }
+          : { id: "2bc2918d-778f-4090-9b83-50a5c16aa73a", last_prompt: "Pasá los precios a pesos uruguayos" };
+      case "agent_conversation_exists":
+        return true;
       case "claude_bridge_start": {
         const channel = args.onMsg as Channel<unknown>;
         window.__jigBridge = (msg) => channel.onmessage(msg);
@@ -780,6 +837,8 @@ export function installMockBackend(): void {
         return ["Dia", "Google Chrome", "Safari"];
       case "herdr_prune":
         return 0;
+      case "herdr_statuses":
+        return herdrStatusesNow();
       case "bridge_replay":
         return [];
       case "global_hooks_status":
