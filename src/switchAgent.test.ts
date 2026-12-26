@@ -33,6 +33,7 @@ import {
 } from "./api";
 import { useJig } from "./store";
 import { summaryOf, switchAgent } from "./switchAgent";
+import { isAgentReady } from "./terminal/registry";
 import { toast } from "./ui/toast";
 
 const PATH = "/p/atlas";
@@ -198,6 +199,51 @@ describe("cambiar de agente", () => {
     see("codex", "idle");
     await wait(60_000);
     expect([pasted, titles()]).toEqual([[], []]);
+  });
+
+  it("dos proyectos que cambian a la vez no se deshacen entre sí", async () => {
+    const projects = ["Atlas", "Nimbus"].map((name) => ({ name, path: `/p/${name}` }));
+    useJig.setState({ config: { groups: [], projects } });
+    vi.mocked(saveConfig).mockImplementation(async (config) => {
+      await new Promise((r) => setTimeout(r, 100));
+      return config;
+    });
+    switchAgent("Atlas", "codex");
+    switchAgent("Nimbus", "codex");
+    await wait(500);
+    expect(useJig.getState().config?.projects.map((p) => p.agent)).toEqual(["codex", "codex"]);
+  });
+
+  it("si le cambiás la carpeta a mitad del cambio, no guarda; después, no escribe el resumen", async () => {
+    const move = () => useJig.setState({ config: { groups: [], projects: [{ ...project()!, path: "/p/otra" }] } });
+    vi.mocked(agentConversation).mockImplementationOnce(async () => {
+      move();
+      return null;
+    });
+    switchAgent("Atlas", "codex");
+    await wait(0);
+    expect([titles(), vi.mocked(saveConfig).mock.calls.length]).toEqual([["No pude cambiar a Codex"], 0]);
+
+    useJig.setState({ config: { groups: [], projects: [{ name: "Atlas", path: PATH }] } });
+    switchAgent("Atlas", "codex");
+    await wait(0);
+    move();
+    see("codex", "idle");
+    await wait(60_000);
+    expect(pasted).toEqual([]);
+  });
+
+  it("si empezás a escribir mientras confirma que está listo, no te lo pega encima", async () => {
+    switchAgent("Atlas", "codex");
+    await wait(0);
+    vi.mocked(isAgentReady).mockImplementation(async () => {
+      reportInput("Atlas", "hola");
+      return true;
+    });
+    see("codex", "idle");
+    await wait(10_000);
+    vi.mocked(isAgentReady).mockImplementation(async () => true);
+    expect(pasted).toEqual([]);
   });
 
   it("dos clics seguidos hacen un solo cambio", async () => {

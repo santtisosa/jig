@@ -1,5 +1,5 @@
-import { errorText, saveConfig, type HarnessRun, type Project } from "../api";
-import { applyConfig } from "../boot";
+import { errorText, type HarnessRun, type Project } from "../api";
+import { changeConfig } from "../configWrites";
 import { useJig } from "../store";
 import { toast } from "../ui/toast";
 
@@ -33,8 +33,7 @@ export async function openRunInJig(run: HarnessRun): Promise<void> {
     command: "$SHELL",
   };
   try {
-    const saved = await saveConfig({ ...config, projects: [...config.projects, project] });
-    applyConfig(saved);
+    await changeConfig((now) => ({ ...now, projects: [...now.projects, project] }));
     useJig.getState().activate(project.name);
     toast.ok("Tarea abierta como proyecto", "Revisá los cambios a la derecha. Para hablar con el agente, usá Seguir en el tablero.");
   } catch (e) {

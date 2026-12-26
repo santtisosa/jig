@@ -3,8 +3,8 @@ import { create } from "zustand";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronRight, FolderOpen, Plus, Trash2, X } from "lucide-react";
 
-import { errorText, saveConfig, type Config, type Group, type Project } from "../api";
-import { applyConfig } from "../boot";
+import { errorText, type Config, type Group, type Project } from "../api";
+import { changeConfig } from "../configWrites";
 import { COLOR_LABEL, COLOR_NAMES, colorOf } from "../lib/colors";
 import { basename } from "../lib/paths";
 import { useJig } from "../store";
@@ -271,13 +271,16 @@ export function ProjectsSection() {
   const save = () => {
     setIsSaving(true);
     setStatus(null);
-    const clean: Config = {
+    const clean = (current: Config): Config => ({
       groups: draft.groups,
-      projects: draft.projects.map((p) => ({ ...p, extra_panes: (p.extra_panes ?? []).filter((c) => c.trim()) })),
-    };
-    saveConfig(clean)
+      projects: draft.projects.map((p) => {
+        // El agente no se edita acá: vale el de ahora, no el de cuando empezaste a editar.
+        const { agent } = current.projects.find((c) => c.name === p.name) ?? p;
+        return { ...p, agent, extra_panes: (p.extra_panes ?? []).filter((c) => c.trim()) };
+      }),
+    });
+    changeConfig(clean)
       .then((saved) => {
-        applyConfig(saved);
         resetDraft(saved);
         setStatus({ kind: "ok", text: "Guardado. La barra lateral ya está actualizada." });
       })

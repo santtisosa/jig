@@ -6,11 +6,11 @@ import {
   codexInstalled,
   codexLoggedIn,
   errorText,
-  saveConfig,
+  type Config,
   type Project,
   type RepoChanges,
 } from "./api";
-import { applyConfig } from "./boot";
+import { changeConfig } from "./configWrites";
 import { useGit } from "./gitStore";
 import { herdrReading } from "./herdrStatus";
 import { guardRestart } from "./lib/guardRestart";
@@ -22,7 +22,7 @@ import { toast } from "./ui/toast";
 
 export const CODEX_INSTALL_HINT = "Instalalo con `brew install --cask codex` y volvé a probar.";
 
-const MOVED = "El proyecto se renombró o se quitó mientras cambiaba.";
+const MOVED = "El proyecto se renombró, se movió o se quitó mientras cambiaba.";
 
 const MAX_FILES = 12;
 const POLL_MS = 500;
@@ -63,7 +63,7 @@ export function summaryOf(
  * Deja `text` en el input del agente que entró, sin enviarlo. Espera a que herdr lo vea libre: con
  * un diálogo abierto, las teclas lo contestarían. Si no se puede saber, ofrece escribirlo con un botón.
  */
-function handOff(name: string, to: AgentKind, text: string): void {
+function handOff({ name, path }: Project, to: AgentKind, text: string): void {
   /** Cambia con cada relanzamiento: el del agente solo y el del proyecto entero. */
   const launchOf = () => {
     const { mainRestarts, restarts } = useJig.getState();
@@ -72,41 +72,40 @@ function handOff(name: string, to: AgentKind, text: string): void {
   const launch = launchOf();
   const startedAt = Date.now();
   let freeSince: number | null = null;
-  const write = async (path: string): Promise<boolean> => {
-    if (hasDraft(name) || isAsking(name) || !(await isAgentReady(path)) || !pasteToAgent(path, text)) return false;
+  /** ¿Sigue la misma terminal que abrió el cambio? Si la relanzaste, la moviste o volviste a cambiar, ya no va. */
+  const isCurrent = () => {
+    const project = projectNamed(name);
+    return project?.path === path && agentOf(project) === to && launchOf() === launch;
+  };
+  const write = async (): Promise<boolean> => {
+    // Primero la espera: mientras contesta pudiste empezar a escribir.
+    if (!(await isAgentReady(path)) || !isCurrent()) return false;
+    if (hasDraft(name) || isAsking(name) || !pasteToAgent(path, text)) return false;
     // Cuenta como un mensaje tuyo a medio escribir: un pedido en cola no se le pega encima.
     reportInput(name, `\x1b[200~${text}`);
     return true;
-  };
-  /** La misma terminal que abrió el cambio; si la relanzaste o volviste a cambiar, ya no va. */
-  const target = () => {
-    const project = projectNamed(name);
-    return project && agentOf(project) === to && launchOf() === launch ? project : null;
   };
   const offer = () =>
     toast.error(`No le dejé el resumen a ${AGENT_NAME[to]}`, "No pude ver si estaba libre. Si ya podés escribirle, probá de nuevo.", [
       {
         label: "Escribir el resumen",
         run: () => {
-          const project = target();
-          if (!project) return;
-          void write(project.path).then((isWritten) => {
+          if (!isCurrent()) return;
+          void write().then((isWritten) => {
             if (!isWritten) toast.error(`${AGENT_NAME[to]} no está libre`, "Tiene una pregunta abierta o un mensaje a medio escribir.");
           });
         },
       },
     ]);
   const poll = async () => {
-    const project = target();
-    if (!project) return;
-    const seen = herdrReading(project.path);
+    if (!isCurrent()) return;
+    const seen = herdrReading(path);
     const isFree = seen?.agent === to && (seen.status === "idle" || seen.status === "done");
     freeSince = isFree ? (freeSince ?? Date.now()) : null;
     if (freeSince !== null && Date.now() - freeSince >= STABLE_MS) {
       // Sin cuenta, la pantalla de login de Codex también figura libre.
       const isReady = to === "claude" || (await codexLoggedIn().catch(() => false));
-      // Mientras contestaba pudiste relanzar o cambiar de nuevo.
-      if (isReady && target() && (await write(project.path))) return;
+      if (isReady && (await write())) return;
       freeSince = null;
     }
     if (Date.now() - startedAt > GIVE_UP_MS) return offer();
@@ -133,20 +132,26 @@ async function run(name: string, to: AgentKind): Promise<void> {
     const { useHerdr } = useJig.getState().prefs;
     const left = await agentConversation(before.path, terminalKey(before.path, MAIN_PANE), from === "codex", useHerdr);
     const conversation = await savedConversation(before.path, to);
-    // Se lee de nuevo: mientras tanto pudo cambiar en Ajustes.
-    const { config } = useJig.getState();
-    if (!config?.projects.some((p) => p.name === name)) throw new Error(MOVED);
     const agent = to === "codex" ? "codex" : undefined;
-    const saved = await saveConfig({ ...config, projects: config.projects.map((p) => (p.name === name ? { ...p, agent } : p)) });
-    const project = saved.projects.find((p) => p.name === name);
-    if (!project) throw new Error(MOVED);
+    // Mientras tanto pudo cambiar en Ajustes: las conversaciones son de la carpeta de antes.
+    const thisOne = (config: Config): Project => {
+      const project = config.projects.find((p) => p.name === name && p.path === before.path);
+      if (!project) throw new Error(MOVED);
+      return project;
+    };
+    const change = (config: Config): Config => {
+      const project = thisOne(config);
+      return { ...config, projects: config.projects.map((p) => (p === project ? { ...p, agent } : p)) };
+    };
+    await changeConfig(change, (saved) => {
+      const project = thisOne(saved);
+      if (left) useJig.getState().setConversation(project.path, from, left.id);
+      // Antes que la config: el comando elegido gana, y la terminal se relanza una sola vez.
+      useJig.getState().setSessionStartup(name, startupOf(project, conversation));
+    });
     const repos = useGit.getState().byProject[name]?.repos ?? [];
-    if (left) useJig.getState().setConversation(project.path, from, left.id);
-    // Antes que la config: el comando elegido gana, y la terminal se relanza una sola vez.
-    useJig.getState().setSessionStartup(name, startupOf(project, conversation));
-    applyConfig(saved);
     const summary = summaryOf(from, repos, left?.last_prompt ?? null);
-    if (summary) handOff(name, to, summary);
+    if (summary) handOff(before, to, summary);
   } catch (e) {
     toast.error(`No pude cambiar a ${AGENT_NAME[to]}`, errorText(e));
   } finally {
